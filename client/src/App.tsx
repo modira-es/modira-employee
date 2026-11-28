@@ -15,12 +15,14 @@ import CommercialDashboard from "./areas/commercial/CommercialDashboard";
 import AccountingDashboard from "./areas/accounting/AccountingDashboard";
 import DeveloperDashboard from "./areas/developer/DeveloperDashboard";
 import SupportDashboard from "./areas/support/SupportDashboard";
+import MarketingDashboard from "./areas/shared/marketing/Marketing";
 
 import Projects from "./areas/shared/projects/Projects";
 import CompaniesArea from "./areas/shared/companies/CompaniesArea";
 import QuotationsArea from "./areas/shared/quotations/QuotationsArea";
 import BillingArea from "./areas/shared/billing/BillingArea";
 import MaintenanceArea from "./areas/shared/maintenance/MaintenanceArea";
+import EmployeeNotifications from "./areas/shared/notifications/EmployeeNotifications";
 import Expenses from "./areas/shared/expenses/Expenses";
 import AIConversations from "./areas/shared/AIConversations/AIConversations";
 import { SupportArea } from "./areas/shared/support";
@@ -178,7 +180,17 @@ function Router() {
           </EmployeeRoute>
         )}
       />
-
+{/* ==========================================================
+    NOTIFICACIONES — bandeja personal del trabajador
+   ========================================================== */}
+<Route
+  path="/employee/notifications"
+  component={() => (
+    <EmployeeRoute>
+      <EmployeeNotifications />
+    </EmployeeRoute>
+  )}
+/>
       {/* ==========================================================
           PANEL PRINCIPAL — DASHBOARD DETERMINADO POR EL ROL
          ========================================================== */}
@@ -461,7 +473,17 @@ function Router() {
 
 
 
-
+      {/* ==========================================================
+          MARKETING — campañas y adquisición
+         ========================================================== */}
+      <Route
+        path="/employee/marketing"
+        component={() => (
+          <EmployeeRoute requiredPermission="marketing.dashboard.read">
+            <MarketingDashboard />
+          </EmployeeRoute>
+        )}
+      />
 
 
       <Route

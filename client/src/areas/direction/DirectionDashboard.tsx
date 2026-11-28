@@ -918,6 +918,7 @@ export default function DirectionDashboard() {
   const [, setLocation] = useLocation();
   const [period, setPeriod] = useState<DashboardPeriod>("30d");
   const [periodOpen, setPeriodOpen] = useState(false);
+  const [unreadNotificationsCount, setUnreadNotificationsCount] = useState(0);
   const [data, setData] = useState<DashboardData>({
     workerName: "",
     companies: [],
@@ -1187,6 +1188,57 @@ export default function DirectionDashboard() {
     },
     [user?.id],
   );
+useEffect(() => {
+  if (!user?.id) {
+    setUnreadNotificationsCount(0);
+    return;
+  }
+
+  let active = true;
+
+  const loadUnreadNotificationsCount = async () => {
+    const { count, error } = await supabase
+      .from("notifications")
+      .select("id", { count: "exact", head: true })
+      .eq("user_id", user.id)
+      .is("read_at", null);
+
+    if (error) {
+      console.error(
+        "[DirectionDashboard] Error loading unread notifications:",
+        error,
+      );
+      return;
+    }
+
+    if (active) {
+      setUnreadNotificationsCount(count ?? 0);
+    }
+  };
+
+  void loadUnreadNotificationsCount();
+
+  const channel = supabase
+    .channel(`direction-dashboard-notifications-${user.id}`)
+    .on(
+      "postgres_changes",
+      {
+        event: "*",
+        schema: "public",
+        table: "notifications",
+        filter: `user_id=eq.${user.id}`,
+      },
+      () => {
+        void loadUnreadNotificationsCount();
+      },
+    )
+    .subscribe();
+
+  return () => {
+    active = false;
+    void supabase.removeChannel(channel);
+  };
+}, [user?.id]);
 
   useEffect(() => {
     void loadDashboard();
@@ -1706,18 +1758,23 @@ export default function DirectionDashboard() {
           </div>
 
           <div className="ml-auto flex items-center gap-3">
-            <button
-              type="button"
-              onClick={() => navigate("/employee/notifications")}
-              className="relative mr-1 flex h-8 w-8 items-center justify-center rounded-full text-[#5E6B7D] transition hover:bg-white"
-              aria-label="Notificaciones"
-              title="Notificaciones"
-            >
-              <Bell className="h-4 w-4" strokeWidth={1.7} />
-              {metrics.pendingChanges + metrics.highPriorityTickets > 0 ? (
-                <span className="absolute right-1.5 top-1.5 h-1.5 w-1.5 rounded-full bg-[#D95C65]" />
-              ) : null}
-            </button>
+           <button
+  type="button"
+  onClick={() => navigate("/employee/notifications")}
+  className="relative mr-1 flex h-8 w-8 items-center justify-center rounded-full text-[#5E6B7D] transition hover:bg-white"
+  aria-label={
+    unreadNotificationsCount > 0
+      ? `Notificaciones: ${unreadNotificationsCount} sin leer`
+      : "Notificaciones"
+  }
+  title="Notificaciones"
+>
+  <Bell className="h-4 w-4" strokeWidth={1.7} />
+
+  {unreadNotificationsCount > 0 ? (
+    <span className="absolute right-1.5 top-1.5 h-1.5 w-1.5 rounded-full bg-[#D95C65]" />
+  ) : null}
+</button>
 
             <div className="flex items-center gap-2.5">
               <span className="flex h-8 w-8 items-center justify-center rounded-full bg-[#1F356D] text-[11px] font-bold text-white">

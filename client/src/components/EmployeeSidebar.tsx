@@ -4,6 +4,7 @@ import {
   Activity,
   BarChart3,
   Banknote,
+  Bell,
   Bot,
   Building2,
   CalendarDays,
@@ -256,19 +257,24 @@ export default function EmployeeSidebar({
   const menuGroups = useMemo<MenuGroup[]>(
     () => {
       const groups: MenuGroup[] = [
-        {
-          title: "Principal",
-          items: [
-            {
-              id: "dashboard",
-              label: "Inicio",
-              route: "/",
-              icon: LayoutDashboard,
-            },
-          ],
-        },
-      ];
-
+  {
+    title: "Principal",
+    items: [
+      {
+        id: "dashboard",
+        label: "Inicio",
+        route: "/",
+        icon: LayoutDashboard,
+      },
+      {
+        id: "notifications",
+        label: "Notificaciones",
+        route: "/employee/notifications",
+        icon: Bell,
+      },
+    ],
+  },
+];
       /**
        * ======================================================
        * GESTIÓN
@@ -328,7 +334,16 @@ export default function EmployeeSidebar({
           icon: FolderKanban,
         });
       }
-
+      if (
+        hasPermission("marketing.dashboard.read")
+      ) {
+        managementItems.push({
+          id: "marketing",
+          label: "Marketing",
+          route: "/employee/marketing",
+          icon: BarChart3,
+        });
+      }
       if (
         hasPermission("quotations.read")
       ) {

@@ -248,7 +248,9 @@ const [form, setForm] = useState<InvoiceForm>(toForm({
   const originalInvoice = rectifiableInvoices.find(
     (item) => String(item.id) === String(invoice.rectifies_invoice_id),
   );
-
+const associatedQuotation = quotations.find(
+  (item) => String(item.id) === String((invoice as any).quotation_id),
+);
   const persistDraft = async () => {
     if (!invoice || !form || !canUpdate) throw new Error("No tienes permiso para editar esta factura.");
     if (normalizedStatus(invoice.estado) !== "borrador" || invoice.document_path || invoice.document_sha256) {
@@ -574,6 +576,18 @@ const [form, setForm] = useState<InvoiceForm>(toForm({
                       label="Fecha de pago"
                       value={dateLabel(invoice.fecha_pago)}
                     />
+                    <InfoBlock
+  icon={<FileText className="h-4 w-4" />}
+  label="Presupuesto asociado"
+  value={
+    associatedQuotation?.numero_presupuesto ||
+    (invoice as any).quotation_id
+      ? associatedQuotation?.numero_presupuesto ||
+        "Presupuesto asociado"
+      : "Sin presupuesto asociado"
+  }
+  secondary={associatedQuotation?.titulo || undefined}
+/>
                   </div>
                 </Section>
 

@@ -1,0 +1,151 @@
+# Claude Code — modira-employee
+
+## Alcance
+
+Este directorio es el backoffice interno de empleados de Modira. Trabaja aquí para dashboards por rol, RBAC, proyectos, empresas, presupuestos, facturación, mantenimiento, soporte, tareas, IA, notificaciones, finanzas, marketing, gastos, auditoría, roles y nóminas.
+
+Lee primero `..\CLAUDE.md` y después este archivo. Este proyecto no es el portal de clientes ni la landing.
+
+## Comandos
+
+Desde `modira-employee`:
+
+```powershell
+npm install
+npm run dev
+npm run check
+npm run build
+npm run start
+npm test
+npm run format
+```
+
+El servidor de desarrollo usa `tsx watch server/_core/index.ts`. `check` ejecuta `tsc --noEmit`; `build` ejecuta Vite y esbuild; `db:push` no aplica Drizzle.
+
+## Arquitectura
+
+```text
+client/src/main.tsx
+client/src/App.tsx                  router, roles y módulos
+client/src/pages/                   login, reset, admin y páginas transversales
+client/src/components/EmployeeRoute.tsx
+client/src/components/EmployeeSidebar.tsx
+client/src/components/EmployeeAreaHeader.tsx
+client/src/contexts/AuthContext.tsx
+client/src/areas/{role}/             dashboards por rol
+client/src/areas/shared/             módulos reutilizables por empleados
+client/src/components/ui/            primitives UI usados por el backoffice
+client/src/lib/supabase.ts
+server/_core/                        Express/Vite/tRPC
+server/routers.ts y routers/admin.ts
+shared/
+supabase/config.toml
+scripts/
+```
+
+## Autenticación y RBAC
+
+`client/src/contexts/AuthContext.tsx` es el punto crítico:
+
+1. Obtiene sesión de Supabase Auth.
+2. Busca el trabajador activo en `workers` usando `auth_user_id`.
+3. Rechaza trabajador inexistente o inactivo.
+4. Consulta `get_worker_roles`.
+5. Consulta `get_current_worker_permissions`.
+6. Expone roles, permisos y `hasPermission`.
+7. Limpia estado al cerrar sesión o ante fallos.
+
+`client/src/components/EmployeeRoute.tsx` protege la navegación. Nunca conceder acceso por defecto cuando no hay respuesta válida de RBAC. La autorización final debe estar en RPC/RLS.
+
+Roles normalizados en `App.tsx`:
+
+- `direction`, dirección/CEO.
+- `developer`, desarrollo/automatización.
+- `commercial`, comercial.
+- `accounting`, contabilidad/administración.
+- `support`, soporte.
+
+## Rutas activas
+
+Las rutas se definen en `client/src/App.tsx`:
+
+- `/login`, `/reset-password`.
+- `/` y `/employee`: dashboard elegido por rol.
+- `/employee/projects`, `/new`, `/:id`.
+- `/employee/project-tasks`, `/:id`.
+- `/employee/companies`, `/:id`.
+- `/employee/company-changes`, `/:id`.
+- `/employee/quotations`, `/new`, `/:id`, `/draft/:id`.
+- `/employee/billing`, `/new`, `/:id`.
+- `/employee/maintenance`, `/plan/:id`, `/contract/:id`, `/proposal/:id`.
+- `/employee/support`, `/:id`.
+- `/employee/tasks`, `/:id`.
+- `/employee/ai`, `/:id`.
+- `/employee/notifications`.
+- `/employee/financials`, `/marketing`, `/team`, `/expenses`.
+- `/employee/roles`, `/audit`, `/payroll`.
+- `/employee/clients`, `/payments`, `/automations`, `/logs/errors`, `/webhooks`, `/settings` son interfaces preparadas o placeholders: verificar el componente antes de ampliar.
+- `/admin` es una ruta heredada y no debe confundirse con el dashboard RBAC principal.
+
+## Módulos funcionales
+
+```text
+client/src/areas/direction/
+client/src/areas/commercial/
+client/src/areas/accounting/
+client/src/areas/developer/
+client/src/areas/support/
+client/src/areas/shared/projects/
+client/src/areas/shared/companies/
+client/src/areas/shared/quotations/
+client/src/areas/shared/billing/
+client/src/areas/shared/maintenance/
+client/src/areas/shared/support/
+client/src/areas/shared/internal-tasks/
+client/src/areas/shared/project-tasks/
+client/src/areas/shared/AIConversations/
+client/src/areas/shared/notifications/
+client/src/areas/shared/expenses/
+client/src/areas/shared/payroll/
+client/src/areas/shared/marketing/
+client/src/areas/shared/roles-permissions/
+client/src/areas/shared/audit-requests/
+client/src/areas/shared/worker-profiles/
+```
+
+Antes de cambiar un módulo, revisar `index.ts`, `*Area.tsx`, pantalla, tipos, RPC/adaptador y documentación local. No duplicar lógica entre dashboards si puede vivir en `areas/shared`.
+
+## Estilo y reglas de implementación
+
+- Mantener React funcional, TypeScript estricto y aliases/imports existentes.
+- Toda pantalla protegida debe declarar el permiso correspondiente en `EmployeeRoute` cuando el módulo lo requiera.
+- Ocultar controles no sustituye validación de permisos en servidor.
+- Mantener estados loading, error, vacío y permisos insuficientes diferenciados.
+- Reutilizar componentes UI existentes y `sonner` para feedback.
+- Respetar la organización por áreas; no mover módulos a `pages` sin necesidad.
+- Evitar alterar simultáneamente el sidebar, router, AuthContext y módulo salvo que la tarea lo exija.
+- No usar una copia antigua de un dashboard como fuente de verdad: usar los componentes importados actualmente por `App.tsx`.
+
+## Backend y datos
+
+```text
+server/_core/index.ts
+server/_core/context.ts
+server/_core/env.ts
+server/_core/trpc.ts
+server/routers.ts
+server/routers/admin.ts
+server/lib/supabase.ts
+shared/const.ts
+shared/types.ts
+supabase/config.toml
+```
+
+El acceso de empleados debe alinearse con las RPC/RLS del proyecto Supabase que mantiene las tablas. Antes de cambiar nombres de permisos, consultar `get_worker_roles`, `get_current_worker_permissions` y las políticas correspondientes.
+
+## Validación
+
+1. Ejecutar `npm run check`.
+2. Ejecutar `npm run build` al cambiar `App.tsx`, imports, rutas, servidor o configuración.
+3. Comprobar manualmente que un trabajador sin permiso no ve ni puede ejecutar la operación.
+4. Revisar que no se han introducido secretos o dependencias del portal de clientes.

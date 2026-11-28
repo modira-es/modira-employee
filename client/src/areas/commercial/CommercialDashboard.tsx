@@ -61,9 +61,8 @@ type PermissionCode =
 type CompanyRow = {
   id: string;
   company_name?: string | null;
-  razon_social?: string | null;
+  legal_name?: string | null;
   created_at?: string | null;
-  estado?: string | null;
   is_active?: boolean | null;
 };
 
@@ -71,9 +70,8 @@ type ClientRow = {
   id: string;
   company_id?: string | null;
   nombre?: string | null;
-  nombre_completo?: string | null;
   email?: string | null;
-  estado?: string | null;
+  is_active?: boolean | null;
   created_at?: string | null;
 };
 
@@ -133,10 +131,10 @@ type CustomProposalRow = {
   company_id?: string | null;
   plan_id?: string | null;
   status?: string | null;
-  title?: string | null;
-  description?: string | null;
-  monthly_price?: number | null;
-  monthly_hours?: number | null;
+  titulo?: string | null;
+  descripcion_necesidad?: string | null;
+  quoted_monthly_price?: number | null;
+  quoted_hours_monthly?: number | null;
   created_at?: string | null;
   updated_at?: string | null;
 };
@@ -155,6 +153,7 @@ type ActivityRow = {
 type DashboardData = {
   companies: CompanyRow[];
   clients: ClientRow[];
+  projects: ProjectRow[];
   quotations: QuotationRow[];
   invoices: InvoiceRow[];
   payments: PaymentRow[];
@@ -672,6 +671,7 @@ export default function CommercialDashboard() {
           workerResult,
           companiesResult,
           clientsResult,
+          projectsResult,
           quotationsResult,
           invoicesResult,
           paymentsResult,
@@ -686,23 +686,22 @@ export default function CommercialDashboard() {
 
           supabase
             .from("companies")
-            .select(
-              "id, company_name, razon_social, created_at, estado, is_active",
-            )
+            .select("id, company_name, legal_name, created_at, is_active")
             .order("company_name", { ascending: true }),
 
           supabase
             .from("clients")
-            .select(
-              "id, company_id, nombre, nombre_completo, email, estado, created_at",
-            )
+            .select("id, company_id, nombre, email, is_active, created_at")
+            .order("created_at", { ascending: false }),
+
+          supabase
+            .from("projects")
+            .select("id, nombre, estado, company_id, client_id, created_at, updated_at")
             .order("created_at", { ascending: false }),
 
           supabase
             .from("quotations")
-            .select(
-              "id, company_id, client_id, project_id, numero_presupuesto, titulo, descripcion_detallada, precio_base, iva_porcentaje, iva_importe, precio_total, estado, fecha_emision, fecha_validez, created_at, updated_at",
-            )
+            .select("id, company_id, client_id, project_id, numero_presupuesto, titulo, descripcion_detallada, precio_base, iva_porcentaje, precio_total, estado, fecha_emision, fecha_validez, created_at, updated_at")
             .order("created_at", { ascending: false }),
 
           supabase
@@ -719,9 +718,7 @@ export default function CommercialDashboard() {
 
           supabase
             .from("maintenance_custom_proposals")
-            .select(
-              "id, company_id, plan_id, status, title, description, monthly_price, monthly_hours, created_at, updated_at",
-            )
+            .select("id, company_id, plan_id, status, titulo, descripcion_necesidad, quoted_monthly_price, quoted_hours_monthly, created_at, updated_at")
             .order("created_at", { ascending: false }),
 
           supabase
@@ -737,6 +734,7 @@ export default function CommercialDashboard() {
           ["trabajador", workerResult.error],
           ["empresas", companiesResult.error],
           ["clientes", clientsResult.error],
+          ["proyectos", projectsResult.error],
           ["presupuestos", quotationsResult.error],
           ["facturas", invoicesResult.error],
           ["pagos", paymentsResult.error],
@@ -745,13 +743,22 @@ export default function CommercialDashboard() {
         ] as const;
 
         results.forEach(([name, error]) => {
-          if (error) failed.push(name);
+          if (!error) return;
+
+          failed.push(name);
+          console.error(`[CommercialDashboard] Error en ${name}:`, {
+            message: error.message,
+            details: error.details,
+            hint: error.hint,
+            code: error.code,
+          });
         });
 
         setData({
           workerName: workerResult.data?.display_name?.trim() || "Comercial",
           companies: (companiesResult.data ?? []) as CompanyRow[],
           clients: (clientsResult.data ?? []) as ClientRow[],
+          projects: (projectsResult.data ?? []) as ProjectRow[],
           quotations: (quotationsResult.data ?? []) as QuotationRow[],
           invoices: (invoicesResult.data ?? []) as InvoiceRow[],
           payments: (paymentsResult.data ?? []) as PaymentRow[],
@@ -802,7 +809,7 @@ export default function CommercialDashboard() {
       new Map(
         data.companies.map((company) => [
           company.id,
-          company.company_name || company.razon_social || "Empresa",
+          company.company_name || company.legal_name || "Empresa",
         ]),
       ),
     [data.companies],
@@ -841,13 +848,12 @@ export default function CommercialDashboard() {
         : 0;
 
     const activeClients = data.clients.filter(
-      (client) => normalize(client.estado) !== "inactivo",
+      (client) => client.is_active === true,
     ).length;
 
-    const activeCompanies = data.companies.filter((company) => {
-      if (typeof company.is_active === "boolean") return company.is_active;
-      return normalize(company.estado) !== "inactivo";
-    }).length;
+    const activeCompanies = data.companies.filter(
+      (company) => company.is_active === true,
+    ).length;
 
     const pendingCustomProposals = data.customProposals.filter((proposal) =>
       ["submitted", "in_review", "quoted"].includes(normalize(proposal.status)),
@@ -1397,18 +1403,19 @@ export default function CommercialDashboard() {
               onAction={() => navigate("/employee/maintenance/proposals")}
             />
 
-            <div className="mt-4 border-t border-[#EEF1F4]">
-              {metrics.pendingCustomProposals
-                .map((proposal) => ({
-                  id: proposal.id,
-                  title: shortText(proposal.title, "Propuesta personalizada"),
-                  status: proposal.status || "submitted",
-                  company: proposal.company_id
-                    ? companyById.get(proposal.company_id) || "Empresa"
-                    : "Empresa",
-                  amount: Number(proposal.monthly_price ?? 0),
-                  custom: true,
-                }))
+           <div className="mt-4 border-t border-[#EEF1F4]">
+  {metrics.pendingCustomProposals
+    .map((proposal) => ({
+      id: proposal.id,
+      title: shortText(proposal.titulo, "Propuesta personalizada"),
+      status: proposal.status || "submitted",
+      company: proposal.company_id
+        ? companyById.get(proposal.company_id) || "Empresa"
+        : "Empresa",
+      amount: Number(proposal.quoted_monthly_price ?? 0),
+      custom: true,
+    }))
+
                 .slice(0, 6)
                 .map((proposal) => (
                   <button
@@ -1509,7 +1516,7 @@ export default function CommercialDashboard() {
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-sm font-semibold text-[#354154]">
                       {shortText(
-                        company.company_name || company.razon_social,
+                        company.company_name || company.legal_name,
                         "Empresa",
                       )}
                     </span>
