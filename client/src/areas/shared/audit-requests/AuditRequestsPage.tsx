@@ -7,25 +7,42 @@ import React, {
 
 import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/lib/supabase";
+import { cn } from "@/lib/utils";
 
+import { ChevronRight, Loader2, Mail, Save, Search } from "lucide-react";
+
+import { Button } from "@/components/ui/button";
 import {
-  Search,
-  RefreshCw,
-  Building2,
-  Users,
-  Clock3,
-  CheckCircle2,
-  CircleDashed,
-  X,
-  Mail,
-  CalendarDays,
-  FileText,
-  Save,
-  AlertCircle,
-  ChevronRight,
-} from "lucide-react";
-
-import "./AuditRequestsPage.css";
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import {
+  AccessDenied,
+  DescriptionList,
+  EmptyState,
+  ErrorState,
+  Field,
+  FilterSelect,
+  InlineAlert,
+  LoadingState,
+  Page,
+  PageHeader,
+  Panel,
+  RefreshButton,
+  SearchField,
+  StatCard,
+  StatGrid,
+  StatusBadge,
+  TableScroll,
+  selectClass,
+  tableClasses,
+  textareaClass,
+  type Tone,
+} from "@/components/page";
 
 type AuditStatus =
   | "nuevo"
@@ -60,6 +77,14 @@ const STATUS_LABELS: Record<AuditStatus, string> = {
   descartado: "Descartado",
 };
 
+const STATUS_TONES: Record<AuditStatus, Tone> = {
+  nuevo: "brand",
+  en_revision: "warning",
+  en_seguimiento: "warning",
+  completado: "success",
+  descartado: "neutral",
+};
+
 const STATUS_HELP: Record<AuditStatus, string> = {
   nuevo: "Pendiente de revisar",
   en_revision: "Analizando la solicitud",
@@ -89,30 +114,23 @@ function formatDate(value: string) {
   }).format(date);
 }
 
-function initials(name: string) {
-  return name
-    .trim()
-    .split(/\s+/)
-    .slice(0, 2)
-    .map((part) => part[0] ?? "")
-    .join("")
-    .toUpperCase();
-}
-
 export default function AuditRequestsPage() {
-  const { user } = useAuth();
+  const { user, hasPermission, loading: authLoading } = useAuth();
 
-  const [permissions, setPermissions] =
-    useState<PermissionState>({
-      read: false,
-      update: false,
-    });
+  // Permisos efectivos cargados por AuthContext (get_current_worker_permissions).
+  // audit_requests SELECT exige system.audit.read y update_audit_request
+  // exige system.audit.update.
+  const permissions = useMemo<PermissionState>(
+    () => ({
+      read: Boolean(user?.id) && hasPermission("system.audit.read"),
+      update: Boolean(user?.id) && hasPermission("system.audit.update"),
+    }),
+    [user?.id, hasPermission],
+  );
 
-  const [permissionsLoading, setPermissionsLoading] =
-    useState(true);
+  const permissionsLoading = authLoading;
 
-  const [requests, setRequests] =
-    useState<AuditRequest[]>([]);
+  const [requests, setRequests] = useState<AuditRequest[]>([]);
 
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -120,14 +138,11 @@ export default function AuditRequestsPage() {
 
   const [query, setQuery] = useState("");
 
-  const [statusFilter, setStatusFilter] =
-    useState<"todos" | AuditStatus>("todos");
+  const [statusFilter, setStatusFilter] = useState<"todos" | AuditStatus>("todos");
 
-  const [selected, setSelected] =
-    useState<AuditRequest | null>(null);
+  const [selected, setSelected] = useState<AuditRequest | null>(null);
 
-  const [draftStatus, setDraftStatus] =
-    useState<AuditStatus>("nuevo");
+  const [draftStatus, setDraftStatus] = useState<AuditStatus>("nuevo");
 
   const [draftNotes, setDraftNotes] = useState("");
 
@@ -137,79 +152,9 @@ export default function AuditRequestsPage() {
 
   /**
    * ==========================================================
-   * PERMISOS
-   * ==========================================================
-   *
-   * Seguimos el patrón utilizado en Quotations.tsx.
-   * Los permisos se verifican en Supabase.
-   */
-
-  const checkPermissions = useCallback(async () => {
-    if (!user?.id) {
-      setPermissions({
-        read: false,
-        update: false,
-      });
-
-      setPermissionsLoading(false);
-      return;
-    }
-
-    setPermissionsLoading(true);
-
-    try {
-      const codes = [
-        "system.audit.read",
-        "system.audit.update",
-      ] as const;
-
-      const entries = await Promise.all(
-        codes.map(async (code) => {
-          const { data, error } = await supabase.rpc(
-            "current_worker_has_permission",
-            {
-              p_permission_code: code,
-            }
-          );
-
-          return [
-            code,
-            !error && data === true,
-          ] as const;
-        })
-      );
-
-      const result = Object.fromEntries(
-        entries
-      ) as Record<string, boolean>;
-
-      setPermissions({
-        read: !!result["system.audit.read"],
-        update: !!result["system.audit.update"],
-      });
-    } catch (error) {
-      console.error(
-        "[AuditRequests] Permission error:",
-        error
-      );
-
-      setPermissions({
-        read: false,
-        update: false,
-      });
-    } finally {
-      setPermissionsLoading(false);
-    }
-  }, [user?.id]);
-
-  useEffect(() => {
-    void checkPermissions();
-  }, [checkPermissions]);
-
-  /**
-   * ==========================================================
    * CARGAR SOLICITUDES
    * ==========================================================
+   * Los permisos se verifican en Supabase (RLS + RPC).
    */
 
   const loadRequests = useCallback(
@@ -244,7 +189,7 @@ export default function AuditRequestsPage() {
               "notas_internas",
               "created_at",
               "updated_at",
-            ].join(",")
+            ].join(","),
           )
           .order("created_at", {
             ascending: false,
@@ -257,33 +202,22 @@ export default function AuditRequestsPage() {
         const valid = (data ?? []).map(
           (row: any): AuditRequest => ({
             ...row,
-            estado: STATUS_ORDER.includes(
-              row.estado as AuditStatus
-            )
+            estado: STATUS_ORDER.includes(row.estado as AuditStatus)
               ? (row.estado as AuditStatus)
               : "nuevo",
-          })
+          }),
         );
 
         setRequests(valid);
 
         setSelected((current) =>
-          current
-            ? valid.find(
-                (item) => item.id === current.id
-              ) ?? current
-            : null
+          current ? valid.find((item) => item.id === current.id) ?? current : null,
         );
       } catch (error) {
-        console.error(
-          "[AuditRequests] Load error:",
-          error
-        );
+        console.error("[AuditRequests] Load error:", error);
 
         setLoadError(
-          error instanceof Error
-            ? error.message
-            : "No se han podido cargar las solicitudes."
+          error instanceof Error ? error.message : "No se han podido cargar las solicitudes.",
         );
 
         setRequests([]);
@@ -292,7 +226,7 @@ export default function AuditRequestsPage() {
         setRefreshing(false);
       }
     },
-    [permissions.read]
+    [permissions.read],
   );
 
   useEffect(() => {
@@ -335,23 +269,13 @@ export default function AuditRequestsPage() {
   const counts = useMemo(
     () => ({
       total: requests.length,
-
-      nuevo: requests.filter(
-        (request) => request.estado === "nuevo"
-      ).length,
-
+      nuevo: requests.filter((request) => request.estado === "nuevo").length,
       seguimiento: requests.filter(
-        (request) =>
-          request.estado === "en_revision" ||
-          request.estado === "en_seguimiento"
+        (request) => request.estado === "en_revision" || request.estado === "en_seguimiento",
       ).length,
-
-      completado: requests.filter(
-        (request) =>
-          request.estado === "completado"
-      ).length,
+      completado: requests.filter((request) => request.estado === "completado").length,
     }),
-    [requests]
+    [requests],
   );
 
   /**
@@ -361,14 +285,10 @@ export default function AuditRequestsPage() {
    */
 
   const filtered = useMemo(() => {
-    const needle = query
-      .trim()
-      .toLocaleLowerCase("es");
+    const needle = query.trim().toLocaleLowerCase("es");
 
     return requests.filter((request) => {
-      const matchesStatus =
-        statusFilter === "todos" ||
-        request.estado === statusFilter;
+      const matchesStatus = statusFilter === "todos" || request.estado === statusFilter;
 
       const searchable = [
         request.nombre,
@@ -380,12 +300,11 @@ export default function AuditRequestsPage() {
         .join(" ")
         .toLocaleLowerCase("es");
 
-      return (
-        matchesStatus &&
-        (!needle || searchable.includes(needle))
-      );
+      return matchesStatus && (!needle || searchable.includes(needle));
     });
   }, [requests, query, statusFilter]);
+
+  const hasFilters = query.trim() !== "" || statusFilter !== "todos";
 
   /**
    * ==========================================================
@@ -406,15 +325,11 @@ export default function AuditRequestsPage() {
     setSaveSuccess(false);
 
     try {
-      const { data, error } = await supabase.rpc(
-        "update_audit_request",
-        {
-          p_request_id: selected.id,
-          p_estado: draftStatus,
-          p_notas_internas:
-            draftNotes.trim() || null,
-        }
-      );
+      const { data, error } = await supabase.rpc("update_audit_request", {
+        p_request_id: selected.id,
+        p_estado: draftStatus,
+        p_notas_internas: draftNotes.trim() || null,
+      });
 
       if (error) {
         throw error;
@@ -422,37 +337,21 @@ export default function AuditRequestsPage() {
 
       // La RPC devuelve la fila actualizada como JSONB.
       const updated =
-        data &&
-        typeof data === "object" &&
-        !Array.isArray(data)
+        data && typeof data === "object" && !Array.isArray(data)
           ? (data as AuditRequest)
           : null;
 
       if (updated?.id) {
         setRequests((current) =>
-          current.map((item) =>
-            item.id === updated.id
-              ? {
-                  ...item,
-                  ...updated,
-                }
-              : item
-          )
+          current.map((item) => (item.id === updated.id ? { ...item, ...updated } : item)),
         );
 
         setSelected((current) =>
-          current?.id === updated.id
-            ? {
-                ...current,
-                ...updated,
-              }
-            : current
+          current?.id === updated.id ? { ...current, ...updated } : current,
         );
 
         setDraftStatus(updated.estado);
-        setDraftNotes(
-          updated.notas_internas ?? ""
-        );
+        setDraftNotes(updated.notas_internas ?? "");
       } else {
         // Si la RPC no devuelve una fila, recargamos los datos.
         await loadRequests(true);
@@ -460,15 +359,10 @@ export default function AuditRequestsPage() {
 
       setSaveSuccess(true);
     } catch (error) {
-      console.error(
-        "[AuditRequests] Save error:",
-        error
-      );
+      console.error("[AuditRequests] Save error:", error);
 
       setSaveError(
-        error instanceof Error
-          ? error.message
-          : "No se han podido guardar los cambios."
+        error instanceof Error ? error.message : "No se han podido guardar los cambios.",
       );
     } finally {
       setSaving(false);
@@ -482,34 +376,22 @@ export default function AuditRequestsPage() {
    */
 
   if (permissionsLoading || loading) {
-    return (
-      <main className="audit-page">
-        <div className="audit-empty">
-          <div className="audit-loader" />
-          <span>Cargando solicitudes…</span>
-        </div>
-      </main>
-    );
+    return <LoadingState variant="page" label="Cargando solicitudes…" />;
   }
 
   if (!permissions.read) {
     return (
-      <main className="audit-page">
-        <section className="audit-no-access">
-          <div className="audit-no-access-icon">
-            <AlertCircle size={25} />
-          </div>
-
-          <h1>Acceso no disponible</h1>
-
-          <p>
-            Tu usuario no tiene permiso para consultar
-            las solicitudes de auditoría.
-          </p>
-        </section>
-      </main>
+      <AccessDenied
+        title="Acceso no disponible"
+        description="Tu usuario no tiene permiso para consultar las solicitudes de auditoría."
+      />
     );
   }
+
+  const unchanged =
+    selected !== null &&
+    draftStatus === selected.estado &&
+    draftNotes.trim() === (selected.notas_internas ?? "");
 
   /**
    * ==========================================================
@@ -518,565 +400,291 @@ export default function AuditRequestsPage() {
    */
 
   return (
-    <main className="audit-page">
-      <header className="audit-page-header">
-        <div>
-          <div className="audit-eyebrow">
-            GESTIÓN COMERCIAL
-          </div>
+    <Page>
+      <PageHeader
+        title="Solicitudes de auditoría"
+        description="Gestión comercial · Consulta las solicitudes recibidas y organiza su seguimiento."
+        actions={
+          <RefreshButton onClick={() => void loadRequests(true)} loading={refreshing || loading} />
+        }
+      />
 
-          <h1>Solicitudes de auditoría</h1>
-
-          <p>
-            Consulta las solicitudes recibidas y
-            organiza su seguimiento.
-          </p>
-        </div>
-
-        <button
-          className="audit-button audit-button-secondary"
-          onClick={() => void loadRequests(true)}
-          disabled={refreshing || loading}
-        >
-          <RefreshCw
-            size={16}
-            className={
-              refreshing ? "audit-spin" : ""
-            }
-          />
-          Actualizar
-        </button>
-      </header>
-
-      <section
-        className="audit-stats"
-        aria-label="Resumen de solicitudes"
-      >
-        <StatCard
-          label="Solicitudes totales"
-          value={counts.total}
-          icon={<FileText size={19} />}
-          tone="navy"
-          caption="Todas las recibidas"
-        />
-
-        <StatCard
-          label="Nuevas"
-          value={counts.nuevo}
-          icon={<CircleDashed size={19} />}
-          tone="blue"
-          caption="Pendientes de revisar"
-        />
-
+      <StatGrid label="Resumen de solicitudes">
+        <StatCard label="Solicitudes totales" value={counts.total} hint="Todas las recibidas" />
+        <StatCard label="Nuevas" value={counts.nuevo} hint="Pendientes de revisar" />
         <StatCard
           label="En curso"
           value={counts.seguimiento}
-          icon={<Clock3 size={19} />}
-          tone="amber"
-          caption="Revisión y seguimiento"
+          hint="Revisión y seguimiento"
+          tone={counts.seguimiento > 0 ? "warning" : "neutral"}
         />
+        <StatCard label="Completadas" value={counts.completado} hint="Revisión finalizada" />
+      </StatGrid>
 
-        <StatCard
-          label="Completadas"
-          value={counts.completado}
-          icon={<CheckCircle2 size={19} />}
-          tone="green"
-          caption="Revisión finalizada"
-        />
-      </section>
-
-      <section className="audit-list-card">
-        <div className="audit-list-heading">
-          <div>
-            <h2>Bandeja de solicitudes</h2>
-
-            <p>
-              {filtered.length}{" "}
-              {filtered.length === 1
-                ? "solicitud"
-                : "solicitudes"}
-              {statusFilter !== "todos"
-                ? ` · ${STATUS_LABELS[statusFilter]}`
-                : ""}
-            </p>
-          </div>
-        </div>
-
-        <div className="audit-toolbar">
-          <label className="audit-search">
-            <Search size={18} />
-
-            <input
+      <Panel
+        title="Bandeja de solicitudes"
+        count={filtered.length}
+        description={
+          statusFilter !== "todos" ? `Filtrado por estado: ${STATUS_LABELS[statusFilter]}` : undefined
+        }
+        flush
+        toolbar={
+          <>
+            <SearchField
               value={query}
-              onChange={(event) =>
-                setQuery(event.target.value)
-              }
+              onChange={setQuery}
               placeholder="Buscar por contacto, empresa o proceso…"
+              label="Buscar solicitudes"
             />
-
-            {query && (
-              <button
-                type="button"
-                aria-label="Limpiar búsqueda"
-                onClick={() => setQuery("")}
-              >
-                <X size={15} />
-              </button>
-            )}
-          </label>
-
-          <select
-            aria-label="Filtrar por estado"
-            value={statusFilter}
-            onChange={(event) =>
-              setStatusFilter(
-                event.target.value as
-                  | "todos"
-                  | AuditStatus
-              )
-            }
-            className="audit-filter"
-          >
-            <option value="todos">
-              Todos los estados
-            </option>
-
-            {STATUS_ORDER.map((status) => (
-              <option
-                key={status}
-                value={status}
-              >
-                {STATUS_LABELS[status]}
-              </option>
-            ))}
-          </select>
-        </div>
-
-        {loadError && (
-          <div className="audit-alert audit-alert-error">
-            <AlertCircle size={17} />
-            No se pudieron cargar las solicitudes.{" "}
-            {loadError}
-          </div>
-        )}
-
-        {filtered.length === 0 ? (
-          <div className="audit-empty">
-            <div className="audit-empty-icon">
-              <Search size={22} />
-            </div>
-
-            <strong>
-              {requests.length
-                ? "No hay resultados"
-                : "Todavía no hay solicitudes"}
-            </strong>
-
-            <span>
-              {requests.length
-                ? "Prueba con otro término o cambia el filtro."
-                : "Las solicitudes enviadas desde la web aparecerán aquí."}
-            </span>
-          </div>
+            <FilterSelect
+              label="Filtrar por estado"
+              value={statusFilter}
+              onChange={(value) => setStatusFilter(value as "todos" | AuditStatus)}
+              options={[
+                { value: "todos", label: "Todos los estados" },
+                ...STATUS_ORDER.map((status) => ({ value: status, label: STATUS_LABELS[status] })),
+              ]}
+            />
+          </>
+        }
+        footer={
+          <>
+            <span>Los datos se consultan respetando los permisos de la base de datos.</span>
+            <span className="tabular-nums">{requests.length} registros</span>
+          </>
+        }
+      >
+        {loadError ? (
+          <ErrorState
+            compact
+            title="No se pudieron cargar las solicitudes"
+            message={loadError}
+            onRetry={() => void loadRequests(true)}
+          />
+        ) : filtered.length === 0 ? (
+          requests.length ? (
+            <EmptyState
+              compact
+              icon={Search}
+              title="No hay resultados"
+              description="Prueba con otro término o cambia el filtro."
+              action={
+                hasFilters ? (
+                  <Button
+                    variant="tertiary"
+                    onClick={() => {
+                      setQuery("");
+                      setStatusFilter("todos");
+                    }}
+                  >
+                    Quitar filtros
+                  </Button>
+                ) : undefined
+              }
+            />
+          ) : (
+            <EmptyState
+              compact
+              title="Todavía no hay solicitudes"
+              description="Las solicitudes enviadas desde la web aparecerán aquí."
+            />
+          )
         ) : (
-          <div className="audit-table-wrap">
-            <table className="audit-table">
-              <thead>
-                <tr>
-                  <th>Contacto</th>
-                  <th>Empresa</th>
-                  <th>Proceso / necesidad</th>
-                  <th>Recibida</th>
-                  <th>Estado</th>
-                  <th aria-label="Abrir detalle" />
+          <TableScroll label="Solicitudes de auditoría" minWidth={860}>
+            <table className={tableClasses.table}>
+              <thead className={tableClasses.thead}>
+                <tr className={tableClasses.headRow}>
+                  <th scope="col" className={tableClasses.th}>Contacto</th>
+                  <th scope="col" className={tableClasses.th}>Empresa</th>
+                  <th scope="col" className={tableClasses.th}>Proceso / necesidad</th>
+                  <th scope="col" className={tableClasses.th}>Recibida</th>
+                  <th scope="col" className={tableClasses.th}>Estado</th>
+                  <th scope="col" className={tableClasses.th}>
+                    <span className="sr-only">Abrir detalle</span>
+                  </th>
                 </tr>
               </thead>
 
-              <tbody>
-                {filtered.map((request) => (
-                  <tr
-                    key={request.id}
-                    className={
-                      selected?.id === request.id
-                        ? "is-selected"
-                        : ""
-                    }
-                    onClick={() =>
-                      openRequest(request)
-                    }
-                    tabIndex={0}
-                    onKeyDown={(event) => {
-                      if (
-                        event.key === "Enter" ||
-                        event.key === " "
-                      ) {
-                        event.preventDefault();
-                        openRequest(request);
-                      }
-                    }}
-                  >
-                    <td>
-                      <div className="audit-contact-cell">
-                        <div className="audit-avatar">
-                          {initials(request.nombre)}
-                        </div>
+              <tbody className={tableClasses.tbody}>
+                {filtered.map((request) => {
+                  const isSelected = selected?.id === request.id;
+                  return (
+                    <tr
+                      key={request.id}
+                      className={cn(tableClasses.rowLink, isSelected && "bg-brand-soft hover:bg-brand-soft")}
+                      aria-selected={isSelected}
+                      onClick={() => openRequest(request)}
+                      tabIndex={0}
+                      onKeyDown={(event) => {
+                        if (event.key === "Enter" || event.key === " ") {
+                          event.preventDefault();
+                          openRequest(request);
+                        }
+                      }}
+                    >
+                      <td className={tableClasses.td}>
+                        <span className="block font-semibold text-ink">{request.nombre}</span>
+                        <span className={cn(tableClasses.sub, "max-w-[28ch] truncate")} title={request.email}>
+                          {request.email}
+                        </span>
+                      </td>
 
-                        <div className="audit-contact-copy">
-                          <strong>
-                            {request.nombre}
-                          </strong>
+                      <td className={tableClasses.td}>
+                        <span className="block text-ink">{request.empresa}</span>
+                        <span className={tableClasses.sub}>{request.empleados} empleados</span>
+                      </td>
 
-                          <span>
-                            {request.email}
-                          </span>
-                        </div>
-                      </div>
-                    </td>
+                      <td className={tableClasses.td}>
+                        <span className="block max-w-[36ch] truncate text-ink-2" title={request.proceso}>
+                          {request.proceso}
+                        </span>
+                      </td>
 
-                    <td>
-                      <div className="audit-company">
-                        <Building2 size={15} />
-                        <span>{request.empresa}</span>
-                      </div>
+                      <td className={cn(tableClasses.td, tableClasses.tdDate)}>
+                        {formatDate(request.created_at)}
+                      </td>
 
-                      <small className="audit-muted">
-                        {request.empleados} empleados
-                      </small>
-                    </td>
+                      <td className={tableClasses.td}>
+                        <StatusBadge tone={STATUS_TONES[request.estado]}>
+                          {STATUS_LABELS[request.estado]}
+                        </StatusBadge>
+                      </td>
 
-                    <td>
-                      <div className="audit-process-preview">
-                        {request.proceso}
-                      </div>
-                    </td>
-
-                    <td>
-                      <span className="audit-date">
-                        {formatDate(
-                          request.created_at
-                        )}
-                      </span>
-                    </td>
-
-                    <td>
-                      <StatusBadge
-                        status={request.estado}
-                      />
-                    </td>
-
-                    <td>
-                      <ChevronRight
-                        size={17}
-                        className="audit-row-chevron"
-                      />
-                    </td>
-                  </tr>
-                ))}
+                      <td className={cn(tableClasses.td, tableClasses.tdActions)}>
+                        <ChevronRight
+                          className="ml-auto h-4 w-4 text-ink-muted"
+                          strokeWidth={1.75}
+                          aria-hidden="true"
+                        />
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
-          </div>
+          </TableScroll>
         )}
+      </Panel>
 
-        <footer className="audit-list-footer">
-          <span>
-            Los datos se consultan respetando los
-            permisos de la base de datos.
-          </span>
+      <Dialog
+        open={selected !== null}
+        onOpenChange={(open) => {
+          if (!open) setSelected(null);
+        }}
+      >
+        <DialogContent className="sm:max-w-[640px]">
+          {selected ? (
+            <>
+              <DialogHeader>
+                <DialogTitle>{selected.empresa}</DialogTitle>
+                <DialogDescription>Recibida el {formatDate(selected.created_at)}</DialogDescription>
+              </DialogHeader>
 
-          <span>
-            {requests.length} registros
-          </span>
-        </footer>
-      </section>
+              <DescriptionList
+                items={[
+                  { label: "Contacto", value: selected.nombre },
+                  {
+                    label: "Correo",
+                    value: (
+                      <a
+                        href={`mailto:${selected.email}`}
+                        className="inline-flex items-center gap-1.5 text-brand-ink hover:underline [overflow-wrap:anywhere]"
+                      >
+                        <Mail className="h-4 w-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
+                        {selected.email}
+                      </a>
+                    ),
+                  },
+                  { label: "Empresa", value: selected.empresa },
+                  { label: "Tamaño de empresa", value: `${selected.empleados} empleados` },
+                  { label: "Última actualización", value: formatDate(selected.updated_at) },
+                ]}
+              />
 
-      {selected && (
-        <div
-          className="audit-drawer-backdrop"
-          onMouseDown={(event) => {
-            if (
-              event.target === event.currentTarget
-            ) {
-              setSelected(null);
-            }
-          }}
-        >
-          <aside
-            className="audit-drawer"
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="audit-detail-title"
-          >
-            <header className="audit-drawer-header">
-              <div>
-                <span className="audit-eyebrow">
-                  DETALLE DE SOLICITUD
-                </span>
-
-                <h2 id="audit-detail-title">
-                  {selected.empresa}
-                </h2>
-
-                <p>
-                  Recibida el{" "}
-                  {formatDate(selected.created_at)}
-                </p>
-              </div>
-
-              <button
-                className="audit-icon-button"
-                aria-label="Cerrar detalle"
-                onClick={() => setSelected(null)}
-              >
-                <X size={19} />
-              </button>
-            </header>
-
-            <div className="audit-drawer-content">
-              <div className="audit-detail-contact">
-                <div className="audit-avatar audit-avatar-large">
-                  {initials(selected.nombre)}
-                </div>
-
-                <div>
-                  <strong>{selected.nombre}</strong>
-
-                  <a href={`mailto:${selected.email}`}>
-                    <Mail size={14} />
-                    {selected.email}
-                  </a>
-                </div>
-              </div>
-
-              <div className="audit-detail-grid">
-                <DetailItem
-                  icon={<Building2 size={16} />}
-                  label="Empresa"
-                  value={selected.empresa}
-                />
-
-                <DetailItem
-                  icon={<Users size={16} />}
-                  label="Tamaño de empresa"
-                  value={`${selected.empleados} empleados`}
-                />
-
-                <DetailItem
-                  icon={<CalendarDays size={16} />}
-                  label="Última actualización"
-                  value={formatDate(
-                    selected.updated_at
-                  )}
-                />
-              </div>
-
-              <section className="audit-detail-section">
-                <h3>
-                  Proceso o necesidad descrita
-                </h3>
-
-                <div className="audit-process-full">
+              <section className="flex flex-col gap-2 border-t border-divider pt-4">
+                <h3 className="m-h3 text-ink">Proceso o necesidad descrita</h3>
+                <div className="whitespace-pre-wrap rounded-lg border border-line-subtle bg-surface-2 p-3.5 text-sm leading-5 text-ink-2 [overflow-wrap:anywhere]">
                   {selected.proceso}
                 </div>
               </section>
 
-              <section className="audit-detail-section">
-                <div className="audit-section-title">
-                  <h3>Seguimiento interno</h3>
-
+              <section className="flex flex-col gap-4 border-t border-divider pt-4">
+                <div className="flex items-center justify-between gap-2.5">
+                  <h3 className="m-h3 text-ink">Seguimiento interno</h3>
                   {!permissions.update && (
-                    <span className="audit-readonly-label">
-                      Solo lectura
-                    </span>
+                    <StatusBadge tone="neutral">Solo lectura</StatusBadge>
                   )}
                 </div>
 
-                <label
-                  className="audit-field-label"
-                  htmlFor="audit-status"
-                >
-                  Estado de la solicitud
-                </label>
+                <Field label="Estado de la solicitud" htmlFor="audit-status" hint={STATUS_HELP[draftStatus]}>
+                  <select
+                    id="audit-status"
+                    className={selectClass}
+                    value={draftStatus}
+                    disabled={!permissions.update || saving}
+                    onChange={(event) => {
+                      setDraftStatus(event.target.value as AuditStatus);
+                      setSaveSuccess(false);
+                    }}
+                  >
+                    {STATUS_ORDER.map((status) => (
+                      <option key={status} value={status}>
+                        {STATUS_LABELS[status]}
+                      </option>
+                    ))}
+                  </select>
+                </Field>
 
-                <select
-                  id="audit-status"
-                  className="audit-select"
-                  value={draftStatus}
-                  disabled={
-                    !permissions.update || saving
-                  }
-                  onChange={(event) => {
-                    setDraftStatus(
-                      event.target.value as AuditStatus
-                    );
-                    setSaveSuccess(false);
-                  }}
-                >
-                  {STATUS_ORDER.map((status) => (
-                    <option
-                      key={status}
-                      value={status}
-                    >
-                      {STATUS_LABELS[status]}
-                    </option>
-                  ))}
-                </select>
-
-                <p className="audit-field-help">
-                  {STATUS_HELP[draftStatus]}
-                </p>
-
-                <label
-                  className="audit-field-label"
+                <Field
+                  label="Notas internas · No visibles para el solicitante"
                   htmlFor="audit-notes"
+                  hint={<span className="block text-right tabular-nums">{draftNotes.length}/5000 caracteres</span>}
                 >
-                  Notas internas{" "}
-                  <span>
-                    · No visibles para el solicitante
-                  </span>
-                </label>
+                  <textarea
+                    id="audit-notes"
+                    className={cn(textareaClass, "resize-y")}
+                    rows={6}
+                    maxLength={5000}
+                    value={draftNotes}
+                    disabled={!permissions.update || saving}
+                    onChange={(event) => {
+                      setDraftNotes(event.target.value);
+                      setSaveSuccess(false);
+                    }}
+                    placeholder="Añade contexto, acuerdos, próximos pasos o información para el equipo…"
+                  />
+                </Field>
 
-                <textarea
-                  id="audit-notes"
-                  className="audit-notes"
-                  rows={6}
-                  maxLength={5000}
-                  value={draftNotes}
-                  disabled={
-                    !permissions.update || saving
-                  }
-                  onChange={(event) => {
-                    setDraftNotes(
-                      event.target.value
-                    );
-                    setSaveSuccess(false);
-                  }}
-                  placeholder="Añade contexto, acuerdos, próximos pasos o información para el equipo…"
-                />
+                {saveError && <InlineAlert tone="danger">{saveError}</InlineAlert>}
 
-                <div className="audit-char-count">
-                  {draftNotes.length}/5000 caracteres
-                </div>
-
-                {saveError && (
-                  <div className="audit-alert audit-alert-error">
-                    <AlertCircle size={16} />
-                    {saveError}
-                  </div>
-                )}
-
-                {saveSuccess && (
-                  <div className="audit-alert audit-alert-success">
-                    <CheckCircle2 size={16} />
-                    Cambios guardados correctamente.
-                  </div>
-                )}
+                {saveSuccess && <InlineAlert tone="success">Cambios guardados correctamente.</InlineAlert>}
               </section>
-            </div>
 
-            <footer className="audit-drawer-footer">
-              <button
-                className="audit-button audit-button-secondary"
-                onClick={() => setSelected(null)}
-              >
-                Cerrar
-              </button>
+              <DialogFooter>
+                <Button variant="secondary" onClick={() => setSelected(null)}>
+                  Cerrar
+                </Button>
 
-              {permissions.update && (
-                <button
-                  className="audit-button audit-button-primary"
-                  onClick={() => void saveRequest()}
-                  disabled={
-                    saving ||
-                    (
-                      draftStatus === selected.estado &&
-                      draftNotes.trim() ===
-                        (selected.notas_internas ?? "")
-                    )
-                  }
-                >
-                  <Save size={16} />
-
-                  {saving
-                    ? "Guardando…"
-                    : "Guardar cambios"}
-                </button>
-              )}
-            </footer>
-          </aside>
-        </div>
-      )}
-    </main>
-  );
-}
-
-/**
- * ============================================================
- * COMPONENTES AUXILIARES
- * ============================================================
- */
-
-function StatCard({
-  label,
-  value,
-  icon,
-  tone,
-  caption,
-}: {
-  label: string;
-  value: number;
-  icon: React.ReactNode;
-  tone: string;
-  caption: string;
-}) {
-  return (
-    <article className="audit-stat-card">
-      <div className={`audit-stat-icon ${tone}`}>
-        {icon}
-      </div>
-
-      <div className="audit-stat-copy">
-        <span>{label}</span>
-        <strong>{value}</strong>
-        <small>{caption}</small>
-      </div>
-    </article>
-  );
-}
-
-function StatusBadge({
-  status,
-}: {
-  status: AuditStatus;
-}) {
-  return (
-    <span
-      className={`audit-status-badge status-${status}`}
-    >
-      <span />
-      {STATUS_LABELS[status]}
-    </span>
-  );
-}
-
-function DetailItem({
-  icon,
-  label,
-  value,
-}: {
-  icon: React.ReactNode;
-  label: string;
-  value: string;
-}) {
-  return (
-    <div className="audit-detail-item">
-      <span className="audit-detail-item-icon">
-        {icon}
-      </span>
-
-      <div>
-        <small>{label}</small>
-        <strong>{value}</strong>
-      </div>
-    </div>
+                {permissions.update && (
+                  <Button
+                    onClick={() => void saveRequest()}
+                    disabled={!saving && unchanged}
+                    aria-busy={saving}
+                    className={cn(saving && "pointer-events-none")}
+                  >
+                    {saving ? (
+                      <Loader2 className="animate-spin" aria-hidden="true" />
+                    ) : (
+                      <Save strokeWidth={1.75} aria-hidden="true" />
+                    )}
+                    {saving ? "Guardando…" : "Guardar cambios"}
+                  </Button>
+                )}
+              </DialogFooter>
+            </>
+          ) : null}
+        </DialogContent>
+      </Dialog>
+    </Page>
   );
 }

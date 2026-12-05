@@ -1,28 +1,47 @@
+import {
+  ACTIVITY_PERMISSION,
+  ActivityRestricted,
+  AttentionList,
+  DescriptionList,
+  EmptyState,
+  FilterSelect,
+  InlineAlert,
+  LoadingState,
+  Page,
+  PageHeader,
+  Panel,
+  RefreshButton,
+  SearchField,
+  StatCard,
+  StatGrid,
+  StatusBadge,
+  StatusPill,
+  TableScroll,
+  splitClass,
+  splitMainClass,
+  splitSideClass,
+  statusLabel,
+  tableClasses as t,
+  toneForStatus,
+  type AttentionItem,
+  type Tone,
+} from "@/components/page";
+import { InsightsGrid, SupportHealth } from "@/areas/shared/insights/DashboardInsights";
+import { TICKET_PRIORITY_TONE, TICKET_STATUS_TONE } from "@/areas/shared/support/SupportUI";
+import { Button } from "@/components/ui/button";
 import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/lib/supabase";
 import { useLocation } from "wouter";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import type { ReactNode } from "react";
 import {
   Activity,
-  ArrowRight,
-  ArrowUpRight,
   Bell,
   CheckCircle2,
-  ChevronDown,
-  Clock3,
-  ExternalLink,
+  ChevronRight,
   FolderKanban,
-  Headphones,
   LifeBuoy,
-  Loader2,
-  MessageCircle,
-  RefreshCw,
-  Search,
-  ShieldAlert,
   Ticket,
   Users,
-  XCircle,
 } from "lucide-react";
 import {
   addDays,
@@ -39,6 +58,7 @@ import {
   startOfYear,
 } from "date-fns";
 import { es } from "date-fns/locale";
+import { projectStatusLabel } from "@/areas/shared/projects/projectStatus";
 
 type DashboardPeriod =
   | "today"
@@ -76,7 +96,7 @@ type ClientRow = {
   empresa?: string | null;
   email?: string | null;
   company_id?: string | null;
-  estado?: string | null;
+  is_active?: boolean | null;
   created_at?: string | null;
 };
 
@@ -142,110 +162,44 @@ function isInside(value: string | null | undefined, start: Date, end: Date) {
   return !Number.isNaN(date.getTime()) && date >= start && date <= end;
 }
 
-function StatusPill({ status }: { status: string | null | undefined }) {
+/** Estado de ticket: mapa propio del módulo de soporte; resto, mapa de marca. */
+function TicketStatusPill({ status }: { status: string | null | undefined }) {
   const value = normalizeStatus(status);
-  const config =
-    value === "cerrado" || value === "cancelado"
-      ? { label: value, className: "bg-emerald-50 text-emerald-700 border-emerald-100" }
-      : value === "abierto" || value === "pendiente" || value === "nuevo"
-        ? { label: value || "abierto", className: "bg-amber-50 text-amber-700 border-amber-100" }
-        : value === "en_proceso" || value === "en curso" || value === "en_curso"
-          ? { label: value, className: "bg-blue-50 text-blue-700 border-blue-100" }
-          : { label: value || "—", className: "bg-slate-50 text-slate-600 border-slate-100" };
-
-  return (
-    <span className={`inline-flex items-center rounded-full border px-2.5 py-1 text-[11px] font-semibold capitalize ${config.className}`}>
-      {config.label.replaceAll("_", " ")}
-    </span>
-  );
+  const tone: Tone = (TICKET_STATUS_TONE as Record<string, Tone>)[value] ?? toneForStatus(value);
+  return <StatusBadge tone={tone}>{value ? statusLabel(value) : "Abierto"}</StatusBadge>;
 }
 
 function PriorityPill({ priority }: { priority: string | null | undefined }) {
   const value = normalizeStatus(priority);
-  const config =
-    value === "alta" || value === "urgente" || value === "critical"
-      ? { label: value || "alta", className: "bg-red-50 text-red-700 border-red-100" }
-      : value === "media" || value === "normal"
-        ? { label: value || "media", className: "bg-amber-50 text-amber-700 border-amber-100" }
-        : { label: value || "baja", className: "bg-slate-50 text-slate-600 border-slate-100" };
-
-  return (
-    <span className={`inline-flex items-center rounded-full border px-2.5 py-1 text-[11px] font-semibold capitalize ${config.className}`}>
-      {config.label}
-    </span>
-  );
+  const tone: Tone =
+    (TICKET_PRIORITY_TONE as Record<string, Tone>)[value] ?? (value === "media" ? "warning" : toneForStatus(value));
+  return <StatusBadge tone={tone}>{value ? statusLabel(value) : "Baja"}</StatusBadge>;
 }
 
-function SectionTitle({ icon: Icon, title, description, action }: { icon: typeof Activity; title: string; description?: string; action?: ReactNode }) {
-  return (
-    <div className="mb-5 flex items-start justify-between gap-4">
-      <div className="flex items-start gap-3">
-        <div className="mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#102A66]/[0.07] text-[#102A66]">
-          <Icon className="h-5 w-5" />
-        </div>
-        <div>
-          <h2 className="text-[15px] font-bold text-slate-900">{title}</h2>
-          {description ? <p className="mt-1 text-xs text-slate-500">{description}</p> : null}
-        </div>
-      </div>
-      {action}
-    </div>
-  );
-}
-
-function KpiCard({ icon: Icon, label, value, detail, tone = "blue" }: { icon: typeof Activity; label: string; value: string | number; detail: string; tone?: "blue" | "amber" | "green" | "red" }) {
-  const tones = {
-    blue: "bg-[#102A66]/[0.07] text-[#102A66]",
-    amber: "bg-amber-50 text-amber-700",
-    green: "bg-emerald-50 text-emerald-700",
-    red: "bg-red-50 text-red-700",
-  };
-
-  return (
-    <div className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-[0_8px_30px_rgba(15,23,42,0.04)]">
-      <div className="flex items-start justify-between gap-4">
-        <div>
-          <p className="text-xs font-semibold uppercase tracking-[0.08em] text-slate-400">{label}</p>
-          <p className="mt-3 text-3xl font-bold tracking-tight text-slate-950">{value}</p>
-          <p className="mt-2 text-xs text-slate-500">{detail}</p>
-        </div>
-        <div className={`flex h-11 w-11 items-center justify-center rounded-xl ${tones[tone]}`}>
-          <Icon className="h-5 w-5" />
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function EmptyState({ icon: Icon, title, description }: { icon: typeof Activity; title: string; description: string }) {
-  return (
-    <div className="flex min-h-[180px] flex-col items-center justify-center rounded-2xl border border-dashed border-slate-200 bg-slate-50/60 px-6 text-center">
-      <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-white text-slate-400 shadow-sm">
-        <Icon className="h-5 w-5" />
-      </div>
-      <p className="mt-3 text-sm font-semibold text-slate-700">{title}</p>
-      <p className="mt-1 max-w-sm text-xs leading-5 text-slate-500">{description}</p>
-    </div>
-  );
+function relative(value: string | null | undefined) {
+  return value ? formatDistanceToNow(new Date(value), { addSuffix: true, locale: es }) : "sin fecha";
 }
 
 export default function SupportDashboard() {
-  const { user } = useAuth();
+  const { user, hasPermission } = useAuth();
   const [, navigate] = useLocation();
   const [period, setPeriod] = useState<DashboardPeriod>("30d");
-  const [periodOpen, setPeriodOpen] = useState(false);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [search, setSearch] = useState("");
-  const [permissions, setPermissions] = useState<Record<PermissionCode, boolean>>({
-    "support.read": false,
-    "support.create": false,
-    "support.update": false,
-    "support.delete": false,
-    "clients.read": false,
-    "projects.read": false,
-  });
+  // Permisos efectivos cargados por AuthContext (get_current_worker_permissions).
+  const permissions = useMemo<Record<PermissionCode, boolean>>(
+    () => ({
+      "support.read": hasPermission("support.read"),
+      "support.create": hasPermission("support.create"),
+      "support.update": hasPermission("support.update"),
+      "support.delete": hasPermission("support.delete"),
+      "clients.read": hasPermission("clients.read"),
+      "projects.read": hasPermission("projects.read"),
+    }),
+    [hasPermission],
+  );
   const [tickets, setTickets] = useState<TicketRow[]>([]);
   const [clients, setClients] = useState<ClientRow[]>([]);
   const [projects, setProjects] = useState<ProjectRow[]>([]);
@@ -259,18 +213,7 @@ export default function SupportDashboard() {
     setError(null);
 
     try {
-      const permissionCodes = Object.keys(permissions) as PermissionCode[];
-      const permissionResults = await Promise.all(
-        permissionCodes.map(async (code) => {
-          const { data, error: permissionError } = await supabase.rpc("current_worker_has_permission", {
-            p_permission_code: code,
-          });
-          if (permissionError) throw permissionError;
-          return [code, Boolean(data)] as const;
-        }),
-      );
-      const resolvedPermissions = Object.fromEntries(permissionResults) as Record<PermissionCode, boolean>;
-      setPermissions(resolvedPermissions);
+      const resolvedPermissions = permissions;
 
       const [ticketsResult, clientsResult, projectsResult, activityResult] = await Promise.all([
         resolvedPermissions["support.read"]
@@ -281,7 +224,7 @@ export default function SupportDashboard() {
               .limit(250)
           : Promise.resolve({ data: [], error: null }),
         resolvedPermissions["clients.read"]
-          ? supabase.from("clients").select("id, nombre, empresa, email, company_id, estado, created_at").order("created_at", { ascending: false }).limit(250)
+          ? supabase.from("clients").select("id, nombre, empresa, email, company_id, is_active, created_at").order("created_at", { ascending: false }).limit(250)
           : Promise.resolve({ data: [], error: null }),
         resolvedPermissions["projects.read"]
           ? supabase.from("projects").select("id, nombre, descripcion, estado, company_id, fecha_inicio, fecha_fin, updated_at").order("updated_at", { ascending: false }).limit(250)
@@ -306,10 +249,9 @@ export default function SupportDashboard() {
   }, [permissions]);
 
   useEffect(() => {
-    loadDashboard();
-    // Initial permission/data load only; refresh button explicitly reloads it.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+    // Carga inicial y recarga si cambian los permisos efectivos.
+    void loadDashboard();
+  }, [loadDashboard]);
 
   const normalizedSearch = search.trim().toLowerCase();
 
@@ -373,169 +315,334 @@ export default function SupportDashboard() {
     return String(metadata.nombre ?? metadata.name ?? user?.email?.split("@")[0] ?? "Equipo");
   }, [user]);
 
+  const attentionItems = useMemo<AttentionItem[]>(() => {
+    const items: AttentionItem[] = [];
+    if (urgentTickets.length) {
+      items.push({
+        key: "urgent",
+        tone: "danger",
+        title: `${urgentTickets.length} ${urgentTickets.length === 1 ? "ticket abierto" : "tickets abiertos"} de prioridad alta`,
+        description: "Incidencias abiertas de mayor prioridad.",
+        value: urgentTickets.length,
+        href: "/employee/support",
+      });
+    }
+    if (openTickets.length) {
+      items.push({
+        key: "open",
+        tone: "warning",
+        title: `${openTickets.length} ${openTickets.length === 1 ? "ticket pendiente" : "tickets pendientes"} en la cola`,
+        description: "Tickets abiertos ordenados por actividad reciente.",
+        value: openTickets.length,
+        href: "/employee/support",
+      });
+    }
+    if (expiringProjects.length) {
+      items.push({
+        key: "projects",
+        tone: "warning",
+        title: `${expiringProjects.length} ${expiringProjects.length === 1 ? "proyecto finaliza" : "proyectos finalizan"} en 14 días`,
+        description: "Proyectos visibles con una fecha de fin cercana.",
+        value: expiringProjects.length,
+        href: "/employee/projects",
+      });
+    }
+    return items;
+  }, [urgentTickets, openTickets, expiringProjects]);
+
   if (loading) {
-    return (
-      <div className="min-h-screen bg-[#F7F8FA] p-6">
-        <div className="mx-auto flex min-h-[70vh] max-w-[1540px] items-center justify-center">
-          <div className="flex items-center gap-3 rounded-2xl border border-slate-200 bg-white px-5 py-4 shadow-sm">
-            <Loader2 className="h-5 w-5 animate-spin text-[#102A66]" />
-            <span className="text-sm font-medium text-slate-600">Cargando centro de soporte…</span>
-          </div>
-        </div>
-      </div>
-    );
+    return <LoadingState variant="page" label="Cargando centro de soporte…" />;
   }
 
+  const quickAccess: Array<{ icon: typeof Activity; label: string; description: string; enabled: boolean; href: string }> = [
+    { icon: LifeBuoy, label: "Soporte", description: "Gestionar tickets", enabled: permissions["support.read"], href: "/employee/support" },
+    { icon: Users, label: "Clientes", description: "Consulta de clientes", enabled: permissions["clients.read"], href: "/employee/clients" },
+    { icon: FolderKanban, label: "Proyectos", description: "Consulta operativa", enabled: permissions["projects.read"], href: "/employee/projects" },
+    { icon: Bell, label: "Notificaciones", description: "Avisos del sistema", enabled: true, href: "/employee/notifications" },
+  ];
+
   return (
-    <div className="min-h-screen bg-[#F7F8FA] text-slate-900">
-      <div className="mx-auto max-w-[1540px] px-5 py-5 lg:px-8 lg:py-7">
-        <header className="mb-7 flex flex-col gap-5 rounded-3xl border border-slate-200/80 bg-white px-5 py-5 shadow-[0_10px_35px_rgba(15,23,42,0.04)] lg:flex-row lg:items-center lg:justify-between lg:px-7">
-          <div className="flex items-center gap-4">
-            <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#102A66] text-white shadow-sm">
-              <Headphones className="h-6 w-6" />
-            </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <span className="text-xs font-bold uppercase tracking-[0.12em] text-[#102A66]">Modira · Support</span>
-              </div>
-              <h1 className="mt-1 text-2xl font-bold tracking-tight text-slate-950">Todo el soporte, en un solo lugar.</h1>
-              <p className="mt-1 text-sm text-slate-500">Hola, {userName}. Aquí tienes la actividad operativa que necesita tu atención.</p>
-            </div>
-          </div>
+    <Page>
+      <PageHeader
+        title="Todo el soporte, en un solo lugar."
+        description={`Hola, ${userName}. Aquí tienes la actividad operativa que necesita tu atención: incidencias, clientes y proyectos con acceso de consulta.`}
+        actions={
+          <>
+            <FilterSelect
+              label="Periodo"
+              value={period}
+              onChange={(value) => setPeriod(value as DashboardPeriod)}
+              options={PERIODS}
+            />
+            <RefreshButton onClick={() => void loadDashboard(true)} loading={refreshing} />
+            <Button type="button" onClick={() => navigate("/employee/support")}>
+              <LifeBuoy strokeWidth={1.75} aria-hidden="true" />
+              Ir a soporte
+            </Button>
+          </>
+        }
+      />
 
-          <div className="flex items-center gap-2">
-            <button type="button" className="flex h-10 w-10 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-500 transition hover:border-slate-300 hover:text-slate-900" aria-label="Notificaciones" onClick={() => navigate("/employee/notifications")}>
-              <Bell className="h-4.5 w-4.5" />
-            </button>
-            <button type="button" onClick={() => loadDashboard(true)} disabled={refreshing} className="flex h-10 items-center gap-2 rounded-xl border border-slate-200 bg-white px-3.5 text-xs font-semibold text-slate-600 transition hover:border-slate-300 hover:text-slate-900 disabled:opacity-60">
-              <RefreshCw className={`h-4 w-4 ${refreshing ? "animate-spin" : ""}`} />
-              Actualizar
-            </button>
-            <div className="ml-1 flex h-10 w-10 items-center justify-center rounded-full bg-slate-900 text-xs font-bold text-white">{userName.slice(0, 2).toUpperCase()}</div>
-          </div>
-        </header>
+      {error ? <InlineAlert title="Algunos datos no se han podido cargar">{error}</InlineAlert> : null}
 
-        {error ? (
-          <div className="mb-6 flex items-start gap-3 rounded-2xl border border-red-100 bg-red-50 px-4 py-3 text-sm text-red-700">
-            <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0" />
-            <div><p className="font-semibold">Algunos datos no se han podido cargar</p><p className="mt-0.5 text-xs text-red-600">{error}</p></div>
-          </div>
-        ) : null}
+      <StatGrid>
+        <StatCard
+          label="Tickets abiertos"
+          value={openTickets.length}
+          hint={`${urgentTickets.length} requieren atención prioritaria`}
+          tone={openTickets.length ? "warning" : "neutral"}
+          emphasis
+        />
+        <StatCard
+          label="Prioridad alta"
+          value={urgentTickets.length}
+          hint="Incidencias abiertas de mayor prioridad"
+          tone={urgentTickets.length ? "danger" : "neutral"}
+        />
+        <StatCard label="Tickets creados" value={periodCreatedTickets.length} hint="En el periodo seleccionado" />
+        <StatCard label="Tickets cerrados" value={periodClosedTickets.length} hint="Resueltos en el periodo seleccionado" />
+      </StatGrid>
 
-        <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <p className="text-xs font-semibold uppercase tracking-[0.1em] text-slate-400">Centro operativo</p>
-            <p className="mt-1 text-sm text-slate-500">Incidencias, clientes y proyectos con acceso de consulta.</p>
-          </div>
-          <div className="relative">
-            <button type="button" onClick={() => setPeriodOpen((value) => !value)} className="flex h-10 items-center gap-2 rounded-xl border border-slate-200 bg-white px-3.5 text-xs font-semibold text-slate-700 shadow-sm">
-              {PERIODS.find((item) => item.value === period)?.label}
-              <ChevronDown className="h-4 w-4 text-slate-400" />
-            </button>
-            {periodOpen ? (
-              <div className="absolute right-0 z-20 mt-2 w-48 overflow-hidden rounded-xl border border-slate-200 bg-white p-1.5 shadow-xl">
-                {PERIODS.map((item) => (
-                  <button key={item.value} type="button" onClick={() => { setPeriod(item.value); setPeriodOpen(false); }} className={`w-full rounded-lg px-3 py-2 text-left text-xs font-medium transition ${period === item.value ? "bg-[#102A66]/[0.07] text-[#102A66]" : "text-slate-600 hover:bg-slate-50"}`}>
-                    {item.label}
-                  </button>
-                ))}
-              </div>
-            ) : null}
-          </div>
-        </div>
-
-        <section className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
-          <KpiCard icon={Ticket} label="Tickets abiertos" value={openTickets.length} detail={`${urgentTickets.length} requieren atención prioritaria`} tone="amber" />
-          <KpiCard icon={ShieldAlert} label="Prioridad alta" value={urgentTickets.length} detail="Incidencias abiertas de mayor prioridad" tone="red" />
-          <KpiCard icon={MessageCircle} label="Tickets creados" value={periodCreatedTickets.length} detail="En el periodo seleccionado" tone="blue" />
-          <KpiCard icon={CheckCircle2} label="Tickets cerrados" value={periodClosedTickets.length} detail="Resueltos en el periodo seleccionado" tone="green" />
-        </section>
-
-        <section className="mt-4 grid gap-4 md:grid-cols-2 xl:grid-cols-4">
-          <div className="rounded-2xl border border-slate-200/80 bg-white px-5 py-4"><p className="text-xs text-slate-400">Clientes con soporte</p><p className="mt-1 text-xl font-bold text-slate-900">{clientsWithTickets.length}</p></div>
-          <div className="rounded-2xl border border-slate-200/80 bg-white px-5 py-4"><p className="text-xs text-slate-400">Clientes consultables</p><p className="mt-1 text-xl font-bold text-slate-900">{clients.length}</p></div>
-          <div className="rounded-2xl border border-slate-200/80 bg-white px-5 py-4"><p className="text-xs text-slate-400">Proyectos consultables</p><p className="mt-1 text-xl font-bold text-slate-900">{projects.length}</p></div>
-          <div className="rounded-2xl border border-slate-200/80 bg-white px-5 py-4"><p className="text-xs text-slate-400">Proyectos próximos</p><p className="mt-1 text-xl font-bold text-slate-900">{expiringProjects.length}</p></div>
-        </section>
-
-        <div className="mt-6 grid gap-6 xl:grid-cols-[minmax(0,1.55fr)_minmax(340px,0.75fr)]">
-          <section className="rounded-3xl border border-slate-200/80 bg-white p-5 shadow-[0_8px_30px_rgba(15,23,42,0.04)] lg:p-6">
-            <SectionTitle icon={LifeBuoy} title="Cola de soporte" description="Tickets abiertos ordenados por actividad reciente." action={<button type="button" onClick={() => navigate("/employee/support")} className="hidden items-center gap-1.5 text-xs font-semibold text-[#102A66] sm:flex">Ver soporte <ArrowRight className="h-3.5 w-3.5" /></button>} />
-            <div className="mb-4 flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50/70 px-3.5 py-2.5">
-              <Search className="h-4 w-4 text-slate-400" />
-              <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Buscar ticket, estado o prioridad…" className="w-full bg-transparent text-xs text-slate-700 outline-none placeholder:text-slate-400" />
-            </div>
+      <div className={splitClass}>
+        <div className={splitMainClass}>
+          <Panel
+            title="Cola de soporte"
+            description="Tickets abiertos ordenados por actividad reciente."
+            count={filteredTickets.length}
+            flush
+            actions={
+              <Button type="button" variant="tertiary" size="sm" onClick={() => navigate("/employee/support")}>
+                Ver soporte
+              </Button>
+            }
+            toolbar={<SearchField value={search} onChange={setSearch} placeholder="Buscar ticket, estado o prioridad…" />}
+          >
             {filteredTickets.length ? (
-              <div className="divide-y divide-slate-100">
-                {filteredTickets.map((ticket) => (
-                  <button key={ticket.id} type="button" onClick={() => navigate(`/employee/support/${ticket.id}`)} className="group flex w-full items-center gap-4 py-4 text-left transition hover:bg-slate-50/70 first:pt-2 last:pb-2">
-                    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-slate-100 text-slate-500 group-hover:bg-[#102A66]/[0.07] group-hover:text-[#102A66]"><Ticket className="h-4.5 w-4.5" /></div>
-                    <div className="min-w-0 flex-1">
-                      <div className="flex flex-wrap items-center gap-2"><p className="truncate text-sm font-semibold text-slate-800">{ticket.titulo || "Ticket sin título"}</p><PriorityPill priority={ticket.prioridad} /></div>
-                      <p className="mt-1 truncate text-xs text-slate-500">{ticket.descripcion || "Sin descripción disponible"}</p>
-                      <p className="mt-1 text-[11px] text-slate-400">Actualizado {ticket.updated_at ? formatDistanceToNow(new Date(ticket.updated_at), { addSuffix: true, locale: es }) : "sin fecha"}</p>
-                    </div>
-                    <div className="hidden shrink-0 items-center gap-3 sm:flex"><StatusPill status={ticket.estado} /><ArrowUpRight className="h-4 w-4 text-slate-300 transition group-hover:text-[#102A66]" /></div>
-                  </button>
-                ))}
-              </div>
-            ) : <EmptyState icon={CheckCircle2} title="No hay tickets pendientes" description="La cola de soporte está limpia con los filtros actuales." />}
-          </section>
-
-          <section className="rounded-3xl border border-slate-200/80 bg-white p-5 shadow-[0_8px_30px_rgba(15,23,42,0.04)] lg:p-6">
-            <SectionTitle icon={Activity} title="Estado de soporte" description="Distribución actual de los tickets." />
-            <div className="space-y-4">
-              {supportStateCounts.length ? supportStateCounts.map(([state, count]) => {
-                const total = Math.max(tickets.length, 1);
-                const percentage = Math.round((count / total) * 100);
-                return <div key={state}><div className="mb-1.5 flex items-center justify-between gap-3"><span className="text-xs font-semibold capitalize text-slate-700">{state.replaceAll("_", " ")}</span><span className="text-xs font-bold text-slate-900">{count}</span></div><div className="h-2 overflow-hidden rounded-full bg-slate-100"><div className="h-full rounded-full bg-[#102A66]" style={{ width: `${percentage}%` }} /></div><p className="mt-1 text-[10px] text-slate-400">{percentage}% del total</p></div>;
-              }) : <EmptyState icon={Ticket} title="Sin actividad de soporte" description="Todavía no hay tickets disponibles para mostrar." />}
-            </div>
-            <button type="button" onClick={() => navigate("/employee/support")} className="mt-6 flex w-full items-center justify-center gap-2 rounded-xl border border-slate-200 py-2.5 text-xs font-semibold text-slate-600 transition hover:border-slate-300 hover:text-slate-900">Abrir centro de soporte <ArrowRight className="h-3.5 w-3.5" /></button>
-          </section>
+              <TableScroll label="Cola de soporte" minWidth={640}>
+                <table className={t.table}>
+                  <thead className={t.thead}>
+                    <tr className={t.headRow}>
+                      <th scope="col" className={t.th}>Ticket</th>
+                      <th scope="col" className={t.th}>Prioridad</th>
+                      <th scope="col" className={t.th}>Estado</th>
+                      <th scope="col" className={t.th}>Actualizado</th>
+                      <th scope="col" className={t.th}><span className="sr-only">Abrir</span></th>
+                    </tr>
+                  </thead>
+                  <tbody className={t.tbody}>
+                    {filteredTickets.map((ticket) => (
+                      <tr key={ticket.id} className={t.rowLink} onClick={() => navigate(`/employee/support/${ticket.id}`)}>
+                        <td className={t.td}>
+                          <button
+                            type="button"
+                            onClick={(event) => {
+                              event.stopPropagation();
+                              navigate(`/employee/support/${ticket.id}`);
+                            }}
+                            className="block max-w-[340px] truncate text-left font-semibold text-ink hover:text-brand-ink"
+                          >
+                            {ticket.titulo || "Ticket sin título"}
+                          </button>
+                          <span className={`${t.sub} max-w-[340px] truncate`}>{ticket.descripcion || "Sin descripción disponible"}</span>
+                        </td>
+                        <td className={t.td}><PriorityPill priority={ticket.prioridad} /></td>
+                        <td className={t.td}><TicketStatusPill status={ticket.estado} /></td>
+                        <td className={`${t.td} ${t.tdDate}`}>{relative(ticket.updated_at)}</td>
+                        <td className={`${t.td} ${t.tdActions} text-ink-muted`}>
+                          <ChevronRight className="ml-auto h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </TableScroll>
+            ) : (
+              <EmptyState
+                compact
+                icon={CheckCircle2}
+                title={normalizedSearch ? "Ningún ticket coincide con la búsqueda" : "No hay tickets pendientes"}
+                description={
+                  normalizedSearch
+                    ? "Prueba con otra búsqueda o bórrala para ver toda la cola."
+                    : "La cola de soporte está limpia con los filtros actuales."
+                }
+                action={
+                  normalizedSearch ? (
+                    <Button type="button" variant="secondary" onClick={() => setSearch("")}>
+                      Quitar filtros
+                    </Button>
+                  ) : null
+                }
+              />
+            )}
+          </Panel>
         </div>
 
-        <div className="mt-6 grid gap-6 xl:grid-cols-2">
-          <section className="rounded-3xl border border-slate-200/80 bg-white p-5 shadow-[0_8px_30px_rgba(15,23,42,0.04)] lg:p-6">
-            <SectionTitle icon={Users} title="Clientes con incidencias" description="Clientes vinculados a la cola de soporte actual." />
-            {clientsWithTickets.length ? <div className="space-y-2">{clientsWithTickets.map((client) => { const count = openTickets.filter((ticket) => ticket.company_id === client.company_id).length; return <button key={client.id} type="button" onClick={() => navigate(`/employee/clients/${client.id}`)} className="flex w-full items-center gap-3 rounded-xl border border-slate-100 px-3.5 py-3 text-left transition hover:border-slate-200 hover:bg-slate-50"><div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#102A66]/[0.07] text-xs font-bold text-[#102A66]">{String(client.nombre ?? client.empresa ?? "C").slice(0, 1).toUpperCase()}</div><div className="min-w-0 flex-1"><p className="truncate text-xs font-semibold text-slate-800">{client.nombre || client.empresa || "Cliente"}</p><p className="mt-0.5 truncate text-[11px] text-slate-400">{client.email || "Sin email disponible"}</p></div><span className="rounded-full bg-amber-50 px-2.5 py-1 text-[11px] font-bold text-amber-700">{count} {count === 1 ? "ticket" : "tickets"}</span><ArrowUpRight className="h-3.5 w-3.5 text-slate-300" /></button>; })}</div> : <EmptyState icon={Users} title="Sin clientes con incidencias" description="No hay clientes asociados a tickets abiertos en este momento." />}
-          </section>
+        <aside className={`${splitSideClass} flex flex-col gap-4`}>
+          <Panel title="Requieren atención" count={attentionItems.length}>
+            <AttentionList
+              items={attentionItems}
+              empty={<p className="text-[13px] text-ink-muted">No hay incidencias ni vencimientos que requieran tu atención ahora mismo.</p>}
+            />
+          </Panel>
 
-          <section className="rounded-3xl border border-slate-200/80 bg-white p-5 shadow-[0_8px_30px_rgba(15,23,42,0.04)] lg:p-6">
-            <SectionTitle icon={FolderKanban} title="Proyectos próximos" description="Proyectos visibles para Support con una fecha de fin cercana." />
-            {expiringProjects.length ? <div className="space-y-2">{expiringProjects.map((project) => <button key={project.id} type="button" onClick={() => navigate(`/employee/projects/${project.id}`)} className="flex w-full items-center gap-3 rounded-xl border border-slate-100 px-3.5 py-3 text-left transition hover:border-slate-200 hover:bg-slate-50"><div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-slate-100 text-slate-500"><FolderKanban className="h-4 w-4" /></div><div className="min-w-0 flex-1"><p className="truncate text-xs font-semibold text-slate-800">{project.nombre || "Proyecto sin nombre"}</p><p className="mt-0.5 text-[11px] text-slate-400">Finaliza {project.fecha_fin ? format(new Date(project.fecha_fin), "d MMM yyyy", { locale: es }) : "—"}</p></div><StatusPill status={project.estado} /><ArrowUpRight className="h-3.5 w-3.5 text-slate-300" /></button>)}</div> : <EmptyState icon={FolderKanban} title="Sin próximos vencimientos" description="No hay proyectos visibles con fecha de fin dentro de los próximos 14 días." />}
-          </section>
-        </div>
+          <Panel title="Estado de soporte" description="Distribución actual de los tickets.">
+            {supportStateCounts.length ? (
+              <ul className="flex flex-col gap-4">
+                {supportStateCounts.map(([state, count]) => {
+                  const total = Math.max(tickets.length, 1);
+                  const percentage = Math.round((count / total) * 100);
+                  return (
+                    <li key={state}>
+                      <div className="mb-1.5 flex items-center justify-between gap-3">
+                        <span className="text-[13px] text-ink-2">{state === "sin estado" ? "Sin estado" : statusLabel(state)}</span>
+                        <span className="text-[13px] font-medium tabular-nums text-ink">{count}</span>
+                      </div>
+                      <div className="h-2 overflow-hidden rounded-sm bg-surface-3" aria-hidden="true">
+                        <div className="h-full rounded-sm bg-brand" style={{ width: `${percentage}%` }} />
+                      </div>
+                      <p className="mt-1 text-xs tabular-nums text-ink-muted">{percentage}% del total</p>
+                    </li>
+                  );
+                })}
+              </ul>
+            ) : (
+              <EmptyState compact icon={Ticket} title="Sin actividad de soporte" description="Todavía no hay tickets disponibles para mostrar." />
+            )}
+          </Panel>
 
-        <div className="mt-6 grid gap-6 xl:grid-cols-[minmax(0,1.1fr)_minmax(0,0.9fr)]">
-          <section className="rounded-3xl border border-slate-200/80 bg-white p-5 shadow-[0_8px_30px_rgba(15,23,42,0.04)] lg:p-6">
-            <SectionTitle icon={Clock3} title="Actividad reciente" description="Últimos eventos registrados en el sistema." />
-            {activity.length ? <div className="divide-y divide-slate-100">{activity.map((item) => <div key={item.id} className="flex gap-3 py-3 first:pt-0 last:pb-0"><div className="mt-1 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-slate-100 text-slate-500"><Activity className="h-3.5 w-3.5" /></div><div className="min-w-0 flex-1"><p className="text-xs font-semibold text-slate-700">{item.description || item.action || "Actividad registrada"}</p><p className="mt-1 text-[11px] text-slate-400">{item.resource_type ? `${item.resource_type} · ` : ""}{item.created_at ? formatDistanceToNow(new Date(item.created_at), { addSuffix: true, locale: es }) : "sin fecha"}</p></div></div>)}</div> : <EmptyState icon={Activity} title="Sin actividad reciente" description="No hay eventos recientes disponibles para mostrar." />}
-          </section>
-
-          <section className="rounded-3xl border border-slate-200/80 bg-white p-5 shadow-[0_8px_30px_rgba(15,23,42,0.04)] lg:p-6">
-            <SectionTitle icon={ExternalLink} title="Accesos de soporte" description="Módulos disponibles para tu rol." />
-            <div className="grid gap-2 sm:grid-cols-2">
-              <AccessCard icon={LifeBuoy} label="Soporte" description="Gestionar tickets" enabled={permissions["support.read"]} onClick={() => navigate("/employee/support")} />
-              <AccessCard icon={Users} label="Clientes" description="Consulta de clientes" enabled={permissions["clients.read"]} onClick={() => navigate("/employee/clients")} />
-              <AccessCard icon={FolderKanban} label="Proyectos" description="Consulta operativa" enabled={permissions["projects.read"]} onClick={() => navigate("/employee/projects")} />
-              <AccessCard icon={Bell} label="Notificaciones" description="Avisos del sistema" enabled onClick={() => navigate("/employee/notifications")} />
-            </div>
-            <div className="mt-5 rounded-xl border border-[#102A66]/10 bg-[#102A66]/[0.035] px-4 py-3"><div className="flex gap-3"><Headphones className="mt-0.5 h-4 w-4 shrink-0 text-[#102A66]" /><div><p className="text-xs font-semibold text-slate-800">Enfoque Support</p><p className="mt-1 text-[11px] leading-5 text-slate-500">El dashboard prioriza incidencias y contexto operativo. Clientes y proyectos se mantienen como módulos de consulta, sin acciones de gestión fuera de los permisos del rol.</p></div></div></div>
-          </section>
-        </div>
-
-        <section className="mt-6 rounded-3xl border border-slate-200/80 bg-white p-5 shadow-[0_8px_30px_rgba(15,23,42,0.04)] lg:p-6">
-          <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-            <div><p className="text-xs font-semibold uppercase tracking-[0.1em] text-slate-400">Resumen operativo</p><h2 className="mt-1 text-lg font-bold text-slate-950">La atención al cliente empieza aquí.</h2><p className="mt-1 max-w-2xl text-xs leading-5 text-slate-500">Usa la cola de soporte como punto de entrada y consulta el contexto de clientes y proyectos cuando una incidencia lo requiera.</p></div>
-            <button type="button" onClick={() => navigate("/employee/support")} className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#102A66] px-4 py-2.5 text-xs font-semibold text-white shadow-sm transition hover:bg-[#0D2355]">Ir a soporte <ArrowRight className="h-3.5 w-3.5" /></button>
-          </div>
-        </section>
+          <Panel title="Contexto de consulta">
+            <DescriptionList
+              items={[
+                { label: "Clientes con soporte", value: <span className="tabular-nums">{clientsWithTickets.length}</span> },
+                { label: "Clientes consultables", value: <span className="tabular-nums">{clients.length}</span> },
+                { label: "Proyectos consultables", value: <span className="tabular-nums">{projects.length}</span> },
+                { label: "Proyectos próximos", value: <span className="tabular-nums">{expiringProjects.length}</span> },
+              ]}
+            />
+          </Panel>
+        </aside>
       </div>
-    </div>
-  );
-}
 
-function AccessCard({ icon: Icon, label, description, enabled, onClick }: { icon: typeof Activity; label: string; description: string; enabled: boolean; onClick: () => void }) {
-  return <button type="button" disabled={!enabled} onClick={onClick} className={`group flex items-center gap-3 rounded-xl border px-3.5 py-3 text-left transition ${enabled ? "border-slate-100 hover:border-slate-200 hover:bg-slate-50" : "cursor-not-allowed border-slate-100 bg-slate-50/60 opacity-50"}`}><div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-slate-100 text-slate-500 group-hover:text-[#102A66]"><Icon className="h-4 w-4" /></div><div className="min-w-0 flex-1"><p className="text-xs font-semibold text-slate-800">{label}</p><p className="mt-0.5 text-[10px] text-slate-400">{description}</p></div><ArrowUpRight className="h-3.5 w-3.5 text-slate-300" /></button>;
+      <div className="grid items-stretch gap-4 [grid-template-columns:repeat(auto-fit,minmax(min(420px,100%),1fr))]">
+        <Panel title="Clientes con incidencias" description="Clientes vinculados a la cola de soporte actual." count={clientsWithTickets.length} flush>
+          {clientsWithTickets.length ? (
+            <ul className="divide-y divide-divider">
+              {clientsWithTickets.map((client) => {
+                const count = openTickets.filter((ticket) => ticket.company_id === client.company_id).length;
+                return (
+                  <li key={client.id}>
+                    <button
+                      type="button"
+                      onClick={() => navigate("/employee/clients")}
+                      className="flex w-full items-center gap-3 px-5 py-3 text-left hover:bg-surface-2"
+                    >
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-[13px] font-semibold text-ink">{client.nombre || client.empresa || "Cliente"}</span>
+                        <span className="mt-0.5 block truncate text-xs text-ink-muted">{client.email || "Sin email disponible"}</span>
+                      </span>
+                      <StatusBadge tone="warning">{count} {count === 1 ? "ticket" : "tickets"}</StatusBadge>
+                      <ChevronRight className="h-4 w-4 shrink-0 text-ink-muted" strokeWidth={1.75} aria-hidden="true" />
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          ) : (
+            <EmptyState compact icon={Users} title="Sin clientes con incidencias" description="No hay clientes asociados a tickets abiertos en este momento." />
+          )}
+        </Panel>
+
+        <Panel title="Proyectos próximos" description="Proyectos visibles para Support con una fecha de fin cercana." count={expiringProjects.length} flush>
+          {expiringProjects.length ? (
+            <ul className="divide-y divide-divider">
+              {expiringProjects.map((project) => (
+                <li key={project.id}>
+                  <button
+                    type="button"
+                    onClick={() => navigate(`/employee/projects/${project.id}`)}
+                    className="flex w-full items-center gap-3 px-5 py-3 text-left hover:bg-surface-2"
+                  >
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-[13px] font-semibold text-ink">{project.nombre || "Proyecto sin nombre"}</span>
+                      <span className="mt-0.5 block text-xs tabular-nums text-ink-muted">
+                        Finaliza {project.fecha_fin ? format(new Date(project.fecha_fin), "d MMM yyyy", { locale: es }) : "—"}
+                      </span>
+                    </span>
+                    <StatusPill status={project.estado} label={projectStatusLabel(project.estado)} />
+                    <ChevronRight className="h-4 w-4 shrink-0 text-ink-muted" strokeWidth={1.75} aria-hidden="true" />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <EmptyState compact icon={FolderKanban} title="Sin próximos vencimientos" description="No hay proyectos visibles con fecha de fin dentro de los próximos 14 días." />
+          )}
+        </Panel>
+      </div>
+
+      <div className={splitClass}>
+        <div className={splitMainClass}>
+          <Panel title="Actividad reciente" description="Últimos eventos registrados en el sistema." flush>
+            {!hasPermission(ACTIVITY_PERMISSION) ? (
+              <ActivityRestricted />
+            ) : activity.length ? (
+              <ul className="divide-y divide-divider">
+                {activity.map((item) => (
+                  <li key={item.id} className="flex items-start gap-3 px-5 py-3">
+                    <Activity className="mt-px h-4 w-4 shrink-0 text-ink-muted" strokeWidth={1.75} aria-hidden="true" />
+                    <p className="min-w-0 flex-1 break-words text-[13px] leading-[18px] text-ink">
+                      {item.description || item.action || "Actividad registrada"}
+                    </p>
+                    <span className="shrink-0 text-right text-xs text-ink-muted">
+                      {item.resource_type ? `${item.resource_type} · ` : ""}
+                      {relative(item.created_at)}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <EmptyState compact icon={Activity} title="Sin actividad reciente" description="No hay eventos recientes disponibles para mostrar." />
+            )}
+          </Panel>
+        </div>
+
+        <aside className={splitSideClass}>
+          <Panel
+            title="Accesos de soporte"
+            description="Usa la cola de soporte como punto de entrada y consulta el contexto de clientes y proyectos cuando una incidencia lo requiera."
+          >
+            <div className="flex flex-col gap-2.5">
+              {quickAccess.map((item) => {
+                const Icon = item.icon;
+                return (
+                  <Button
+                    key={item.label}
+                    type="button"
+                    variant="secondary"
+                    className="w-full justify-start"
+                    disabled={!item.enabled}
+                    onClick={() => navigate(item.href)}
+                  >
+                    <Icon strokeWidth={1.75} aria-hidden="true" />
+                    <span>{item.label}</span>
+                    <span className="ml-auto truncate font-normal text-ink-muted">{item.description}</span>
+                  </Button>
+                );
+              })}
+            </div>
+            <div className="mt-4">
+              <InlineAlert tone="brand" title="Enfoque Support">
+                El dashboard prioriza incidencias y contexto operativo. Clientes y proyectos se mantienen como módulos de consulta, sin acciones de gestión fuera de los permisos del rol.
+              </InlineAlert>
+            </div>
+          </Panel>
+        </aside>
+      </div>
+
+      <InsightsGrid title="Calidad del servicio">
+        <SupportHealth tickets={tickets} onOpen={() => navigate("/employee/support")} />
+      </InsightsGrid>
+    </Page>
+  );
 }

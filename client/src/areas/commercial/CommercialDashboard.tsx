@@ -1,26 +1,42 @@
+import {
+  ACTIVITY_PERMISSION,
+  ActivityRestricted,
+  AttentionList,
+  EmptyState,
+  FilterSelect,
+  InlineAlert,
+  Page,
+  PageHeader,
+  Panel,
+  RefreshButton,
+  SearchField,
+  StatCard,
+  StatGrid,
+  StatusBadge,
+  TableScroll,
+  splitClass,
+  splitMainClass,
+  splitSideClass,
+  tableClasses,
+  toneForStatus,
+  type AttentionItem,
+} from "@/components/page";
+import { InsightsGrid, QuotationFunnel, TopClients } from "@/areas/shared/insights/DashboardInsights";
+import { Button } from "@/components/ui/button";
 import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/lib/supabase";
+import { cn } from "@/lib/utils";
 import { useLocation } from "wouter";
 import { useCallback, useEffect, useMemo, useState } from "react";
+import type { ReactNode } from "react";
 import {
   Activity,
-  ArrowRight,
-  ArrowUpRight,
-  Bell,
   Building2,
-  CheckCircle2,
-  ChevronDown,
-  CircleDollarSign,
-  Clock3,
-  CreditCard,
+  ChevronRight,
   FileText,
-  Loader2,
-  RefreshCw,
-  Search,
-  TrendingUp,
+  Plus,
   Users,
   Wrench,
-  XCircle,
 } from "lucide-react";
 import {
   addDays,
@@ -56,7 +72,20 @@ type PermissionCode =
   | "quotations.delete"
   | "maintenance.create"
   | "maintenance.update"
-  | "maintenance.delete";
+  | "maintenance.delete"
+  | "maintenance.read";
+
+const PERMISSION_CODES: PermissionCode[] = [
+  "clients.update",
+  "companies.update",
+  "quotations.create",
+  "quotations.update",
+  "quotations.delete",
+  "maintenance.create",
+  "maintenance.update",
+  "maintenance.delete",
+  "maintenance.read",
+];
 
 type CompanyRow = {
   id: string;
@@ -254,153 +283,52 @@ function shortText(value: string | null | undefined, fallback: string) {
   return clean || fallback;
 }
 
-function MetricCard({
-  icon: Icon,
+/** Etiqueta de estado de presupuesto tal y como la mostraba el panel. */
+function quotationStatusLabel(estado: string | null | undefined) {
+  const status = normalize(estado);
+  return status === "aceptado"
+    ? "Aceptado"
+    : status === "rechazado"
+      ? "Rechazado"
+      : "Pendiente";
+}
+
+/** Estados de maintenance_custom_proposals en español (solo presentación). */
+const proposalStatusLabels: Record<string, string> = {
+  submitted: "Enviada",
+  in_review: "En revisión",
+  quoted: "Presupuestada",
+};
+
+function proposalStatusLabel(status: string) {
+  const key = normalize(status);
+  return proposalStatusLabels[key] ?? (status || "Enviada");
+}
+
+/** Bloque de cifra anidado dentro de un Panel (radio 8, fondo surface-2). */
+function SummaryFigure({
   label,
   value,
   detail,
-  onClick,
-  accent = "default",
 }: {
-  icon: typeof CircleDollarSign;
   label: string;
   value: string;
   detail: string;
-  onClick?: () => void;
-  accent?: "default" | "success" | "warning";
-}) {
-  const valueClass =
-    accent === "success"
-      ? "text-[#157A5A]"
-      : accent === "warning"
-        ? "text-[#9A6B18]"
-        : "text-[#18212F]";
-
-  const content = (
-    <>
-      <div className="flex items-center justify-between gap-3">
-        <div className="flex items-center gap-2.5">
-          <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#F3F5F7]">
-            <Icon className="h-4 w-4 text-[#596579]" strokeWidth={1.7} />
-          </span>
-          <span className="text-[11px] font-semibold uppercase tracking-[0.13em] text-[#7B8798]">
-            {label}
-          </span>
-        </div>
-        {onClick ? (
-          <ArrowRight className="h-4 w-4 text-[#A5ADBA]" strokeWidth={1.7} />
-        ) : null}
-      </div>
-      <p className={`mt-5 text-[27px] font-semibold tracking-[-0.04em] ${valueClass}`}>
-        {value}
-      </p>
-      <p className="mt-1 text-xs leading-5 text-[#8994A5]">{detail}</p>
-    </>
-  );
-
-  if (!onClick) return <div className="p-5">{content}</div>;
-
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      className="w-full p-5 text-left transition-colors hover:bg-[#FBFCFD]"
-    >
-      {content}
-    </button>
-  );
-}
-
-function SmallStat({
-  icon: Icon,
-  label,
-  value,
-  detail,
-  onClick,
-}: {
-  icon: typeof Users;
-  label: string;
-  value: string;
-  detail: string;
-  onClick?: () => void;
-}) {
-  const content = (
-    <>
-      <div className="flex items-center gap-2 text-xs font-medium text-[#687487]">
-        <Icon className="h-4 w-4 text-[#8994A4]" strokeWidth={1.7} />
-        {label}
-      </div>
-      <p className="mt-2 text-xl font-semibold tracking-[-0.025em] text-[#263044]">
-        {value}
-      </p>
-      <p className="mt-0.5 truncate text-xs text-[#929BA9]">{detail}</p>
-    </>
-  );
-
-  if (!onClick) return <div className="px-5 py-4">{content}</div>;
-
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      className="px-5 py-4 text-left transition-colors hover:bg-[#FBFCFD]"
-    >
-      {content}
-    </button>
-  );
-}
-
-function SectionHeader({
-  eyebrow,
-  title,
-  description,
-  action,
-  onAction,
-}: {
-  eyebrow?: string;
-  title: string;
-  description?: string;
-  action?: string;
-  onAction?: () => void;
 }) {
   return (
-    <div className="flex items-end justify-between gap-4">
-      <div>
-        {eyebrow ? (
-          <p className="text-[10px] font-semibold uppercase tracking-[0.17em] text-[#96A0AE]">
-            {eyebrow}
-          </p>
-        ) : null}
-        <h2 className="mt-1 text-[18px] font-semibold tracking-[-0.02em] text-[#18212F]">
-          {title}
-        </h2>
-        {description ? (
-          <p className="mt-1 text-sm text-[#8994A4]">{description}</p>
-        ) : null}
-      </div>
-      {action && onAction ? (
-        <button
-          type="button"
-          onClick={onAction}
-          className="inline-flex shrink-0 items-center gap-1.5 text-xs font-semibold text-[#566276] hover:text-[#18212F]"
-        >
-          {action}
-          <ArrowRight className="h-3.5 w-3.5" strokeWidth={1.8} />
-        </button>
-      ) : null}
+    <div className="min-w-0 rounded-lg border border-line-subtle bg-surface-2 px-4 py-3">
+      <p className="m-label text-ink-muted">{label}</p>
+      <p className="mt-1 break-words text-lg font-semibold leading-6 tabular-nums text-ink">{value}</p>
+      <p className="mt-0.5 text-xs leading-4 text-ink-muted">{detail}</p>
     </div>
   );
 }
 
-function LoadingPanel() {
-  return (
-    <div className="animate-pulse space-y-3">
-      <div className="h-4 w-28 rounded bg-[#EEF1F4]" />
-      <div className="h-8 w-44 rounded bg-[#EEF1F4]" />
-      <div className="h-3 w-64 rounded bg-[#EEF1F4]" />
-    </div>
-  );
-}
+const PIPELINE_SERIES = [
+  { key: "pending", label: "Pendientes", color: "var(--m-chart-1)" },
+  { key: "accepted", label: "Aceptados", color: "var(--m-chart-2)" },
+  { key: "rejected", label: "Rechazados", color: "var(--m-chart-3)" },
+] as const;
 
 function PipelineBar({
   pending,
@@ -415,202 +343,110 @@ function PipelineBar({
 }) {
   if (total === 0) {
     return (
-      <div className="mt-5 rounded-xl bg-[#F7F8FA] px-4 py-7 text-center text-sm text-[#8B95A4]">
-        Todavía no hay presupuestos registrados.
-      </div>
+      <EmptyState
+        compact
+        icon={FileText}
+        title="Todavía no hay presupuestos registrados."
+      />
     );
   }
 
-  const pendingWidth = (pending / total) * 100;
-  const acceptedWidth = (accepted / total) * 100;
-  const rejectedWidth = (rejected / total) * 100;
+  const values = { pending, accepted, rejected };
 
-  return (
-    <div className="mt-5">
-      <div className="flex h-3 overflow-hidden rounded-full bg-[#F1F3F5]">
-        {pendingWidth > 0 ? (
-          <div className="bg-[#8B96A5]" style={{ width: `${pendingWidth}%` }} />
-        ) : null}
-        {acceptedWidth > 0 ? (
-          <div className="bg-[#3F7B68]" style={{ width: `${acceptedWidth}%` }} />
-        ) : null}
-        {rejectedWidth > 0 ? (
-          <div className="bg-[#C9CDD3]" style={{ width: `${rejectedWidth}%` }} />
-        ) : null}
-      </div>
-
-      <div className="mt-4 grid grid-cols-3 gap-3">
-        <PipelineLegend
-          label="Pendientes"
-          value={pending}
-          tone="bg-[#8B96A5]"
-        />
-        <PipelineLegend
-          label="Aceptados"
-          value={accepted}
-          tone="bg-[#3F7B68]"
-        />
-        <PipelineLegend
-          label="Rechazados"
-          value={rejected}
-          tone="bg-[#C9CDD3]"
-        />
-      </div>
-    </div>
-  );
-}
-
-function PipelineLegend({
-  label,
-  value,
-  tone,
-}: {
-  label: string;
-  value: number;
-  tone: string;
-}) {
   return (
     <div>
-      <div className="flex items-center gap-1.5">
-        <span className={`h-2 w-2 rounded-full ${tone}`} />
-        <span className="text-[11px] text-[#818C9C]">{label}</span>
+      <div
+        role="img"
+        aria-label={`Presupuestos: ${number.format(pending)} pendientes, ${number.format(accepted)} aceptados y ${number.format(rejected)} rechazados.`}
+        className="flex h-3 gap-0.5 overflow-hidden rounded-sm bg-surface-3"
+      >
+        {PIPELINE_SERIES.map((serie) =>
+          values[serie.key] > 0 ? (
+            <div
+              key={serie.key}
+              style={{ width: `${(values[serie.key] / total) * 100}%`, background: serie.color }}
+            />
+          ) : null,
+        )}
       </div>
-      <p className="mt-1 text-lg font-semibold text-[#303B4D]">
-        {number.format(value)}
-      </p>
+
+      <dl className="mt-4 grid grid-cols-3 gap-4">
+        {PIPELINE_SERIES.map((serie) => (
+          <div key={serie.key} className="min-w-0">
+            <dt className="flex items-center gap-1.5 text-xs text-ink-muted">
+              <span
+                className="h-2 w-2 shrink-0 rounded-sm"
+                style={{ background: serie.color }}
+                aria-hidden="true"
+              />
+              {serie.label}
+            </dt>
+            <dd className="mt-1 text-lg font-semibold leading-6 tabular-nums text-ink">
+              {number.format(values[serie.key])}
+            </dd>
+          </div>
+        ))}
+      </dl>
     </div>
   );
 }
 
-function FollowUpRow({
-  key: _key,
-  title,
-  company,
-  date,
-  amount,
-  status,
-  onClick,
-}: {
-  key?: string;
-  title: string;
-  company: string;
-  date: Date | null;
-  amount: number;
-  status: "pending" | "accepted" | "expired";
-  onClick: () => void;
-}) {
-  const statusLabel =
-    status === "accepted"
-      ? "Aceptado"
-      : status === "expired"
-        ? "Vencido"
-        : "Pendiente";
-
-  const statusClass =
-    status === "accepted"
-      ? "bg-[#EDF7F3] text-[#31725F]"
-      : status === "expired"
-        ? "bg-[#FEF3F2] text-[#A33A32]"
-        : "bg-[#F4F5F7] text-[#6E7989]";
-
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      className="flex w-full items-center gap-3 border-b border-[#EEF1F4] py-3.5 text-left last:border-b-0"
-    >
-      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#F3F5F7]">
-        <FileText className="h-4 w-4 text-[#657287]" strokeWidth={1.7} />
-      </span>
-      <span className="min-w-0 flex-1">
-        <span className="block truncate text-sm font-semibold text-[#354154]">
-          {title}
-        </span>
-        <span className="mt-0.5 block truncate text-xs text-[#9099A7]">
-          {company}
-          {date
-            ? ` · ${format(date, "d MMM yyyy", { locale: es })}`
-            : ""}
-        </span>
-      </span>
-      <span className="hidden shrink-0 text-sm font-semibold text-[#465368] sm:block">
-        {euro.format(amount)}
-      </span>
-      <span className={`shrink-0 rounded-full px-2.5 py-1 text-[10px] font-semibold ${statusClass}`}>
-        {statusLabel}
-      </span>
-    </button>
-  );
-}
-
+/** Acción rápida: botón secondary a ancho completo con icono a la izquierda. */
 function QuickAction({
   icon: Icon,
   label,
-  description,
   onClick,
 }: {
   icon: typeof FileText;
   label: string;
-  description: string;
   onClick: () => void;
 }) {
   return (
-    <button
-      type="button"
-      onClick={onClick}
-      className="flex items-center gap-3 rounded-xl border border-[#E6E9ED] bg-white p-3 text-left transition hover:border-[#D6DBE2] hover:bg-[#FAFBFC]"
-    >
-      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#F2F4F6]">
-        <Icon className="h-4 w-4 text-[#596579]" strokeWidth={1.7} />
-      </span>
-      <span className="min-w-0 flex-1">
-        <span className="block text-sm font-semibold text-[#354154]">{label}</span>
-        <span className="mt-0.5 block truncate text-xs text-[#8A95A5]">
-          {description}
-        </span>
-      </span>
-      <ArrowRight className="h-3.5 w-3.5 shrink-0 text-[#A5ADBA]" strokeWidth={1.7} />
-    </button>
+    <Button type="button" variant="secondary" onClick={onClick} className="w-full justify-start">
+      <Icon strokeWidth={1.75} aria-hidden="true" />
+      {label}
+    </Button>
   );
 }
 
-function ExecutiveLink({
+/** Fila de lista con separador que abre un detalle. */
+function ListRowButton({
   icon: Icon,
   title,
-  description,
+  meta,
+  aside,
   onClick,
 }: {
   icon: typeof FileText;
   title: string;
-  description: string;
+  meta: ReactNode;
+  aside?: ReactNode;
   onClick: () => void;
 }) {
   return (
-    <button
-      type="button"
-      onClick={onClick}
-      className="flex items-center gap-3 rounded-xl border border-[#E1E5EA] bg-white p-4 text-left shadow-[0_1px_2px_rgba(16,24,40,0.02)] transition hover:border-[#D5DAE1] hover:bg-[#FBFCFD]"
-    >
-      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#F3F5F7]">
-        <Icon className="h-4 w-4 text-[#5C697C]" strokeWidth={1.7} />
-      </span>
-      <span className="min-w-0 flex-1">
-        <span className="block text-sm font-semibold text-[#354154]">{title}</span>
-        <span className="mt-0.5 block truncate text-xs text-[#8A95A5]">
-          {description}
+    <li>
+      <button
+        type="button"
+        onClick={onClick}
+        className="flex w-full items-center gap-3 px-5 py-3 text-left hover:bg-surface-2"
+      >
+        <Icon className="h-4 w-4 shrink-0 text-ink-muted" strokeWidth={1.75} aria-hidden="true" />
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-[13px] font-semibold leading-[18px] text-ink">{title}</span>
+          <span className="mt-0.5 block truncate text-xs leading-4 text-ink-muted">{meta}</span>
         </span>
-      </span>
-      <ArrowUpRight className="h-4 w-4 shrink-0 text-[#A3ACB8]" strokeWidth={1.7} />
-    </button>
+        {aside ? <span className="flex shrink-0 items-center gap-2">{aside}</span> : null}
+        <ChevronRight className="h-4 w-4 shrink-0 text-ink-muted" strokeWidth={1.75} aria-hidden="true" />
+      </button>
+    </li>
   );
 }
 
 export default function CommercialDashboard() {
-  const { user } = useAuth();
+  const { user, hasPermission } = useAuth();
   const [, setLocation] = useLocation();
 
   const [period, setPeriod] = useState<DashboardPeriod>("30d");
-  const [periodOpen, setPeriodOpen] = useState(false);
   const [search, setSearch] = useState("");
   const [data, setData] = useState<DashboardData>({
     companies: [],
@@ -624,23 +460,13 @@ export default function CommercialDashboard() {
     workerName: "",
   });
 
-  const permissionCodes: PermissionCode[] = [
-    "clients.update",
-    "companies.update",
-    "quotations.create",
-    "quotations.update",
-    "quotations.delete",
-    "maintenance.create",
-    "maintenance.update",
-    "maintenance.delete",
-  ];
-
-  const [permissions, setPermissions] = useState<
-    Record<PermissionCode, boolean>
-  >(() =>
-    Object.fromEntries(
-      permissionCodes.map((code) => [code, false]),
-    ) as Record<PermissionCode, boolean>,
+  // Permisos efectivos cargados por AuthContext (get_current_worker_permissions).
+  const permissions = useMemo(
+    () =>
+      Object.fromEntries(
+        PERMISSION_CODES.map((code) => [code, hasPermission(code)]),
+      ) as Record<PermissionCode, boolean>,
+    [hasPermission],
   );
 
   const [loading, setLoading] = useState(true);
@@ -766,28 +592,6 @@ export default function CommercialDashboard() {
           activity: (activityResult.data ?? []) as ActivityRow[],
         });
 
-        const permissionEntries = await Promise.all(
-          permissionCodes.map(async (code) => {
-            const result = await supabase.rpc(
-              "current_worker_has_permission",
-              {
-                p_permission_code: code,
-              },
-            );
-
-            return [
-              code,
-              result.error ? false : result.data === true,
-            ] as const;
-          }),
-        );
-
-        setPermissions(
-          Object.fromEntries(permissionEntries) as Record<
-            PermissionCode,
-            boolean
-          >,
-        );
         setErrors(failed);
       } catch (error) {
         console.error("[CommercialDashboard] Error loading dashboard", error);
@@ -975,224 +779,154 @@ export default function CommercialDashboard() {
         ? "Buenas tardes"
         : "Buenas noches";
 
+  const followUpQuotations = [
+    ...metrics.expiredQuotations.slice(0, 3),
+    ...metrics.expiringQuotations.slice(0, 4),
+  ]
+    .filter(
+      (quotation, index, array) =>
+        array.findIndex((item) => item.id === quotation.id) === index,
+    )
+    .slice(0, 6);
+
+  const attentionItems: AttentionItem[] = followUpQuotations.map((quotation) => {
+    const validity = dateOf(quotation.fecha_validez);
+    const expired = Boolean(validity && isBefore(validity as Date, now));
+    const company = quotation.company_id
+      ? companyById.get(quotation.company_id) || "Empresa"
+      : "Empresa";
+    return {
+      key: quotation.id,
+      tone: expired ? "danger" : "warning",
+      title: shortText(quotation.numero_presupuesto, quotation.titulo || "Presupuesto"),
+      description: `${expired ? "Vencido" : "Pendiente"} · ${company}${
+        validity ? ` · ${format(validity, "d MMM yyyy", { locale: es })}` : ""
+      }`,
+      value: euro.format(quotationAmount(quotation)),
+      onClick: () => navigate(`/employee/quotations/${quotation.id}`),
+    };
+  });
+
+  const maintenanceOpportunities = metrics.pendingCustomProposals
+    .map((proposal) => ({
+      id: proposal.id,
+      title: shortText(proposal.titulo, "Propuesta personalizada"),
+      status: proposal.status || "submitted",
+      company: proposal.company_id
+        ? companyById.get(proposal.company_id) || "Empresa"
+        : "Empresa",
+      amount: Number(proposal.quoted_monthly_price ?? 0),
+      custom: true,
+    }))
+    .slice(0, 6);
+
+  const canViewActivity = hasPermission(ACTIVITY_PERMISSION);
+
   return (
-    <div className="min-h-screen bg-[#F7F8FA] text-[#18212F]">
-      <main className="mx-auto w-full max-w-[1540px] px-5 pb-14 pt-7 sm:px-8 lg:px-10 xl:px-12">
-        <header className="flex items-center justify-between gap-5">
-          <div className="flex min-w-0 items-center gap-3">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#18212F] text-sm font-bold tracking-[-0.04em] text-white">
-              M
-            </div>
-            <div className="min-w-0">
-              <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-[#9AA3B0]">
-                Modira · Comercial
-              </p>
-              <p className="mt-0.5 truncate text-sm font-semibold text-[#354154]">
-                Centro comercial
-              </p>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => navigate("/employee/notifications")}
-              className="relative flex h-10 w-10 items-center justify-center rounded-xl border border-[#E0E4E9] bg-white text-[#687487] transition hover:bg-[#F3F5F7]"
-              aria-label="Notificaciones"
-              title="Notificaciones"
-            >
-              <Bell className="h-4 w-4" strokeWidth={1.7} />
-              {metrics.expiringQuotations.length +
-                metrics.pendingCustomProposals.length >
-              0 ? (
-                <span className="absolute right-2 top-2 h-1.5 w-1.5 rounded-full bg-[#B07B27]" />
-              ) : null}
-            </button>
-
-            <button
-              type="button"
+    <Page>
+      <PageHeader
+        title="Visión comercial"
+        description={`${greeting}, ${firstName}. Pipeline, presupuestos, clientes y oportunidades de mantenimiento · ${periodLabels[period]}.`}
+        actions={
+          <>
+            <RefreshButton
               onClick={() => void loadDashboard(true)}
-              disabled={refreshing}
-              className="flex h-10 w-10 items-center justify-center rounded-xl border border-[#E0E4E9] bg-white text-[#687487] transition hover:bg-[#F3F5F7] disabled:cursor-wait disabled:opacity-60"
-              aria-label="Actualizar dashboard"
-              title="Actualizar"
-            >
-              <RefreshCw
-                className={`h-4 w-4 ${refreshing ? "animate-spin" : ""}`}
-                strokeWidth={1.7}
-              />
-            </button>
-
-            <div className="hidden h-10 items-center gap-2 rounded-xl border border-[#E0E4E9] bg-white px-3 sm:flex">
-              <span className="flex h-7 w-7 items-center justify-center rounded-full bg-[#EEF1F4] text-xs font-bold text-[#526073]">
-                {firstName.slice(0, 1).toUpperCase()}
-              </span>
-              <span className="max-w-[120px] truncate text-xs font-semibold text-[#526073]">
-                {firstName}
-              </span>
-            </div>
-          </div>
-        </header>
-
-        <section className="mt-8">
-          <div className="flex flex-col justify-between gap-5 rounded-2xl border border-[#E1E5EA] bg-white p-6 shadow-[0_1px_2px_rgba(16,24,40,0.02)] lg:flex-row lg:items-end lg:px-7 lg:py-7">
-            <div>
-              <p className="text-sm font-medium text-[#788496]">
-                {greeting}, {firstName}
-              </p>
-              <h1 className="mt-1.5 text-[30px] font-semibold tracking-[-0.045em] text-[#18212F] sm:text-[36px]">
-                Visión comercial
-              </h1>
-              <p className="mt-2 max-w-2xl text-sm leading-6 text-[#7F8A9A]">
-                Controla el pipeline, el estado de los presupuestos, los clientes
-                y las oportunidades de mantenimiento desde un único punto.
-              </p>
-            </div>
-
-            <div className="relative shrink-0">
-              <button
-                type="button"
-                onClick={() => setPeriodOpen((value) => !value)}
-                className="inline-flex h-10 items-center gap-2 rounded-xl border border-[#DDE2E8] bg-white px-3.5 text-xs font-semibold text-[#4D5A6D]"
-              >
-                <Clock3 className="h-4 w-4 text-[#7E8999]" strokeWidth={1.7} />
-                {periodLabels[period]}
-                <ChevronDown
-                  className="h-3.5 w-3.5 text-[#9099A7]"
-                  strokeWidth={1.8}
-                />
-              </button>
-
-              {periodOpen ? (
-                <div className="absolute right-0 top-12 z-30 w-48 rounded-xl border border-[#E1E5EA] bg-white p-1.5 shadow-[0_12px_35px_rgba(20,28,40,0.12)]">
-                  {(Object.keys(periodLabels) as DashboardPeriod[]).map(
-                    (option) => (
-                      <button
-                        key={option}
-                        type="button"
-                        onClick={() => {
-                          setPeriod(option);
-                          setPeriodOpen(false);
-                        }}
-                        className={`flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-xs ${
-                          period === option
-                            ? "bg-[#F1F3F5] font-semibold text-[#18212F]"
-                            : "text-[#647084] hover:bg-[#F7F8FA]"
-                        }`}
-                      >
-                        {periodLabels[option]}
-                        {period === option ? (
-                          <CheckCircle2
-                            className="h-3.5 w-3.5"
-                            strokeWidth={1.8}
-                          />
-                        ) : null}
-                      </button>
-                    ),
-                  )}
-                </div>
-              ) : null}
-            </div>
-          </div>
-        </section>
-
-        {errors.length > 0 ? (
-          <div className="mt-4 flex items-start gap-2 rounded-xl border border-[#F1DFC7] bg-[#FFF9F1] px-4 py-3 text-xs text-[#8A673A]">
-            <XCircle className="mt-0.5 h-4 w-4 shrink-0" strokeWidth={1.7} />
-            <span>
-              Algunos datos no se han podido cargar: {errors.join(", ")}.
-            </span>
-          </div>
-        ) : null}
-
-        <section className="mt-5 overflow-hidden rounded-2xl border border-[#E1E5EA] bg-white shadow-[0_1px_2px_rgba(16,24,40,0.02)]">
-          <div className="grid divide-y divide-[#E9ECF0] md:grid-cols-2 md:divide-x md:divide-y-0 xl:grid-cols-4">
-            {loading ? (
-              Array.from({ length: 4 }).map((_, index) => (
-                <div key={index} className="p-5">
-                  <LoadingPanel />
-                </div>
-              ))
-            ) : (
-              <>
-                <MetricCard
-                  icon={FileText}
-                  label="Pipeline abierto"
-                  value={euro.format(metrics.pendingValue)}
-                  detail={`${number.format(metrics.pending.length)} presupuestos pendientes`}
-                  onClick={() => navigate("/employee/quotations")}
-                  accent="warning"
-                />
-                <MetricCard
-                  icon={TrendingUp}
-                  label="Presupuestos aceptados"
-                  value={euro.format(metrics.acceptedValue)}
-                  detail={`${number.format(metrics.accepted.length)} aceptados acumulados`}
-                  onClick={() => navigate("/employee/quotations")}
-                  accent="success"
-                />
-                <MetricCard
-                  icon={CircleDollarSign}
-                  label="Conversión"
-                  value={`${metrics.conversionRate.toFixed(1)}%`}
-                  detail={`${metrics.periodQuotations.length} presupuestos en el periodo`}
-                  onClick={() => navigate("/employee/quotations")}
-                />
-                <MetricCard
-                  icon={Wrench}
-                  label="Oportunidades mantenimiento"
-                  value={number.format(
-                    metrics.pendingCustomProposals.length,
-                  )}
-                  detail="Propuestas pendientes de seguimiento"
-                  onClick={() => navigate("/employee/maintenance/proposals")}
-                />
-              </>
-            )}
-          </div>
-        </section>
-
-        <section className="mt-3 grid overflow-hidden rounded-2xl border border-[#E1E5EA] bg-white shadow-[0_1px_2px_rgba(16,24,40,0.02)] sm:grid-cols-2 lg:grid-cols-4">
-          <SmallStat
-            icon={Users}
-            label="Clientes"
-            value={number.format(metrics.activeClients)}
-            detail="Cartera activa"
-            onClick={() => navigate("/employee/clients")}
-          />
-          <SmallStat
-            icon={Building2}
-            label="Empresas"
-            value={number.format(metrics.activeCompanies)}
-            detail="Empresas activas"
-            onClick={() => navigate("/employee/companies")}
-          />
-          <SmallStat
-            icon={Wrench}
-            label="Propuestas mantenimiento"
-            value={number.format(metrics.pendingCustomProposals.length)}
-            detail="Oportunidades pendientes"
-            onClick={() => navigate("/employee/maintenance/proposals")}
-          />
-          <SmallStat
-            icon={CreditCard}
-            label="Facturación vinculada"
-            value={euro.format(metrics.billedFromAcceptedQuotes)}
-            detail="Facturas asociadas a presupuestos"
-            onClick={() => navigate("/employee/billing")}
-          />
-        </section>
-
-        <section className="mt-8 grid gap-5 xl:grid-cols-[minmax(0,1.45fr)_minmax(340px,0.85fr)]">
-          <div className="rounded-2xl border border-[#E1E5EA] bg-white p-5 shadow-[0_1px_2px_rgba(16,24,40,0.02)] sm:p-6">
-            <SectionHeader
-              eyebrow="Pipeline comercial"
-              title="Estado de presupuestos"
-              description="Distribución actual de las oportunidades comerciales."
-              action="Gestionar presupuestos"
-              onAction={() => navigate("/employee/quotations")}
+              loading={refreshing}
             />
+            <FilterSelect
+              label="Periodo del panel"
+              value={period}
+              onChange={(value) => setPeriod(value as DashboardPeriod)}
+              options={(Object.keys(periodLabels) as DashboardPeriod[]).map((option) => ({
+                value: option,
+                label: periodLabels[option],
+              }))}
+            />
+          </>
+        }
+      />
 
+      {errors.length > 0 ? (
+        <InlineAlert tone="warning">
+          Algunos datos no se han podido cargar: {errors.join(", ")}.
+        </InlineAlert>
+      ) : null}
+
+      <StatGrid label="Indicadores comerciales">
+        <StatCard
+          loading={loading}
+          label="Pipeline abierto"
+          value={euro.format(metrics.pendingValue)}
+          hint={`${number.format(metrics.pending.length)} presupuestos pendientes`}
+          href="/employee/quotations"
+          emphasis
+        />
+        <StatCard
+          loading={loading}
+          label="Presupuestos aceptados"
+          value={euro.format(metrics.acceptedValue)}
+          hint={`${number.format(metrics.accepted.length)} aceptados acumulados`}
+          href="/employee/quotations"
+        />
+        <StatCard
+          loading={loading}
+          label="Conversión"
+          value={`${metrics.conversionRate.toFixed(1)}%`}
+          hint={`${metrics.periodQuotations.length} presupuestos en el periodo`}
+          href="/employee/quotations"
+        />
+        <StatCard
+          loading={loading}
+          label="Oportunidades mantenimiento"
+          value={number.format(metrics.pendingCustomProposals.length)}
+          hint="Propuestas pendientes de seguimiento"
+          href="/employee/maintenance"
+        />
+      </StatGrid>
+
+      <StatGrid label="Cartera y facturación">
+        <StatCard
+          loading={loading}
+          label="Clientes"
+          value={number.format(metrics.activeClients)}
+          hint="Cartera activa"
+          href="/employee/clients"
+        />
+        <StatCard
+          loading={loading}
+          label="Empresas"
+          value={number.format(metrics.activeCompanies)}
+          hint="Empresas activas"
+          href="/employee/companies"
+        />
+        <StatCard
+          loading={loading}
+          label="Propuestas mantenimiento"
+          value={number.format(metrics.pendingCustomProposals.length)}
+          hint="Oportunidades pendientes"
+          href="/employee/maintenance"
+        />
+        <StatCard
+          loading={loading}
+          label="Facturación vinculada"
+          value={euro.format(metrics.billedFromAcceptedQuotes)}
+          hint="Facturas asociadas a presupuestos"
+          href="/employee/billing"
+        />
+      </StatGrid>
+
+      <div className={splitClass}>
+        <div className={splitMainClass}>
+          <Panel
+            className="h-full"
+            title="Estado de presupuestos"
+            description="Distribución actual de las oportunidades comerciales."
+            actions={
+              <Button type="button" variant="tertiary" size="sm" onClick={() => navigate("/employee/quotations")}>
+                Gestionar presupuestos
+              </Button>
+            }
+          >
             <PipelineBar
               pending={metrics.pending.length}
               accepted={metrics.accepted.length}
@@ -1204,527 +938,374 @@ export default function CommercialDashboard() {
               }
             />
 
-            <div className="mt-7 grid gap-3 sm:grid-cols-3">
-              <div className="rounded-xl bg-[#F7F8FA] p-4">
-                <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[#919BA9]">
-                  Pendiente
-                </p>
-                <p className="mt-2 text-2xl font-semibold text-[#253044]">
-                  {euro.format(metrics.pendingValue)}
-                </p>
-                <p className="mt-1 text-xs text-[#8994A4]">
-                  Valor potencial abierto
-                </p>
-              </div>
-
-              <div className="rounded-xl bg-[#F7F8FA] p-4">
-                <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[#919BA9]">
-                  Aceptado
-                </p>
-                <p className="mt-2 text-2xl font-semibold text-[#253044]">
-                  {euro.format(metrics.acceptedValue)}
-                </p>
-                <p className="mt-1 text-xs text-[#8994A4]">
-                  Valor de presupuestos aceptados
-                </p>
-              </div>
-
-              <div className="rounded-xl bg-[#F7F8FA] p-4">
-                <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[#919BA9]">
-                  Conversión
-                </p>
-                <p className="mt-2 text-2xl font-semibold text-[#253044]">
-                  {metrics.conversionRate.toFixed(1)}%
-                </p>
-                <p className="mt-1 text-xs text-[#8994A4]">
-                  Aceptados frente a rechazados
-                </p>
-              </div>
+            <div className="mt-5 grid gap-4 [grid-template-columns:repeat(auto-fit,minmax(min(180px,100%),1fr))]">
+              <SummaryFigure
+                label="Pendiente"
+                value={euro.format(metrics.pendingValue)}
+                detail="Valor potencial abierto"
+              />
+              <SummaryFigure
+                label="Aceptado"
+                value={euro.format(metrics.acceptedValue)}
+                detail="Valor de presupuestos aceptados"
+              />
+              <SummaryFigure
+                label="Conversión"
+                value={`${metrics.conversionRate.toFixed(1)}%`}
+                detail="Aceptados frente a rechazados"
+              />
             </div>
-          </div>
+          </Panel>
+        </div>
 
-          <div className="rounded-2xl border border-[#E1E5EA] bg-white p-5 shadow-[0_1px_2px_rgba(16,24,40,0.02)] sm:p-6">
-            <SectionHeader
-              eyebrow="Seguimiento"
-              title="Presupuestos a vigilar"
-              description="Vencidos o próximos a vencer."
-              action="Ver todos"
-              onAction={() => navigate("/employee/quotations")}
+        <aside className={splitSideClass}>
+          <Panel
+            className="h-full"
+            title="Requieren atención"
+            description="Presupuestos vencidos o próximos a vencer."
+            count={attentionItems.length}
+            actions={
+              <Button type="button" variant="tertiary" size="sm" onClick={() => navigate("/employee/quotations")}>
+                Ver todos
+              </Button>
+            }
+          >
+            <AttentionList
+              items={attentionItems}
+              empty={
+                <EmptyState
+                  compact
+                  title="Sin seguimientos urgentes"
+                  description="No hay presupuestos que requieran seguimiento inmediato."
+                />
+              }
             />
+          </Panel>
+        </aside>
+      </div>
 
-            <div className="mt-4 border-t border-[#EEF1F4]">
-              {metrics.expiredQuotations.length === 0 &&
-              metrics.expiringQuotations.length === 0 ? (
-                <div className="py-8 text-sm text-[#8B95A4]">
-                  No hay presupuestos que requieran seguimiento inmediato.
-                </div>
-              ) : (
-                [
-                  ...metrics.expiredQuotations.slice(0, 3),
-                  ...metrics.expiringQuotations.slice(0, 4),
-                ]
-                  .filter(
-                    (quotation, index, array) =>
-                      array.findIndex((item) => item.id === quotation.id) ===
-                      index,
-                  )
-                  .slice(0, 6)
-                  .map((quotation) => (
-                    <FollowUpRow
-                      key={quotation.id}
-                      title={shortText(
-                        quotation.numero_presupuesto,
-                        quotation.titulo || "Presupuesto",
-                      )}
-                      company={
-                        quotation.company_id
-                          ? companyById.get(quotation.company_id) || "Empresa"
-                          : "Empresa"
-                      }
-                      date={dateOf(quotation.fecha_validez)}
-                      amount={quotationAmount(quotation)}
-                      status={
-                        dateOf(quotation.fecha_validez) &&
-                        isBefore(
-                          dateOf(quotation.fecha_validez) as Date,
-                          now,
-                        )
-                          ? "expired"
-                          : "pending"
-                      }
-                      onClick={() =>
-                        navigate(`/employee/quotations/${quotation.id}`)
-                      }
-                    />
-                  ))
-              )}
-            </div>
-          </div>
-        </section>
-
-        <section className="mt-5 grid gap-5 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,0.8fr)]">
-          <div className="rounded-2xl border border-[#E1E5EA] bg-white p-5 shadow-[0_1px_2px_rgba(16,24,40,0.02)] sm:p-6">
-            <SectionHeader
-              eyebrow="Presupuestos"
-              title="Actividad comercial reciente"
-              description="Consulta y seguimiento de las últimas oportunidades."
-              action="Abrir presupuestos"
-              onAction={() => navigate("/employee/quotations")}
-            />
-
-            <div className="mt-4 flex items-center gap-2 rounded-xl bg-[#F7F8FA] px-3 py-2.5">
-              <Search className="h-4 w-4 text-[#8D97A5]" strokeWidth={1.7} />
-              <input
+      <div className={splitClass}>
+        <div className={splitMainClass}>
+          <Panel
+            className="h-full"
+            flush
+            title="Actividad comercial reciente"
+            description="Consulta y seguimiento de las últimas oportunidades."
+            actions={
+              <Button type="button" variant="tertiary" size="sm" onClick={() => navigate("/employee/quotations")}>
+                Ver presupuestos
+              </Button>
+            }
+            toolbar={
+              <SearchField
                 value={search}
-                onChange={(event) => setSearch(event.target.value)}
-                placeholder="Buscar presupuesto, empresa o estado..."
-                className="w-full bg-transparent text-xs text-[#354154] outline-none placeholder:text-[#A0A8B4]"
+                onChange={setSearch}
+                placeholder="Buscar presupuesto, empresa o estado…"
+                label="Buscar presupuestos"
               />
-            </div>
-
-            <div className="mt-4 border-t border-[#EEF1F4]">
-              {filteredQuotes.length === 0 ? (
-                <div className="py-8 text-sm text-[#8B95A4]">
-                  No se han encontrado presupuestos.
-                </div>
-              ) : (
-                filteredQuotes.map((quotation) => {
-                  const status = normalize(quotation.estado);
-                  const statusClass =
-                    status === "aceptado"
-                      ? "bg-[#EDF7F3] text-[#31725F]"
-                      : status === "rechazado"
-                        ? "bg-[#FEF3F2] text-[#A33A32]"
-                        : "bg-[#F4F5F7] text-[#6E7989]";
-
-                  return (
-                    <button
-                      key={quotation.id}
-                      type="button"
-                      onClick={() =>
-                        navigate(`/employee/quotations/${quotation.id}`)
-                      }
-                      className="flex w-full items-center gap-3 border-b border-[#EEF1F4] py-3.5 text-left last:border-b-0"
-                    >
-                      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#F3F5F7]">
-                        <FileText
-                          className="h-4 w-4 text-[#657287]"
-                          strokeWidth={1.7}
-                        />
-                      </span>
-
-                      <span className="min-w-0 flex-1">
-                        <span className="block truncate text-sm font-semibold text-[#354154]">
-                          {shortText(
-                            quotation.numero_presupuesto,
-                            quotation.titulo || "Presupuesto",
-                          )}
-                        </span>
-                        <span className="mt-0.5 block truncate text-xs text-[#9099A7]">
-                          {quotation.company_id
-                            ? companyById.get(quotation.company_id) || "Empresa"
-                            : "Empresa"}
-                          {quotation.fecha_emision
-                            ? ` · ${format(
-                                new Date(quotation.fecha_emision),
-                                "d MMM",
-                                { locale: es },
-                              )}`
-                            : ""}
-                        </span>
-                      </span>
-
-                      <span className="hidden shrink-0 text-sm font-semibold text-[#465368] sm:block">
-                        {euro.format(quotationAmount(quotation))}
-                      </span>
-
-                      <span
-                        className={`shrink-0 rounded-full px-2.5 py-1 text-[10px] font-semibold ${statusClass}`}
-                      >
-                        {status === "aceptado"
-                          ? "Aceptado"
-                          : status === "rechazado"
-                            ? "Rechazado"
-                            : "Pendiente"}
-                      </span>
-                    </button>
-                  );
-                })
-              )}
-            </div>
-          </div>
-
-          <div className="rounded-2xl border border-[#E1E5EA] bg-white p-5 shadow-[0_1px_2px_rgba(16,24,40,0.02)] sm:p-6">
-            <SectionHeader
-              eyebrow="Mantenimiento"
-              title="Oportunidades activas"
-              description="Propuestas de mantenimiento que necesitan seguimiento."
-              action="Ver propuestas"
-              onAction={() => navigate("/employee/maintenance/proposals")}
-            />
-
-           <div className="mt-4 border-t border-[#EEF1F4]">
-  {metrics.pendingCustomProposals
-    .map((proposal) => ({
-      id: proposal.id,
-      title: shortText(proposal.titulo, "Propuesta personalizada"),
-      status: proposal.status || "submitted",
-      company: proposal.company_id
-        ? companyById.get(proposal.company_id) || "Empresa"
-        : "Empresa",
-      amount: Number(proposal.quoted_monthly_price ?? 0),
-      custom: true,
-    }))
-
-                .slice(0, 6)
-                .map((proposal) => (
-                  <button
-                    key={`${proposal.custom ? "custom" : "standard"}-${proposal.id}`}
-                    type="button"
-                    onClick={() =>
-                      navigate(
-                        `/employee/maintenance/proposals/custom/${proposal.id}`,
-                      )
-                    }
-                    className="flex w-full items-center gap-3 border-b border-[#EEF1F4] py-3.5 text-left last:border-b-0"
-                  >
-                    <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#F3F5F7]">
-                      <Wrench
-                        className="h-4 w-4 text-[#657287]"
-                        strokeWidth={1.7}
-                      />
-                    </span>
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate text-sm font-semibold text-[#354154]">
-                        {proposal.title}
-                      </span>
-                      <span className="mt-0.5 block truncate text-xs text-[#9099A7]">
-                        {proposal.company}
-                        {proposal.status ? ` · ${proposal.status}` : ""}
-                      </span>
-                    </span>
-                    {proposal.amount > 0 ? (
-                      <span className="shrink-0 text-xs font-semibold text-[#4D5A6D]">
-                        {euro.format(proposal.amount)}
-                        <span className="font-normal text-[#929BA8]">/mes</span>
-                      </span>
-                    ) : null}
-                  </button>
-                ))}
-
-              {metrics.pendingCustomProposals.length === 0 ? (
-                <div className="py-8 text-sm text-[#8B95A4]">
-                  No hay propuestas de mantenimiento pendientes.
-                </div>
-              ) : null}
-            </div>
-          </div>
-        </section>
-
-        <section className="mt-5 grid gap-5 lg:grid-cols-[minmax(0,1.15fr)_minmax(320px,0.85fr)]">
-          <div className="rounded-2xl border border-[#E1E5EA] bg-white p-5 shadow-[0_1px_2px_rgba(16,24,40,0.02)] sm:p-6">
-            <SectionHeader
-              eyebrow="Cartera"
-              title="Clientes y empresas"
-              description="Seguimiento de la base comercial y su actividad reciente."
-              action="Ver clientes"
-              onAction={() => navigate("/employee/clients")}
-            />
-
-            <div className="mt-5 grid gap-3 sm:grid-cols-2">
-              <div className="rounded-xl bg-[#F7F8FA] p-4">
-                <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[#919BA9]">
-                  Clientes activos
-                </p>
-                <p className="mt-2 text-2xl font-semibold text-[#253044]">
-                  {number.format(metrics.activeClients)}
-                </p>
-                <p className="mt-1 text-xs text-[#8994A4]">
-                  Personas/contacts de la cartera
-                </p>
-              </div>
-
-              <div className="rounded-xl bg-[#F7F8FA] p-4">
-                <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[#919BA9]">
-                  Empresas activas
-                </p>
-                <p className="mt-2 text-2xl font-semibold text-[#253044]">
-                  {number.format(metrics.activeCompanies)}
-                </p>
-                <p className="mt-1 text-xs text-[#8994A4]">
-                  Organizaciones disponibles para venta
-                </p>
-              </div>
-            </div>
-
-            <div className="mt-5 border-t border-[#EEF1F4]">
-              {data.companies.slice(0, 6).map((company) => (
-                <button
-                  key={company.id}
-                  type="button"
-                  onClick={() =>
-                    navigate(`/employee/companies/${company.id}`)
+            }
+          >
+            {filteredQuotes.length === 0 ? (
+              search.trim() ? (
+                <EmptyState
+                  compact
+                  icon={FileText}
+                  title="No se han encontrado presupuestos."
+                  description="Prueba con otro número, empresa o estado."
+                  action={
+                    <Button type="button" variant="tertiary" size="sm" onClick={() => setSearch("")}>
+                      Quitar filtros
+                    </Button>
                   }
-                  className="flex w-full items-center gap-3 border-b border-[#EEF1F4] py-3.5 text-left last:border-b-0"
-                >
-                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#F3F5F7]">
-                    <Building2
-                      className="h-4 w-4 text-[#657287]"
-                      strokeWidth={1.7}
-                    />
-                  </span>
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate text-sm font-semibold text-[#354154]">
-                      {shortText(
-                        company.company_name || company.legal_name,
-                        "Empresa",
-                      )}
-                    </span>
-                    <span className="mt-0.5 block truncate text-xs text-[#9099A7]">
-                      {data.clients.filter(
-                        (client) => client.company_id === company.id,
-                      ).length}{" "}
-                      clientes en cartera
-                    </span>
-                  </span>
-                  <ArrowRight
-                    className="h-3.5 w-3.5 shrink-0 text-[#A5ADBA]"
-                    strokeWidth={1.7}
-                  />
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div className="rounded-2xl border border-[#E1E5EA] bg-white p-5 shadow-[0_1px_2px_rgba(16,24,40,0.02)] sm:p-6">
-            <SectionHeader
-              eyebrow="Actividad"
-              title="Actividad reciente"
-              description="Últimos movimientos relevantes del área comercial."
-              action="Ver actividad"
-              onAction={() => navigate("/employee/activity")}
-            />
-
-            <div className="mt-4 border-t border-[#EEF1F4]">
-              {latestActivity.length === 0 ? (
-                <div className="py-8 text-sm text-[#8B95A4]">
-                  No hay actividad registrada.
-                </div>
+                />
               ) : (
-                latestActivity.map((item) => (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={() => navigate("/employee/activity")}
-                    className="flex w-full items-center gap-3 border-b border-[#EEF1F4] py-3.5 text-left last:border-b-0"
-                  >
-                    <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#F3F5F7]">
-                      <Activity
-                        className="h-4 w-4 text-[#697588]"
-                        strokeWidth={1.7}
-                      />
-                    </span>
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate text-sm font-medium text-[#354154]">
-                        {shortText(item.description, item.action)}
-                      </span>
-                      <span className="mt-0.5 block truncate text-xs text-[#9099A7]">
-                        {item.resource_type} ·{" "}
-                        {formatDistanceToNow(new Date(item.created_at), {
-                          addSuffix: true,
-                          locale: es,
-                        })}
-                      </span>
-                    </span>
-                    <ArrowRight
-                      className="h-3.5 w-3.5 shrink-0 text-[#A5ADBA]"
-                      strokeWidth={1.7}
-                    />
-                  </button>
-                ))
-              )}
-            </div>
-          </div>
-        </section>
+                <EmptyState compact icon={FileText} title="No se han encontrado presupuestos." />
+              )
+            ) : (
+              <TableScroll label="Presupuestos recientes" minWidth={640}>
+                <table className={tableClasses.table}>
+                  <thead className={tableClasses.thead}>
+                    <tr className={tableClasses.headRow}>
+                      <th scope="col" className={tableClasses.th}>Presupuesto</th>
+                      <th scope="col" className={tableClasses.th}>Emisión</th>
+                      <th scope="col" className={tableClasses.th}>Estado</th>
+                      <th scope="col" className={cn(tableClasses.th, tableClasses.thNum)}>Importe</th>
+                      <th scope="col" className={tableClasses.th}>
+                        <span className="sr-only">Acciones</span>
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody className={tableClasses.tbody}>
+                    {filteredQuotes.map((quotation) => {
+                      const label = quotationStatusLabel(quotation.estado);
+                      const open = () => navigate(`/employee/quotations/${quotation.id}`);
+                      return (
+                        <tr key={quotation.id} onClick={open} className={tableClasses.rowLink}>
+                          <td className={tableClasses.td}>
+                            <span className={cn(tableClasses.tdRef, "block truncate font-semibold")}>
+                              {shortText(quotation.numero_presupuesto, quotation.titulo || "Presupuesto")}
+                            </span>
+                            <span className={cn(tableClasses.sub, "truncate")}>
+                              {quotation.company_id
+                                ? companyById.get(quotation.company_id) || "Empresa"
+                                : "Empresa"}
+                            </span>
+                          </td>
+                          <td className={cn(tableClasses.td, tableClasses.tdDate)}>
+                            {quotation.fecha_emision
+                              ? format(new Date(quotation.fecha_emision), "d MMM", { locale: es })
+                              : "—"}
+                          </td>
+                          <td className={tableClasses.td}>
+                            <StatusBadge tone={toneForStatus(label)}>{label}</StatusBadge>
+                          </td>
+                          <td className={cn(tableClasses.td, tableClasses.tdNum)}>
+                            {euro.format(quotationAmount(quotation))}
+                          </td>
+                          <td className={cn(tableClasses.td, tableClasses.tdActions)}>
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="icon-sm"
+                              aria-label={`Abrir presupuesto ${shortText(quotation.numero_presupuesto, quotation.titulo || "")}`.trim()}
+                              onClick={(event) => {
+                                event.stopPropagation();
+                                open();
+                              }}
+                            >
+                              <ChevronRight strokeWidth={1.75} aria-hidden="true" />
+                            </Button>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </TableScroll>
+            )}
+          </Panel>
+        </div>
 
-        <section className="mt-5 grid gap-5 lg:grid-cols-[minmax(0,1.1fr)_minmax(320px,0.9fr)]">
-          <div className="rounded-2xl border border-[#E1E5EA] bg-white p-5 shadow-[0_1px_2px_rgba(16,24,40,0.02)] sm:p-6">
-            <SectionHeader
-              eyebrow="Facturación · solo lectura"
-              title="Resultado de ventas"
-              description="Información financiera vinculada al proceso comercial, sin capacidad de gestión."
-            />
-
-            <div className="mt-5 grid gap-3 sm:grid-cols-3">
-              <div className="rounded-xl bg-[#F7F8FA] p-4">
-                <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[#919BA9]">
-                  Facturado vinculado
-                </p>
-                <p className="mt-2 text-2xl font-semibold text-[#253044]">
-                  {euro.format(metrics.billedFromAcceptedQuotes)}
-                </p>
-                <p className="mt-1 text-xs text-[#8994A4]">
-                  Facturas asociadas a presupuestos
-                </p>
-              </div>
-
-              <div className="rounded-xl bg-[#F7F8FA] p-4">
-                <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[#919BA9]">
-                  Cobrado
-                </p>
-                <p className="mt-2 text-2xl font-semibold text-[#253044]">
-                  {euro.format(metrics.collectedFromPayments)}
-                </p>
-                <p className="mt-1 text-xs text-[#8994A4]">
-                  Pagos confirmados visibles
-                </p>
-              </div>
-
-              <div className="rounded-xl bg-[#F7F8FA] p-4">
-                <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[#919BA9]">
-                  Acceso
-                </p>
-                <p className="mt-2 text-2xl font-semibold text-[#253044]">
-                  Lectura
-                </p>
-                <p className="mt-1 text-xs text-[#8994A4]">
-                  La gestión corresponde a otros permisos
-                </p>
-              </div>
-            </div>
-
-            <button
-              type="button"
-              onClick={() => navigate("/employee/billing")}
-              className="mt-5 inline-flex items-center gap-1.5 text-xs font-semibold text-[#566276] hover:text-[#18212F]"
-            >
-              Consultar facturación
-              <ArrowRight
-                className="h-3.5 w-3.5"
-                strokeWidth={1.8}
+        <aside className={splitSideClass}>
+          <Panel
+            className="h-full"
+            flush
+            title="Oportunidades activas"
+            description="Propuestas de mantenimiento que necesitan seguimiento."
+            count={metrics.pendingCustomProposals.length}
+            actions={
+              <Button type="button" variant="tertiary" size="sm" onClick={() => navigate("/employee/maintenance")}>
+                Ver propuestas
+              </Button>
+            }
+          >
+            {metrics.pendingCustomProposals.length === 0 ? (
+              <EmptyState
+                compact
+                icon={Wrench}
+                title="No hay propuestas de mantenimiento pendientes."
               />
-            </button>
-          </div>
+            ) : (
+              <ul className="divide-y divide-divider">
+                {maintenanceOpportunities.map((proposal) => (
+                  <ListRowButton
+                    key={`${proposal.custom ? "custom" : "standard"}-${proposal.id}`}
+                    icon={Wrench}
+                    title={proposal.title}
+                    meta={proposal.company}
+                    aside={
+                      <>
+                        {proposal.amount > 0 ? (
+                          <span className="text-sm font-medium tabular-nums text-ink">
+                            {euro.format(proposal.amount)}
+                            <span className="text-xs font-normal text-ink-muted">/mes</span>
+                          </span>
+                        ) : null}
+                        <StatusBadge tone={toneForStatus(proposal.status)}>
+                          {proposalStatusLabel(proposal.status)}
+                        </StatusBadge>
+                      </>
+                    }
+                    onClick={() => navigate(`/employee/maintenance/proposal/${proposal.id}`)}
+                  />
+                ))}
+              </ul>
+            )}
+          </Panel>
+        </aside>
+      </div>
 
-          <div className="rounded-2xl border border-[#E1E5EA] bg-white p-5 shadow-[0_1px_2px_rgba(16,24,40,0.02)] sm:p-6">
-            <SectionHeader
-              eyebrow="Acceso rápido"
-              title="Acciones comerciales"
-              description="Las acciones de escritura se muestran según el permiso efectivo."
-            />
+      <div className={splitClass}>
+        <div className={splitMainClass}>
+          <Panel
+            className="h-full"
+            flush
+            title="Clientes y empresas"
+            description="Seguimiento de la base comercial y su actividad reciente."
+            actions={
+              <Button type="button" variant="tertiary" size="sm" onClick={() => navigate("/employee/clients")}>
+                Ver clientes
+              </Button>
+            }
+          >
+            <div className="grid gap-4 border-b border-line-subtle p-5 [grid-template-columns:repeat(auto-fit,minmax(min(200px,100%),1fr))]">
+              <SummaryFigure
+                label="Clientes activos"
+                value={number.format(metrics.activeClients)}
+                detail="Personas/contactos de la cartera"
+              />
+              <SummaryFigure
+                label="Empresas activas"
+                value={number.format(metrics.activeCompanies)}
+                detail="Organizaciones disponibles para venta"
+              />
+            </div>
 
-            <div className="mt-5 grid gap-2.5">
+            {data.companies.length === 0 ? (
+              <EmptyState compact icon={Building2} title="Sin empresas en cartera" />
+            ) : (
+              <ul className="divide-y divide-divider">
+                {data.companies.slice(0, 6).map((company) => (
+                  <ListRowButton
+                    key={company.id}
+                    icon={Building2}
+                    title={shortText(company.company_name || company.legal_name, "Empresa")}
+                    meta={`${
+                      data.clients.filter((client) => client.company_id === company.id).length
+                    } clientes en cartera`}
+                    onClick={() => navigate(`/employee/companies/${company.id}`)}
+                  />
+                ))}
+              </ul>
+            )}
+          </Panel>
+        </div>
+
+        <aside className={splitSideClass}>
+          <Panel
+            className="h-full"
+            flush
+            title="Actividad reciente"
+            description="Últimos movimientos relevantes del área comercial."
+            actions={
+              <Button type="button" variant="tertiary" size="sm" onClick={() => navigate("/employee/notifications")}>
+                Ver actividad
+              </Button>
+            }
+          >
+            {!canViewActivity ? (
+              <ActivityRestricted />
+            ) : latestActivity.length === 0 ? (
+              <EmptyState compact icon={Activity} title="No hay actividad registrada." />
+            ) : (
+              <ul className="divide-y divide-divider">
+                {latestActivity.map((item) => (
+                  <ListRowButton
+                    key={item.id}
+                    icon={Activity}
+                    title={shortText(item.description, item.action)}
+                    meta={`${item.resource_type} · ${formatDistanceToNow(new Date(item.created_at), {
+                      addSuffix: true,
+                      locale: es,
+                    })}`}
+                    onClick={() => navigate("/employee/notifications")}
+                  />
+                ))}
+              </ul>
+            )}
+          </Panel>
+        </aside>
+      </div>
+
+      <div className={splitClass}>
+        <div className={splitMainClass}>
+          <Panel
+            className="h-full"
+            title="Resultado de ventas"
+            description="Solo lectura · información financiera vinculada al proceso comercial, sin capacidad de gestión."
+            actions={
+              <Button type="button" variant="tertiary" size="sm" onClick={() => navigate("/employee/billing")}>
+                Consultar facturación
+              </Button>
+            }
+          >
+            <div className="grid gap-4 [grid-template-columns:repeat(auto-fit,minmax(min(180px,100%),1fr))]">
+              <SummaryFigure
+                label="Facturado vinculado"
+                value={euro.format(metrics.billedFromAcceptedQuotes)}
+                detail="Facturas asociadas a presupuestos"
+              />
+              <SummaryFigure
+                label="Cobrado"
+                value={euro.format(metrics.collectedFromPayments)}
+                detail="Pagos confirmados visibles"
+              />
+              <SummaryFigure
+                label="Acceso"
+                value="Lectura"
+                detail="La gestión corresponde a otros permisos"
+              />
+            </div>
+          </Panel>
+        </div>
+
+        <aside className={splitSideClass}>
+          <Panel
+            className="h-full"
+            title="Acciones comerciales"
+            description="Las acciones de escritura se muestran según el permiso efectivo."
+          >
+            <div className="flex flex-col gap-2.5">
               {permissions["quotations.create"] ? (
                 <QuickAction
-                  icon={FileText}
+                  icon={Plus}
                   label="Nuevo presupuesto"
-                  description="Crear una nueva oportunidad comercial"
                   onClick={() => navigate("/employee/quotations/new")}
                 />
               ) : null}
 
-              {permissions["maintenance.create"] ? (
+              {permissions["maintenance.create"] && permissions["maintenance.read"] ? (
                 <QuickAction
-                  icon={Wrench}
+                  icon={Plus}
                   label="Nueva propuesta de mantenimiento"
-                  description="Abrir una nueva oportunidad de mantenimiento"
-                  onClick={() =>
-                    navigate("/employee/maintenance/proposals/new")
-                  }
+                  onClick={() => navigate("/employee/maintenance")}
                 />
               ) : null}
 
               <QuickAction
-                icon={Users}
-                label="Clientes"
-                description="Consultar y gestionar cartera"
-                onClick={() => navigate("/employee/clients")}
-              />
-
-              <QuickAction
                 icon={FileText}
                 label="Presupuestos"
-                description="Gestionar el pipeline comercial"
                 onClick={() => navigate("/employee/quotations")}
               />
+              <QuickAction
+                icon={Wrench}
+                label="Mantenimiento"
+                onClick={() => navigate("/employee/maintenance")}
+              />
+              <QuickAction
+                icon={Users}
+                label="Clientes"
+                onClick={() => navigate("/employee/clients")}
+              />
+              <QuickAction
+                icon={Building2}
+                label="Empresas"
+                onClick={() => navigate("/employee/companies")}
+              />
             </div>
-          </div>
-        </section>
+          </Panel>
+        </aside>
+      </div>
 
-        <section className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          <ExecutiveLink
-            icon={FileText}
-            title="Presupuestos"
-            description="Todos, pendientes, aceptados y rechazados"
-            onClick={() => navigate("/employee/quotations")}
-          />
-          <ExecutiveLink
-            icon={Wrench}
-            title="Mantenimiento"
-            description="Propuestas y oportunidades comerciales"
-            onClick={() => navigate("/employee/maintenance")}
-          />
-          <ExecutiveLink
-            icon={Users}
-            title="Clientes"
-            description="Cartera y seguimiento comercial"
-            onClick={() => navigate("/employee/clients")}
-          />
-          <ExecutiveLink
-            icon={Building2}
-            title="Empresas"
-            description="Organizaciones y oportunidades"
-            onClick={() => navigate("/employee/companies")}
-          />
-        </section>
+      <InsightsGrid title="Rendimiento comercial">
+        <QuotationFunnel quotations={metrics.periodQuotations} onOpen={() => navigate("/employee/quotations")} />
+        <TopClients invoices={data.invoices} companies={data.companies} onOpenCompany={(id) => navigate(`/employee/companies/${id}`)} />
+      </InsightsGrid>
 
-        <footer className="mt-8 flex flex-col justify-between gap-2 border-t border-[#E1E5EA] pt-5 text-[11px] text-[#9AA3B0] sm:flex-row">
-          <span>Modira · Dashboard Comercial</span>
-          <span>
-            Las capacidades de escritura dependen del permiso RBAC efectivo.
-          </span>
-        </footer>
-      </main>
-    </div>
+      <footer className="flex flex-col justify-between gap-2 border-t border-line-subtle pt-3 text-xs text-ink-muted sm:flex-row">
+        <span>Modira · Dashboard Comercial</span>
+        <span>Las acciones de edición dependen de los permisos de tu rol.</span>
+      </footer>
+    </Page>
   );
 }

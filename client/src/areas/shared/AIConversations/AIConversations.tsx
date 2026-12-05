@@ -1,10 +1,35 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
-import { AlertCircle, Activity, ArrowLeft, Bot, Building2, CalendarDays, CheckCircle2, ChevronDown, ChevronRight, CircleDollarSign, Clock3, Loader2, MessageSquare, RefreshCw, Search, ShieldCheck, UserRound, Users, Zap } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Bot, ChevronDown, ChevronRight, MessageSquare, UserRound } from "lucide-react";
 import { supabase } from "@/lib/supabase";
+import { useAuth } from "@/contexts/AuthContext";
 import { useLocation } from "wouter";
-import { Card } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
-import { Input } from "@/components/ui/input";
+import {
+  AccessDenied,
+  DescriptionList,
+  EmptyState,
+  ErrorState,
+  FilterSelect,
+  InlineAlert,
+  LoadingState,
+  Page,
+  PageHeader,
+  Panel,
+  RefreshButton,
+  SearchField,
+  StatCard,
+  StatGrid,
+  StatusBadge,
+  StatusPill,
+  TableScroll,
+  splitClass,
+  splitMainClass,
+  splitSideClass,
+  statusLabel,
+  tableClasses,
+  type Tone,
+} from "@/components/page";
+import { cn } from "@/lib/utils";
 import type { AIConversation, AIMessage, AIUsageReservation, AIUsagePeriod, AIAnonymousUsagePeriod, AIRateLimit, AIQuotaConfig, AIPanelData, AIConversationUsage, ConversationMeta, EmployeeAIConversationsProps, AIPermissions } from "./aiTypes";
 
 
@@ -12,44 +37,23 @@ import type { AIConversation, AIMessage, AIUsageReservation, AIUsagePeriod, AIAn
    TIPOS
    ========================================================================== */
 
+/**
+ * Permisos efectivos desde AuthContext (get_current_worker_permissions).
+ * La RLS de ai_conversations/ai_messages y get_ai_worker_panel_data /
+ * get_ai_worker_conversation_usage exigen ai.read; ai.manage solo
+ * habilita además la vista operativa (no hay RPC distinta en BD).
+ */
 function useWorkerPermissions() {
-  const [permissions, setPermissions] = useState<AIPermissions>({
-    canRead: false,
-    canUse: false,
-    canManage: false,
-  });
-  const [loading, setLoading] = useState(true);
+  const { hasPermission, loading } = useAuth();
 
-  useEffect(() => {
-    let alive = true;
-
-    (async () => {
-      const codes = ["ai.read", "ai.use", "ai.manage"];
-      const results = await Promise.all(
-        codes.map((code) =>
-          supabase.rpc("current_worker_has_permission", {
-            p_permission_code: code,
-          })
-        )
-      );
-
-      if (!alive) return;
-
-      setPermissions({
-        canRead: results[0].data === true,
-        canUse: results[1].data === true,
-        canManage: results[2].data === true,
-      });
-      setLoading(false);
-    })().catch((error) => {
-      console.error("[AIConversations] Permission load error:", error);
-      if (alive) setLoading(false);
-    });
-
-    return () => {
-      alive = false;
-    };
-  }, []);
+  const permissions = useMemo<AIPermissions>(
+    () => ({
+      canRead: hasPermission("ai.read"),
+      canUse: hasPermission("ai.use"),
+      canManage: hasPermission("ai.manage"),
+    }),
+    [hasPermission],
+  );
 
   return { permissions, loading };
 }
@@ -75,26 +79,22 @@ export default function AIConversations({
   const detailId = getDetailId(location, base);
 
   if (permissionsLoading) {
-    return (
-      <PageShell
-        title="Conversaciones IA"
-        subtitle="Comprobando permisos de acceso..."
-      >
-        <PageLoading text="Comprobando permisos de IA..." />
-      </PageShell>
-    );
+    return <LoadingState variant="page" label="Comprobando permisos de IA..." />;
   }
 
-  const canReadAI = permissions.canRead || permissions.canManage;
+  const canReadAI = permissions.canRead;
 
   if (!canReadAI) {
     return (
-      <PageShell
-        title="Conversaciones IA"
-        subtitle="Acceso restringido"
-      >
-        <AccessDenied />
-      </PageShell>
+      <AccessDenied
+        title="No tienes acceso a Conversaciones IA"
+        description={
+          <>
+            Esta área requiere el permiso <code>ai.read</code>. El permiso <code>ai.use</code> por sí solo
+            está destinado al uso de Modira AI, no a la consulta interna de conversaciones y métricas.
+          </>
+        }
+      />
     );
   }
 
@@ -365,76 +365,55 @@ function AIConversationList({
   }, [conversations, messageMeta, panelData]);
 
   if (loading) {
-    return (
-      <PageShell
-        title="Conversaciones IA"
-        subtitle="Cargando conversaciones y métricas de IA..."
-      >
-        <PageLoading text="Cargando conversaciones IA..." />
-      </PageShell>
-    );
+    return <LoadingState variant="page" label="Cargando conversaciones IA..." />;
   }
 
+  const hasFilters = Boolean(
+    search ||
+      companyFilter !== "all" ||
+      businessFilter !== "all" ||
+      dateFilter !== "all",
+  );
+
+  const openConversation = (id: string) => setLocation(`${basePath}/${id}`);
+
   return (
-    <PageShell
-      title="Conversaciones IA"
-      subtitle="Consulta interna de conversaciones, consumo y controles de Modira AI"
-    >
-      <section className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
-        <div>
-          <div className="mb-2 flex items-center gap-2 text-sm text-[#64748B]">
-            <Bot className="h-4 w-4 text-[#1E3A8A]" />
-            <span>Comunicación</span>
-            <ChevronRight className="h-3.5 w-3.5" />
-            <span>Conversaciones IA</span>
-          </div>
-          <h1 className="text-3xl font-bold tracking-tight text-[#172033]">
-            Conversaciones IA
-          </h1>
-          <p className="mt-1 max-w-3xl text-sm text-gray-500">
-            Historial de Modira AI y visión operativa del consumo de tokens,
-            costes, cuotas, reservas y rate limits registrados por el backend.
-          </p>
-        </div>
+    <Page>
+      <PageHeader
+        title="Conversaciones IA"
+        description="Historial de Modira AI y visión operativa del consumo de tokens, costes, cuotas, reservas y rate limits registrados por el backend."
+        actions={<RefreshButton onClick={() => void loadData(true)} loading={refreshing} />}
+      />
 
-        <button
-          type="button"
-          onClick={() => void loadData(true)}
-          className="inline-flex w-fit items-center gap-2 rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm font-semibold text-gray-700 transition hover:bg-gray-50"
-        >
-          <RefreshCw className={`h-4 w-4 ${refreshing ? "animate-spin" : ""}`} />
-          Actualizar
-        </button>
-      </section>
+      {error && <InlineAlert>{error}</InlineAlert>}
 
-      {error && <ErrorBox message={error} />}
+      <StatGrid label="Resumen de conversaciones IA" className="[grid-template-columns:repeat(auto-fit,minmax(min(160px,100%),1fr))]">
+        <StatCard label="Conversaciones" value={formatInteger(metrics.total)} />
+        <StatCard label="Mensajes" value={formatInteger(metrics.totalMessages)} />
+        <StatCard label="Últimos 7 días" value={formatInteger(metrics.activeLast7Days)} />
+        <StatCard label="Empresas" value={formatInteger(metrics.companiesUsed)} />
+        <StatCard label="Input tokens" value={formatInteger(metrics.inputTokens)} />
+        <StatCard label="Output tokens" value={formatInteger(metrics.outputTokens)} />
+        <StatCard label="Coste real" value={formatEuroFromCents(metrics.costCents)} />
+      </StatGrid>
 
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4 xl:grid-cols-7">
-        <MetricCard icon={<MessageSquare className="h-4 w-4" />} label="Conversaciones" value={metrics.total} />
-        <MetricCard icon={<Bot className="h-4 w-4" />} label="Mensajes" value={metrics.totalMessages} />
-        <MetricCard icon={<Activity className="h-4 w-4" />} label="Últimos 7 días" value={metrics.activeLast7Days} />
-        <MetricCard icon={<Building2 className="h-4 w-4" />} label="Empresas" value={metrics.companiesUsed} />
-        <MetricCard icon={<Zap className="h-4 w-4" />} label="Input tokens" value={formatInteger(metrics.inputTokens)} />
-        <MetricCard icon={<Zap className="h-4 w-4" />} label="Output tokens" value={formatInteger(metrics.outputTokens)} />
-        <MetricCard icon={<CircleDollarSign className="h-4 w-4" />} label="Coste real" value={formatEuroFromCents(metrics.costCents)} />
-      </div>
-
-      <Card className="border-gray-200 bg-white shadow-sm">
-        <div className="flex flex-col gap-3 p-4 xl:flex-row">
-          <div className="relative min-w-0 flex-1">
-            <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
-            <Input
+      <Panel
+        title="Conversaciones"
+        count={filtered.length}
+        flush
+        toolbar={
+          <>
+            <SearchField
               value={search}
-              onChange={(event) => setSearch(event.target.value)}
+              onChange={setSearch}
               placeholder="Buscar por empresa, sector, usuario o sesión..."
-              className="h-10 border-gray-200 pl-9"
+              label="Buscar conversaciones"
             />
-          </div>
-
-          <div className="flex flex-wrap gap-2">
             <FilterSelect
+              label="Empresa"
               value={companyFilter}
               onChange={setCompanyFilter}
+              className="sm:max-w-[220px]"
               options={[
                 { value: "all", label: "Todas las empresas" },
                 ...companies.map((company) => ({
@@ -444,8 +423,10 @@ function AIConversationList({
               ]}
             />
             <FilterSelect
+              label="Sector"
               value={businessFilter}
               onChange={setBusinessFilter}
+              className="sm:max-w-[220px]"
               options={[
                 { value: "all", label: "Todos los sectores" },
                 ...businessTypes.map((businessType) => ({
@@ -455,6 +436,7 @@ function AIConversationList({
               ]}
             />
             <FilterSelect
+              label="Fecha"
               value={dateFilter}
               onChange={setDateFilter}
               options={[
@@ -464,169 +446,120 @@ function AIConversationList({
                 { value: "90d", label: "Últimos 90 días" },
               ]}
             />
-          </div>
-        </div>
-      </Card>
+          </>
+        }
+        footer={
+          <>
+            <span className="tabular-nums">
+              Mostrando {filtered.length} de {conversations.length} conversaciones
+            </span>
+            <span className="hidden sm:inline">La información de infraestructura solo es visible para trabajadores autorizados.</span>
+          </>
+        }
+      >
+        {filtered.length === 0 ? (
+          <EmptyState
+            icon={Bot}
+            title={hasFilters ? "No hay conversaciones que coincidan" : "Todavía no hay conversaciones IA"}
+            description={hasFilters ? "Prueba a cambiar la búsqueda o los filtros." : "Cuando existan conversaciones visibles para el área interna aparecerán aquí."}
+          />
+        ) : (
+          <TableScroll label="Conversaciones IA" minWidth={980}>
+            <table className={tableClasses.table}>
+              <thead className={tableClasses.thead}>
+                <tr className={tableClasses.headRow}>
+                  <th scope="col" className={tableClasses.th}>Empresa / contexto</th>
+                  <th scope="col" className={tableClasses.th}>Sector</th>
+                  <th scope="col" className={cn(tableClasses.th, tableClasses.thNum)}>Mensajes</th>
+                  <th scope="col" className={cn(tableClasses.th, tableClasses.thNum)}>Tokens</th>
+                  <th scope="col" className={cn(tableClasses.th, tableClasses.thNum)}>Coste</th>
+                  <th scope="col" className={tableClasses.th}>Creada</th>
+                  <th scope="col" className={tableClasses.th}>Última actividad</th>
+                  <th scope="col" className={tableClasses.th}><span className="sr-only">Acciones</span></th>
+                </tr>
+              </thead>
+              <tbody className={tableClasses.tbody}>
+                {filtered.map((conversation) => {
+                  const meta = messageMeta[conversation.id];
+                  const usage = usageByConversation[conversation.id];
 
-      {filtered.length === 0 ? (
-        <EmptyState
-          hasFilters={Boolean(
-            search ||
-              companyFilter !== "all" ||
-              businessFilter !== "all" ||
-              dateFilter !== "all",
-          )}
-        />
-      ) : (
-        <>
-          <Card className="hidden overflow-hidden border-gray-200 bg-white shadow-sm md:block">
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm">
-                <thead className="border-b border-gray-100 bg-gray-50/80 text-left text-xs font-semibold uppercase tracking-wide text-gray-500">
-                  <tr>
-                    <th className="px-5 py-3">Empresa / contexto</th>
-                    <th className="px-5 py-3">Sector</th>
-                    <th className="px-5 py-3">Mensajes</th>
-                    <th className="px-5 py-3">Tokens</th>
-                    <th className="px-5 py-3">Coste</th>
-                    <th className="px-5 py-3">Creada</th>
-                    <th className="px-5 py-3">Última actividad</th>
-                    <th className="px-5 py-3 text-right"></th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-gray-100">
-                  {filtered.map((conversation) => {
-                    const meta = messageMeta[conversation.id];
-                    const usage = usageByConversation[conversation.id];
-
-                    return (
-                      <tr
-                        key={conversation.id}
-                        onClick={() => setLocation(`${basePath}/${conversation.id}`)}
-                        className="cursor-pointer transition hover:bg-gray-50/80"
-                      >
-                        <td className="px-5 py-4">
-                          <div className="flex items-start gap-3">
-                            <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-blue-50 text-[#1E3A8A]">
-                              <Bot className="h-4 w-4" />
-                            </div>
-                            <div className="min-w-0">
-                              <p className="font-semibold text-gray-900">
-                                {conversationTitle(conversation)}
-                              </p>
-                              <p className="mt-0.5 max-w-[280px] truncate text-xs text-gray-500">
-                                {conversation.user_id ? "Conversación autenticada" : "Conversación anónima"}
-                              </p>
-                            </div>
-                          </div>
-                        </td>
-                        <td className="px-5 py-4">
-                          {conversation.business_type ? (
-                            <Badge variant="outline" className="border-gray-200 bg-white text-gray-600">
-                              {conversation.business_type}
-                            </Badge>
-                          ) : (
-                            <span className="text-gray-400">—</span>
-                          )}
-                        </td>
-                        <td className="px-5 py-4 font-semibold text-gray-800">
-                          {meta?.count || 0}
-                        </td>
-                        <td className="px-5 py-4">
-                          {usage?.total ? (
-                            <div>
-                              <p className="font-semibold text-gray-800">
-                                {formatInteger(usage.total)}
-                              </p>
-                              <p className="mt-0.5 text-[11px] text-gray-400">
-                                {formatInteger(usage.input)} in · {formatInteger(usage.output)} out
-                              </p>
-                            </div>
-                          ) : (
-                            <span className="text-gray-400">Sin datos</span>
-                          )}
-                        </td>
-                        <td className="px-5 py-4">
-                          {usage && usage.requests > 0 ? (
-                            <span className="font-semibold text-gray-800">
-                              {formatEuroFromCents(usage.costCents)}
-                            </span>
-                          ) : (
-                            <span className="text-gray-400">—</span>
-                          )}
-                        </td>
-                        <td className="px-5 py-4 text-gray-600">
-                          {formatDate(conversation.created_at)}
-                        </td>
-                        <td className="px-5 py-4">
-                          <p className="font-medium text-gray-700">
-                            {formatRelative(conversation.updated_at)}
-                          </p>
-                          <p className="mt-0.5 text-xs text-gray-400">
-                            {formatDateTime(meta?.lastMessageAt || conversation.updated_at)}
-                          </p>
-                        </td>
-                        <td className="px-5 py-4 text-right">
-                          <ChevronRight className="ml-auto h-4 w-4 text-gray-400" />
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          </Card>
-
-          <div className="grid gap-3 md:hidden">
-            {filtered.map((conversation) => {
-              const meta = messageMeta[conversation.id];
-              const usage = usageByConversation[conversation.id];
-
-              return (
-                <button
-                  type="button"
-                  key={conversation.id}
-                  onClick={() => setLocation(`${basePath}/${conversation.id}`)}
-                  className="w-full rounded-xl border border-gray-200 bg-white p-4 text-left shadow-sm transition hover:border-gray-300"
-                >
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="flex min-w-0 items-start gap-3">
-                      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-blue-50 text-[#1E3A8A]">
-                        <Bot className="h-4 w-4" />
-                      </div>
-                      <div className="min-w-0">
-                        <p className="truncate font-semibold text-gray-900">
+                  return (
+                    <tr
+                      key={conversation.id}
+                      onClick={() => openConversation(conversation.id)}
+                      className={tableClasses.rowLink}
+                    >
+                      <td className={tableClasses.td}>
+                        <span className="block max-w-[32ch] truncate font-semibold text-ink">
                           {conversationTitle(conversation)}
-                        </p>
-                        <p className="mt-0.5 truncate text-xs text-gray-500">
-                          {conversation.business_type || "Sin sector definido"}
-                        </p>
-                      </div>
-                    </div>
-                    <ChevronRight className="mt-1 h-4 w-4 shrink-0 text-gray-400" />
-                  </div>
-                  <div className="mt-4 grid grid-cols-2 gap-3 border-t border-gray-100 pt-3 text-xs">
-                    <InfoMini label="Mensajes" value={meta?.count || 0} />
-                    <InfoMini label="Tokens" value={usage?.total ? formatInteger(usage.total) : "Sin datos"} />
-                    <InfoMini label="Coste" value={usage?.requests ? formatEuroFromCents(usage.costCents) : "—"} />
-                    <InfoMini label="Última actividad" value={formatRelative(conversation.updated_at)} />
-                  </div>
-                </button>
-              );
-            })}
-          </div>
-        </>
-      )}
-
-      <div className="flex items-center justify-between text-xs text-gray-500">
-        <span>
-          Mostrando {filtered.length} de {conversations.length} conversaciones
-        </span>
-        <span className="hidden sm:inline">La información de infraestructura se entrega mediante RPC protegida para workers.</span>
-      </div>
+                        </span>
+                        <span className={tableClasses.sub}>
+                          {conversation.user_id ? "Conversación autenticada" : "Conversación anónima"}
+                        </span>
+                        <IdLine value={conversation.session_id} />
+                      </td>
+                      <td className={tableClasses.td}>
+                        {conversation.business_type ? (
+                          <StatusBadge tone="neutral">{conversation.business_type}</StatusBadge>
+                        ) : (
+                          <span className="text-ink-muted">—</span>
+                        )}
+                      </td>
+                      <td className={cn(tableClasses.td, tableClasses.tdNum)}>
+                        {formatInteger(meta?.count || 0)}
+                      </td>
+                      <td className={cn(tableClasses.td, tableClasses.tdNum)}>
+                        {usage?.total ? (
+                          <>
+                            {formatInteger(usage.total)}
+                            <span className={cn(tableClasses.sub, "font-normal")}>
+                              {formatInteger(usage.input)} in · {formatInteger(usage.output)} out
+                            </span>
+                          </>
+                        ) : (
+                          <span className="font-normal text-ink-muted">Sin datos</span>
+                        )}
+                      </td>
+                      <td className={cn(tableClasses.td, tableClasses.tdNum)}>
+                        {usage && usage.requests > 0 ? (
+                          formatEuroFromCents(usage.costCents)
+                        ) : (
+                          <span className="font-normal text-ink-muted">—</span>
+                        )}
+                      </td>
+                      <td className={cn(tableClasses.td, tableClasses.tdDate)}>
+                        {formatDate(conversation.created_at)}
+                      </td>
+                      <td className={cn(tableClasses.td, tableClasses.tdDate)}>
+                        <span className="block text-ink-2">{formatRelative(conversation.updated_at)}</span>
+                        <span className={tableClasses.sub}>
+                          {formatDateTime(meta?.lastMessageAt || conversation.updated_at)}
+                        </span>
+                      </td>
+                      <td className={cn(tableClasses.td, tableClasses.tdActions)}>
+                        <Button
+                          variant="ghost"
+                          size="icon-sm"
+                          aria-label={`Abrir conversación ${conversationTitle(conversation)}`}
+                          onClick={(event) => {
+                            event.stopPropagation();
+                            openConversation(conversation.id);
+                          }}
+                        >
+                          <ChevronRight strokeWidth={1.75} aria-hidden="true" />
+                        </Button>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </TableScroll>
+        )}
+      </Panel>
 
       {panelData && canManage && <AIOperationalPanel panelData={panelData} />}
-    </PageShell>
+    </Page>
   );
 }
 
@@ -642,132 +575,142 @@ function AIOperationalPanel({ panelData }: { panelData: AIPanelData }) {
   const currentAnonymous = panelData.anonymous_usage || [];
 
   return (
-    <section className="space-y-6 pt-2">
-      <div>
-        <div className="mb-2 flex items-center gap-2 text-sm text-[#64748B]">
-          <ShieldCheck className="h-4 w-4 text-[#1E3A8A]" />
-          Infraestructura protegida
-        </div>
-        <h2 className="text-2xl font-bold tracking-tight text-[#172033]">
+    <section aria-labelledby="ai-ops-heading" className="flex flex-col gap-6">
+      <div className="min-w-0">
+        <h2 id="ai-ops-heading" className="m-h2 text-ink">
           Control de Modira AI
         </h2>
-        <p className="mt-1 max-w-3xl text-sm text-gray-500">
-          Vista interna de las cuotas, reservas, consumo, configuración y rate limits.
+        <p className="mt-1 max-w-[80ch] text-[13px] leading-[18px] text-ink-muted">
+          Infraestructura protegida. Vista interna de las cuotas, reservas, consumo, configuración y rate limits.
           Estas tablas no tienen SELECT directo para el frontend.
         </p>
       </div>
 
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4 xl:grid-cols-8">
-        <MetricCard icon={<Zap className="h-4 w-4" />} label="Tokens totales" value={formatInteger(Number(summary.total_actual_input_tokens || 0) + Number(summary.total_actual_output_tokens || 0))} />
-        <MetricCard icon={<Zap className="h-4 w-4" />} label="Input total" value={formatInteger(Number(summary.total_actual_input_tokens || 0))} />
-        <MetricCard icon={<Zap className="h-4 w-4" />} label="Output total" value={formatInteger(Number(summary.total_actual_output_tokens || 0))} />
-        <MetricCard icon={<CircleDollarSign className="h-4 w-4" />} label="Coste total" value={formatEuroFromCents(Number(summary.total_actual_cost_cents || 0))} />
-        <MetricCard icon={<CheckCircle2 className="h-4 w-4" />} label="Consumidas" value={summary.consumed_reservations || 0} />
-        <MetricCard icon={<Clock3 className="h-4 w-4" />} label="Reservadas" value={summary.active_reservations || 0} />
-        <MetricCard icon={<Activity className="h-4 w-4" />} label="Liberadas" value={summary.released_reservations || 0} />
-        <MetricCard icon={<AlertCircle className="h-4 w-4" />} label="Expiradas" value={summary.expired_reservations || 0} />
+      <StatGrid label="Resumen de consumo de Modira AI" className="[grid-template-columns:repeat(auto-fit,minmax(min(160px,100%),1fr))]">
+        <StatCard label="Tokens totales" value={formatInteger(Number(summary.total_actual_input_tokens || 0) + Number(summary.total_actual_output_tokens || 0))} />
+        <StatCard label="Input total" value={formatInteger(Number(summary.total_actual_input_tokens || 0))} />
+        <StatCard label="Output total" value={formatInteger(Number(summary.total_actual_output_tokens || 0))} />
+        <StatCard label="Coste total" value={formatEuroFromCents(Number(summary.total_actual_cost_cents || 0))} />
+        <StatCard label="Consumidas" value={formatInteger(summary.consumed_reservations || 0)} />
+        <StatCard label="Reservadas" value={formatInteger(summary.active_reservations || 0)} />
+        <StatCard label="Liberadas" value={formatInteger(summary.released_reservations || 0)} />
+        <StatCard label="Expiradas" value={formatInteger(summary.expired_reservations || 0)} tone={Number(summary.expired_reservations || 0) > 0 ? "warning" : "neutral"} />
+      </StatGrid>
+
+      <div className="grid gap-4 lg:grid-cols-2">
+        <Panel
+          title="Configuración de cuotas"
+          description={<>Valores efectivos almacenados en <code>ai_quota_config</code>.</>}
+        >
+          <DescriptionList
+            items={[
+              { label: "Servicio", value: config.config_key || "modira-ai" },
+              { label: "Estado", value: <StatusPill status={config.enabled ? "active" : "inactive"} label={config.enabled ? "Activo" : "Desactivado"} /> },
+              { label: "Límite requests / usuario", value: formatNullable(config.user_request_limit) },
+              { label: "Límite requests / empresa", value: formatNullable(config.company_request_limit) },
+              { label: "Límite requests anónimo", value: formatNullable(config.anonymous_request_limit) },
+              { label: "Periodo autenticado", value: formatDuration(config.period_seconds) },
+              { label: "Periodo anónimo", value: formatDuration(config.anonymous_period_seconds) },
+              { label: "Máx. input tokens", value: formatNullable(config.max_input_tokens) },
+              { label: "Máx. output tokens", value: formatNullable(config.max_output_tokens) },
+              { label: "Presupuesto autenticado", value: formatEuroFromCents(config.budget_cents) },
+              { label: "Presupuesto anónimo", value: formatEuroFromCents(config.anonymous_budget_cents) },
+              { label: "Actualizado", value: formatDateTime(config.updated_at) },
+            ]}
+          />
+        </Panel>
+
+        <Panel
+          title="Estado de reservas"
+          description="Cada petición puede reservar capacidad antes de llamar a OpenAI y después conciliar el uso real."
+        >
+          <DescriptionList
+            items={[
+              { label: "Total reservas", value: formatInteger(summary.reservation_count || 0) },
+              { label: "Con conversación", value: formatInteger(summary.conversation_linked_reservations || 0) },
+              { label: "Sin conversación vinculada", value: formatInteger(summary.unlinked_reservations || 0) },
+              { label: "Coste real acumulado", value: formatEuroFromCents(summary.total_actual_cost_cents) },
+              { label: "Input real acumulado", value: formatInteger(summary.total_actual_input_tokens) },
+              { label: "Output real acumulado", value: formatInteger(summary.total_actual_output_tokens) },
+              { label: "Tokens reales acumulados", value: formatInteger(Number(summary.total_actual_input_tokens || 0) + Number(summary.total_actual_output_tokens || 0)) },
+              { label: "Registros rate limit", value: formatInteger(panelData.rate_limits?.length || 0) },
+            ]}
+          />
+        </Panel>
       </div>
 
-      <div className="grid gap-6 lg:grid-cols-2">
-        <Card className="border-gray-200 bg-white shadow-sm">
-          <div className="border-b border-gray-100 p-4">
-            <p className="text-sm font-semibold text-gray-900">Configuración de cuotas</p>
-            <p className="mt-1 text-xs leading-5 text-gray-500">Valores efectivos almacenados en <code>ai_quota_config</code>.</p>
-          </div>
-          <div className="grid gap-4 p-4 sm:grid-cols-2">
-            <InfoBlock label="Servicio" value={config.config_key || "modira-ai"} icon={<Bot className="h-4 w-4" />} />
-            <InfoBlock label="Estado" value={config.enabled ? "Activo" : "Desactivado"} icon={<ShieldCheck className="h-4 w-4" />} />
-            <InfoBlock label="Límite requests / usuario" value={formatNullable(config.user_request_limit)} icon={<Users className="h-4 w-4" />} />
-            <InfoBlock label="Límite requests / empresa" value={formatNullable(config.company_request_limit)} icon={<Building2 className="h-4 w-4" />} />
-            <InfoBlock label="Límite requests anónimo" value={formatNullable(config.anonymous_request_limit)} icon={<UserRound className="h-4 w-4" />} />
-            <InfoBlock label="Periodo autenticado" value={formatDuration(config.period_seconds)} icon={<Clock3 className="h-4 w-4" />} />
-            <InfoBlock label="Periodo anónimo" value={formatDuration(config.anonymous_period_seconds)} icon={<Clock3 className="h-4 w-4" />} />
-            <InfoBlock label="Máx. input tokens" value={formatNullable(config.max_input_tokens)} icon={<Zap className="h-4 w-4" />} />
-            <InfoBlock label="Máx. output tokens" value={formatNullable(config.max_output_tokens)} icon={<Zap className="h-4 w-4" />} />
-            <InfoBlock label="Presupuesto autenticado" value={formatEuroFromCents(config.budget_cents)} icon={<CircleDollarSign className="h-4 w-4" />} />
-            <InfoBlock label="Presupuesto anónimo" value={formatEuroFromCents(config.anonymous_budget_cents)} icon={<CircleDollarSign className="h-4 w-4" />} />
-            <InfoBlock label="Actualizado" value={formatDateTime(config.updated_at)} icon={<CalendarDays className="h-4 w-4" />} />
-          </div>
-        </Card>
+      <CollapsiblePanel
+        defaultOpen
+        title="Cuotas autenticadas"
+        count={currentAuthenticated.length}
+        description={<>Todos los registros de <code>ai_usage_periods</code>, incluidos scopes de usuario y empresa.</>}
+      >
+        {currentAuthenticated.length === 0 ? (
+          <EmptyTable text="No hay periodos de cuota autenticados activos." />
+        ) : (
+          <UsagePeriodsTable rows={currentAuthenticated} />
+        )}
+      </CollapsiblePanel>
 
-        <Card className="border-gray-200 bg-white shadow-sm">
-          <div className="border-b border-gray-100 p-4">
-            <p className="text-sm font-semibold text-gray-900">Estado de reservas</p>
-            <p className="mt-1 text-xs leading-5 text-gray-500">Cada petición puede reservar capacidad antes de llamar a OpenAI y después conciliar el uso real.</p>
-          </div>
-          <div className="grid gap-4 p-4 sm:grid-cols-2">
-            <InfoBlock label="Total reservas" value={summary.reservation_count || 0} icon={<Activity className="h-4 w-4" />} />
-            <InfoBlock label="Con conversación" value={summary.conversation_linked_reservations || 0} icon={<MessageSquare className="h-4 w-4" />} />
-            <InfoBlock label="Sin conversación vinculada" value={summary.unlinked_reservations || 0} icon={<AlertCircle className="h-4 w-4" />} />
-            <InfoBlock label="Coste real acumulado" value={formatEuroFromCents(summary.total_actual_cost_cents)} icon={<CircleDollarSign className="h-4 w-4" />} />
-            <InfoBlock label="Input real acumulado" value={formatInteger(summary.total_actual_input_tokens)} icon={<Zap className="h-4 w-4" />} />
-            <InfoBlock label="Output real acumulado" value={formatInteger(summary.total_actual_output_tokens)} icon={<Zap className="h-4 w-4" />} />
-            <InfoBlock label="Tokens reales acumulados" value={formatInteger(Number(summary.total_actual_input_tokens || 0) + Number(summary.total_actual_output_tokens || 0))} icon={<Zap className="h-4 w-4" />} />
-            <InfoBlock label="Registros rate limit" value={panelData.rate_limits?.length || 0} icon={<Activity className="h-4 w-4" />} />
-          </div>
-        </Card>
-      </div>
+      <CollapsiblePanel
+        title="Cuotas anónimas"
+        count={currentAnonymous.length}
+        description={<>Estado de <code>ai_anonymous_quota_periods</code>. La identidad se muestra enmascarada.</>}
+      >
+        {currentAnonymous.length === 0 ? (
+          <EmptyTable text="No hay periodos de cuota anónimos activos." />
+        ) : (
+          <AnonymousUsageTable rows={currentAnonymous} />
+        )}
+      </CollapsiblePanel>
 
-      <details open className="group rounded-xl border border-gray-200 bg-white shadow-sm">
-        <summary className="flex cursor-pointer list-none items-center justify-between gap-4 px-5 py-4 [&::-webkit-details-marker]:hidden">
-          <div>
-            <p className="text-sm font-semibold text-gray-900">Cuotas autenticadas</p>
-            <p className="mt-1 text-xs text-gray-500">Todos los registros de <code>ai_usage_periods</code>, incluidos scopes de usuario y empresa.</p>
-          </div>
-          <ChevronDown className="h-4 w-4 shrink-0 text-gray-400 transition group-open:rotate-180" />
-        </summary>
-        <div className="border-t border-gray-100 p-5">
-          {currentAuthenticated.length === 0 ? (
-            <EmptyTable text="No hay periodos de cuota autenticados activos." />
-          ) : (
-            <UsagePeriodsTable rows={currentAuthenticated} />
-          )}
-        </div>
-      </details>
+      <CollapsiblePanel
+        title="Reservas y consumo real"
+        count={(panelData.reservations || []).length}
+        description={<>Todos los registros de <code>ai_usage_reservations</code>, con estimaciones, uso real, estado y trazabilidad.</>}
+      >
+        <ReservationsTable rows={panelData.reservations || []} />
+      </CollapsiblePanel>
 
-      <details className="group rounded-xl border border-gray-200 bg-white shadow-sm">
-        <summary className="flex cursor-pointer list-none items-center justify-between gap-4 px-5 py-4 [&::-webkit-details-marker]:hidden">
-          <div>
-            <p className="text-sm font-semibold text-gray-900">Cuotas anónimas</p>
-            <p className="mt-1 text-xs text-gray-500">Estado de <code>ai_anonymous_quota_periods</code>. La identidad se muestra enmascarada.</p>
-          </div>
-          <ChevronDown className="h-4 w-4 shrink-0 text-gray-400 transition group-open:rotate-180" />
-        </summary>
-        <div className="border-t border-gray-100 p-5">
-          {currentAnonymous.length === 0 ? (
-            <EmptyTable text="No hay periodos de cuota anónimos activos." />
-          ) : (
-            <AnonymousUsageTable rows={currentAnonymous} />
-          )}
-        </div>
-      </details>
-
-      <details className="group rounded-xl border border-gray-200 bg-white shadow-sm">
-        <summary className="flex cursor-pointer list-none items-center justify-between gap-4 px-5 py-4 [&::-webkit-details-marker]:hidden">
-          <div>
-            <p className="text-sm font-semibold text-gray-900">Reservas y consumo real</p>
-            <p className="mt-1 text-xs text-gray-500">Todos los registros de <code>ai_usage_reservations</code>, con estimaciones, uso real, estado y trazabilidad.</p>
-          </div>
-          <ChevronDown className="h-4 w-4 shrink-0 text-gray-400 transition group-open:rotate-180" />
-        </summary>
-        <div className="border-t border-gray-100 p-5">
-          <ReservationsTable rows={panelData.reservations || []} />
-        </div>
-      </details>
-
-      <details className="group rounded-xl border border-gray-200 bg-white shadow-sm">
-        <summary className="flex cursor-pointer list-none items-center justify-between gap-4 px-5 py-4 [&::-webkit-details-marker]:hidden">
-          <div>
-            <p className="text-sm font-semibold text-gray-900">Rate limits</p>
-            <p className="mt-1 text-xs text-gray-500">Registros operativos de <code>ai_rate_limits</code>. Las claves se muestran enmascaradas.</p>
-          </div>
-          <ChevronDown className="h-4 w-4 shrink-0 text-gray-400 transition group-open:rotate-180" />
-        </summary>
-        <div className="border-t border-gray-100 p-5">
-          <RateLimitsTable rows={panelData.rate_limits || []} />
-        </div>
-      </details>
+      <CollapsiblePanel
+        title="Rate limits"
+        count={(panelData.rate_limits || []).length}
+        description={<>Registros operativos de <code>ai_rate_limits</code>. Las claves se muestran enmascaradas.</>}
+      >
+        <RateLimitsTable rows={panelData.rate_limits || []} />
+      </CollapsiblePanel>
     </section>
+  );
+}
+
+/** Panel plegable con la misma piel que `Panel` (cabecera 14 px, sin sombra). */
+function CollapsiblePanel({
+  title,
+  description,
+  count,
+  defaultOpen = false,
+  children,
+}: {
+  title: string;
+  description?: ReactNode;
+  count?: number;
+  defaultOpen?: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <details open={defaultOpen} className="group min-w-0 overflow-hidden rounded-[10px] border border-line-subtle bg-surface">
+      <summary className="flex cursor-pointer list-none items-center justify-between gap-4 px-5 py-3.5 hover:bg-surface-2 group-open:border-b group-open:border-line-subtle [&::-webkit-details-marker]:hidden">
+        <div className="min-w-0">
+          <h3 className="m-h3 text-ink">
+            {title}
+            {count !== undefined ? <span className="ml-2 text-xs font-medium tabular-nums text-ink-muted">{count}</span> : null}
+          </h3>
+          {description ? <p className="mt-0.5 text-[13px] leading-[18px] text-ink-muted">{description}</p> : null}
+        </div>
+        <ChevronDown className="h-[18px] w-[18px] shrink-0 text-ink-muted transition-transform group-open:rotate-180" strokeWidth={1.75} aria-hidden="true" />
+      </summary>
+      <div>{children}</div>
+    </details>
   );
 }
 
@@ -838,27 +781,21 @@ function AIConversationDetail({
   }, [load]);
 
   if (loading) {
-    return (
-      <PageShell
-        title="Conversaciones IA"
-        subtitle="Cargando conversación..."
-      >
-        <PageLoading text="Cargando conversación IA..." />
-      </PageShell>
-    );
+    return <LoadingState variant="page" label="Cargando conversación IA..." />;
   }
 
   if (!conversation) {
     return (
-      <PageShell
-        title="Conversaciones IA"
-        subtitle="Ficha de conversación"
-      >
-        <ErrorState
-          message={error || "Conversación no encontrada."}
-          onBack={() => setLocation(basePath)}
+      <Page width="narrow">
+        <PageHeader
+          title="Conversaciones IA"
+          description="Ficha de conversación"
+          back={{ label: "Volver a conversaciones IA", onClick: () => setLocation(basePath) }}
         />
-      </PageShell>
+        <Panel>
+          <ErrorState title="No se pudo cargar" message={error || "Conversación no encontrada."} onRetry={() => void load()} />
+        </Panel>
+      </Page>
     );
   }
 
@@ -867,205 +804,156 @@ function AIConversationDetail({
   const usageSummary = usage?.summary;
 
   return (
-    <PageShell
-      title="Conversaciones IA"
-      subtitle="Ficha de conversación y consumo de IA"
-    >
-      <button
-        type="button"
-        onClick={() => setLocation(basePath)}
-        className="inline-flex items-center gap-2 text-sm font-semibold text-gray-500 transition hover:text-gray-800"
-      >
-        <ArrowLeft className="h-4 w-4" />
-        Volver a conversaciones IA
-      </button>
-
-      {error && <ErrorBox message={error} />}
-
-      <section className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
-        <div>
-          <div className="mb-2 flex flex-wrap items-center gap-2">
-            <Badge className="border-none bg-blue-100 text-blue-700 hover:bg-blue-100">
-              <Bot className="mr-1 h-3.5 w-3.5" />
-              Modira AI
-            </Badge>
-            <Badge variant="outline" className="border-gray-200 bg-white text-gray-600">
-              {conversation.user_id ? "Autenticada" : "Anónima"}
-            </Badge>
+    <Page>
+      <PageHeader
+        back={{ label: "Volver a conversaciones IA", onClick: () => setLocation(basePath) }}
+        title={conversationTitle(conversation)}
+        description="Historial completo, contexto y consumo registrado por el backend para esta conversación."
+        meta={
+          <>
+            <StatusBadge tone="brand">Modira AI</StatusBadge>
+            <StatusBadge tone="neutral">{conversation.user_id ? "Autenticada" : "Anónima"}</StatusBadge>
             {conversation.business_type && (
-              <Badge variant="outline" className="border-gray-200 bg-white text-gray-600">
-                {conversation.business_type}
-              </Badge>
+              <StatusBadge tone="neutral">{conversation.business_type}</StatusBadge>
             )}
-          </div>
-          <h1 className="text-3xl font-bold tracking-tight text-[#172033]">
-            {conversationTitle(conversation)}
-          </h1>
-          <p className="mt-1 max-w-3xl text-sm text-gray-500">
-            Historial completo, contexto y consumo registrado por el backend para esta conversación.
-          </p>
-        </div>
+          </>
+        }
+        actions={<RefreshButton onClick={() => void load()} />}
+      />
 
-        <button
-          type="button"
-          onClick={() => void load()}
-          className="inline-flex w-fit items-center gap-2 rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm font-semibold text-gray-700 transition hover:bg-gray-50"
-        >
-          <RefreshCw className="h-4 w-4" />
-          Actualizar
-        </button>
-      </section>
+      {error && <InlineAlert>{error}</InlineAlert>}
 
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-4 xl:grid-cols-8">
-        <MetricCard icon={<MessageSquare className="h-4 w-4" />} label="Mensajes" value={messages.length} />
-        <MetricCard icon={<UserRound className="h-4 w-4" />} label="Usuario" value={userMessages} />
-        <MetricCard icon={<Bot className="h-4 w-4" />} label="IA" value={assistantMessages} />
-        <MetricCard icon={<Zap className="h-4 w-4" />} label="Input tokens" value={formatInteger(usageSummary?.input_tokens)} />
-        <MetricCard icon={<Zap className="h-4 w-4" />} label="Output tokens" value={formatInteger(usageSummary?.output_tokens)} />
-        <MetricCard icon={<Zap className="h-4 w-4" />} label="Tokens totales" value={formatInteger(usageSummary?.total_tokens)} />
-        <MetricCard icon={<CircleDollarSign className="h-4 w-4" />} label="Coste real" value={formatEuroFromCents(usageSummary?.actual_cost_cents)} />
-        <MetricCard icon={<Activity className="h-4 w-4" />} label="Requests" value={usageSummary?.request_count || 0} />
-      </div>
+      <StatGrid label="Resumen de la conversación" className="[grid-template-columns:repeat(auto-fit,minmax(min(140px,100%),1fr))]">
+        <StatCard label="Mensajes" value={formatInteger(messages.length)} />
+        <StatCard label="Usuario" value={formatInteger(userMessages)} />
+        <StatCard label="IA" value={formatInteger(assistantMessages)} />
+        <StatCard label="Input tokens" value={formatInteger(usageSummary?.input_tokens)} />
+        <StatCard label="Output tokens" value={formatInteger(usageSummary?.output_tokens)} />
+        <StatCard label="Tokens totales" value={formatInteger(usageSummary?.total_tokens)} />
+        <StatCard label="Coste real" value={formatEuroFromCents(usageSummary?.actual_cost_cents)} />
+        <StatCard label="Requests" value={formatInteger(usageSummary?.request_count || 0)} />
+      </StatGrid>
 
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
-        <div className="space-y-6">
-          <Card className="overflow-hidden border-gray-200 bg-white shadow-sm">
-            <div className="flex items-center justify-between border-b border-gray-100 px-5 py-4">
-              <div>
-                <h2 className="text-sm font-semibold text-gray-900">Historial de mensajes</h2>
-                <p className="mt-1 text-xs text-gray-500">Ordenado cronológicamente.</p>
-              </div>
-              <MessageSquare className="h-4 w-4 text-[#1E3A8A]" />
-            </div>
-            <div className="max-h-[680px] overflow-y-auto p-5">
+      <div className={splitClass}>
+        <div className={cn(splitMainClass, "flex flex-col gap-4")}>
+          <Panel title="Historial de mensajes" description="Ordenado cronológicamente." count={messages.length}>
+            <div className="-m-5 max-h-[680px] overflow-y-auto p-5">
               {loadingMessages ? (
-                <div className="flex items-center justify-center py-16 text-sm text-gray-500">
-                  <Loader2 className="mr-2 h-4 w-4 animate-spin text-[#1E3A8A]" />
-                  Cargando mensajes...
-                </div>
+                <LoadingState variant="inline" label="Cargando mensajes..." />
               ) : messages.length === 0 ? (
-                <div className="py-16 text-center">
-                  <MessageSquare className="mx-auto h-8 w-8 text-gray-300" />
-                  <p className="mt-3 text-sm font-semibold text-gray-700">No hay mensajes</p>
-                  <p className="mt-1 text-xs text-gray-500">La conversación no contiene mensajes visibles.</p>
-                </div>
+                <EmptyState
+                  compact
+                  icon={MessageSquare}
+                  title="No hay mensajes"
+                  description="La conversación no contiene mensajes visibles."
+                />
               ) : (
-                <div className="space-y-4">
+                <ol className="flex flex-col gap-3">
                   {messages.map((message) => {
                     const isUser = message.role?.toLowerCase() === "user";
-                    const isAssistant = message.role?.toLowerCase() === "assistant";
 
                     return (
-                      <div key={message.id} className={`flex ${isUser ? "justify-end" : "justify-start"}`}>
-                        <div
-                          className={`max-w-[90%] rounded-2xl border p-4 ${roleClass(message.role)} ${
-                            isUser ? "rounded-br-md" : "rounded-bl-md"
-                          }`}
-                        >
-                          <div className="mb-2 flex items-center justify-between gap-4">
-                            <div className="flex items-center gap-2">
-                              <span
-                                className={`flex h-7 w-7 items-center justify-center rounded-full ${
-                                  isUser
-                                    ? "bg-blue-100 text-blue-700"
-                                    : isAssistant
-                                      ? "bg-gray-100 text-gray-700"
-                                      : "bg-amber-100 text-amber-700"
-                                }`}
-                              >
-                                {isUser ? <UserRound className="h-3.5 w-3.5" /> : <Bot className="h-3.5 w-3.5" />}
-                              </span>
-                              <span className="text-xs font-bold">{roleLabel(message.role)}</span>
-                            </div>
-                            <span className="text-[11px] text-gray-400">{formatDateTime(message.created_at)}</span>
+                      <li key={message.id} className={cn("flex", isUser ? "justify-end" : "justify-start")}>
+                        <div className={cn("min-w-0 max-w-[90%] rounded-lg border px-4 py-3", roleClass(message.role))}>
+                          <div className="mb-1.5 flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+                            <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-ink">
+                              {isUser ? (
+                                <UserRound className="h-4 w-4 text-ink-muted" strokeWidth={1.75} aria-hidden="true" />
+                              ) : (
+                                <Bot className="h-4 w-4 text-brand-ink" strokeWidth={1.75} aria-hidden="true" />
+                              )}
+                              {roleLabel(message.role)}
+                            </span>
+                            <time dateTime={message.created_at} className="text-xs tabular-nums text-ink-muted">
+                              {formatDateTime(message.created_at)}
+                            </time>
                           </div>
-                          <p className="whitespace-pre-wrap break-words text-sm leading-6">{message.content}</p>
+                          <p className="whitespace-pre-wrap break-words text-sm leading-6 text-ink [overflow-wrap:anywhere]">{message.content}</p>
                         </div>
-                      </div>
+                      </li>
                     );
                   })}
-                </div>
+                </ol>
               )}
             </div>
-          </Card>
+          </Panel>
 
-          <Card className="border-gray-200 bg-white shadow-sm">
-            <div className="border-b border-gray-100 p-4">
-              <p className="text-sm font-semibold text-gray-900">Uso de IA de esta conversación</p>
-              <p className="mt-1 text-xs leading-5 text-gray-500">
-                El consumo real procede de las reservas conciliadas por <code>finalize_ai_quota()</code>.
-              </p>
-            </div>
-            <div className="grid gap-4 p-4 sm:grid-cols-2 lg:grid-cols-4">
-              <InfoBlock label="Input real" value={formatInteger(usageSummary?.input_tokens)} icon={<Zap className="h-4 w-4" />} />
-              <InfoBlock label="Output real" value={formatInteger(usageSummary?.output_tokens)} icon={<Zap className="h-4 w-4" />} />
-              <InfoBlock label="Total real" value={formatInteger(usageSummary?.total_tokens)} icon={<Zap className="h-4 w-4" />} />
-              <InfoBlock label="Coste real" value={formatEuroFromCents(usageSummary?.actual_cost_cents)} icon={<CircleDollarSign className="h-4 w-4" />} />
-              <InfoBlock label="Input estimado" value={formatInteger(usageSummary?.estimated_input_tokens)} icon={<Clock3 className="h-4 w-4" />} />
-              <InfoBlock label="Output estimado" value={formatInteger(usageSummary?.estimated_output_tokens)} icon={<Clock3 className="h-4 w-4" />} />
-              <InfoBlock label="Total estimado" value={formatInteger(usageSummary?.estimated_total_tokens)} icon={<Clock3 className="h-4 w-4" />} />
-              <InfoBlock label="Coste estimado" value={formatEuroFromCents(usageSummary?.estimated_cost_cents)} icon={<Clock3 className="h-4 w-4" />} />
-              <InfoBlock label="Input reservado" value={formatInteger(usageSummary?.reserved_input_tokens)} icon={<ShieldCheck className="h-4 w-4" />} />
-              <InfoBlock label="Output reservado" value={formatInteger(usageSummary?.reserved_output_tokens)} icon={<ShieldCheck className="h-4 w-4" />} />
-              <InfoBlock label="Total reservado" value={formatInteger(usageSummary?.reserved_total_tokens)} icon={<ShieldCheck className="h-4 w-4" />} />
-              <InfoBlock label="Coste reservado" value={formatEuroFromCents(usageSummary?.reserved_cost_cents)} icon={<ShieldCheck className="h-4 w-4" />} />
+          <Panel
+            title="Uso de IA de esta conversación"
+            description={<>El consumo real procede de las reservas conciliadas por <code>finalize_ai_quota()</code>.</>}
+            flush
+          >
+            <div className="p-5">
+              <DescriptionList
+                columns={3}
+                items={[
+                  { label: "Input real", value: formatInteger(usageSummary?.input_tokens) },
+                  { label: "Output real", value: formatInteger(usageSummary?.output_tokens) },
+                  { label: "Total real", value: formatInteger(usageSummary?.total_tokens) },
+                  { label: "Coste real", value: formatEuroFromCents(usageSummary?.actual_cost_cents) },
+                  { label: "Input estimado", value: formatInteger(usageSummary?.estimated_input_tokens) },
+                  { label: "Output estimado", value: formatInteger(usageSummary?.estimated_output_tokens) },
+                  { label: "Total estimado", value: formatInteger(usageSummary?.estimated_total_tokens) },
+                  { label: "Coste estimado", value: formatEuroFromCents(usageSummary?.estimated_cost_cents) },
+                  { label: "Input reservado", value: formatInteger(usageSummary?.reserved_input_tokens) },
+                  { label: "Output reservado", value: formatInteger(usageSummary?.reserved_output_tokens) },
+                  { label: "Total reservado", value: formatInteger(usageSummary?.reserved_total_tokens) },
+                  { label: "Coste reservado", value: formatEuroFromCents(usageSummary?.reserved_cost_cents) },
+                ]}
+              />
             </div>
 
-            {loadingUsage ? (
-              <div className="border-t border-gray-100 p-6 text-center text-sm text-gray-500">
-                <Loader2 className="mx-auto mb-2 h-4 w-4 animate-spin text-[#1E3A8A]" />
-                Cargando reservas de esta conversación...
-              </div>
-            ) : (
-              <div className="border-t border-gray-100 p-4">
-                <p className="mb-3 text-xs font-semibold uppercase tracking-[0.12em] text-[#9AA2AE]">
-                  Peticiones registradas
-                </p>
-                <ReservationsTable rows={usage?.events || []} compact />
-              </div>
-            )}
-          </Card>
+            <div className="border-t border-line-subtle">
+              {loadingUsage ? (
+                <LoadingState variant="inline" label="Cargando reservas de esta conversación..." />
+              ) : (
+                <>
+                  <p className="m-label px-5 pb-2 pt-4 text-ink-muted">Peticiones registradas</p>
+                  <ReservationsTable rows={usage?.events || []} compact />
+                </>
+              )}
+            </div>
+          </Panel>
         </div>
 
-        <aside className="space-y-6">
-          <Card className="border-gray-200 bg-white shadow-sm">
-            <div className="border-b border-gray-100 p-4">
-              <p className="text-sm font-semibold text-gray-900">Contexto de la conversación</p>
-              <p className="mt-1 text-xs leading-5 text-gray-500">Datos almacenados junto a la sesión.</p>
-            </div>
-            <div className="space-y-4 p-4">
-              <InfoBlock icon={<Building2 className="h-4 w-4" />} label="Empresa" value={conversation.company_name || "No asociada"} />
-              <InfoBlock icon={<Users className="h-4 w-4" />} label="Tipo de negocio" value={conversation.business_type || "No definido"} />
-              <InfoBlock icon={<UserRound className="h-4 w-4" />} label="Usuario" value={conversation.user_id || "Anónimo"} />
-              <InfoBlock icon={<CalendarDays className="h-4 w-4" />} label="Creación" value={formatDateTime(conversation.created_at)} />
-              <InfoBlock icon={<Clock3 className="h-4 w-4" />} label="Última actualización" value={formatDateTime(conversation.updated_at)} />
-              <InfoBlock icon={<MessageSquare className="h-4 w-4" />} label="Primer mensaje del usuario" value={firstUserMessage(messages)} />
-            </div>
-          </Card>
+        <aside className={cn(splitSideClass, "flex flex-col gap-4")}>
+          <Panel title="Datos" description="Datos almacenados junto a la sesión.">
+            <DescriptionList
+              columns={1}
+              items={[
+                { label: "Empresa", value: conversation.company_name || "No asociada" },
+                { label: "Tipo de negocio", value: conversation.business_type || "No definido" },
+                {
+                  label: "Usuario",
+                  value: conversation.user_id ? (
+                    <span className="font-mono text-xs text-ink-muted [overflow-wrap:anywhere]" title={conversation.user_id}>
+                      {conversation.user_id}
+                    </span>
+                  ) : (
+                    "Anónimo"
+                  ),
+                },
+                { label: "Creación", value: formatDateTime(conversation.created_at) },
+                { label: "Última actualización", value: formatDateTime(conversation.updated_at) },
+                { label: "Primer mensaje del usuario", value: firstUserMessage(messages) },
+                {
+                  label: "Identificador de sesión",
+                  value: (
+                    <span className="font-mono text-xs leading-5 text-ink-muted [overflow-wrap:anywhere]">
+                      {conversation.session_id}
+                    </span>
+                  ),
+                },
+              ]}
+            />
+          </Panel>
 
-          <Card className="border-blue-100 bg-blue-50/60 shadow-none">
-            <div className="flex gap-3 p-4">
-              <ShieldCheck className="mt-0.5 h-5 w-5 shrink-0 text-[#1E3A8A]" />
-              <div>
-                <p className="text-sm font-semibold text-[#1E3A8A]">Acceso de trabajador</p>
-                <p className="mt-1 text-xs leading-5 text-gray-600">
-                  La conversación y el consumo se consultan con RLS/RPC protegidas. El worker no recibe acceso directo a las tablas internas de cuota.
-                </p>
-              </div>
-            </div>
-          </Card>
-
-          <Card className="border-gray-200 bg-white shadow-sm">
-            <div className="p-4">
-              <p className="text-sm font-semibold text-gray-900">Identificador de sesión</p>
-              <p className="mt-1 break-all rounded-lg bg-gray-50 p-3 font-mono text-[11px] leading-5 text-gray-500">
-                {conversation.session_id}
-              </p>
-            </div>
-          </Card>
+          <InlineAlert tone="brand" title="Acceso de trabajador">
+            La conversación y el consumo se consultan con RLS/RPC protegidas. El worker no recibe acceso directo a las tablas internas de cuota.
+          </InlineAlert>
         </aside>
       </div>
-    </PageShell>
+    </Page>
   );
 }
 
@@ -1073,34 +961,58 @@ function AIConversationDetail({
    TABLAS DE INFRAESTRUCTURA
    ========================================================================== */
 
+/** ID técnico como sub-línea truncada (valor completo en `title`). */
+function IdLine({ value, prefix }: { value?: string | null; prefix?: string }) {
+  if (!value) return null;
+  return (
+    <span className="mt-0.5 block max-w-[16ch] truncate font-mono text-xs leading-4 text-ink-muted" title={value}>
+      {prefix ? `${prefix} ` : ""}
+      {value}
+    </span>
+  );
+}
+
+/** ID técnico como dato de celda: truncado, monoespaciado pequeño. */
+function IdCell({ value, fallback = "—" }: { value?: string | null; fallback?: string }) {
+  if (!value) return <span className="text-ink-muted">{fallback}</span>;
+  return (
+    <span className="block max-w-[16ch] truncate font-mono text-xs text-ink-muted" title={value}>
+      {value}
+    </span>
+  );
+}
+
 function UsagePeriodsTable({ rows }: { rows: AIUsagePeriod[] }) {
   return (
     <ResponsiveTable
-      headers={["Scope", "Usuario", "Empresa", "Periodo", "Requests", "Tokens reales", "Reservado", "Coste", "Actualizado"]}
+      label="Cuotas autenticadas"
+      headers={["Scope / usuario", "Empresa", "Periodo", { label: "Requests", num: true }, { label: "Tokens reales", num: true }, { label: "Reservado", num: true }, { label: "Coste", num: true }, "Actualizado"]}
     >
       {rows.map((row) => {
         const realTotal = Number(row.input_tokens || 0) + Number(row.output_tokens || 0);
         const reservedTotal = Number(row.reserved_input_tokens || 0) + Number(row.reserved_output_tokens || 0);
         return (
-          <tr key={row.scope_key} className="border-b border-gray-100 last:border-0">
-            <td className="px-4 py-3 font-mono text-[11px] text-gray-600">{row.scope_key}</td>
-            <td className="px-4 py-3 font-mono text-[11px] text-gray-500">{row.user_id}</td>
-            <td className="px-4 py-3 text-gray-700">{row.company_id || "—"}</td>
-            <td className="px-4 py-3 text-gray-600">
-              <p>{formatDate(row.period_started_at)}</p>
-              <p className="text-[11px] text-gray-400">→ {formatDateTime(row.period_ends_at)}</p>
+          <tr key={row.scope_key} className={tableClasses.row}>
+            <td className={tableClasses.td}>
+              <IdCell value={row.scope_key} />
+              <IdLine value={row.user_id} prefix="usr" />
             </td>
-            <td className="px-4 py-3 font-semibold text-gray-800">{row.request_count}</td>
-            <td className="px-4 py-3">
-              <p className="font-semibold text-gray-800">{formatInteger(realTotal)}</p>
-              <p className="text-[11px] text-gray-400">{formatInteger(row.input_tokens)} in · {formatInteger(row.output_tokens)} out</p>
+            <td className={tableClasses.td}><IdCell value={row.company_id} /></td>
+            <td className={cn(tableClasses.td, tableClasses.tdDate)}>
+              <span className="block">{formatDate(row.period_started_at)}</span>
+              <span className={tableClasses.sub}>→ {formatDateTime(row.period_ends_at)}</span>
             </td>
-            <td className="px-4 py-3">
-              <p className="font-semibold text-gray-700">{formatInteger(reservedTotal)}</p>
-              <p className="text-[11px] text-gray-400">{row.reserved_requests} requests · {formatEuroFromCents(row.reserved_cost_cents)}</p>
+            <td className={cn(tableClasses.td, tableClasses.tdNum)}>{formatInteger(row.request_count)}</td>
+            <td className={cn(tableClasses.td, tableClasses.tdNum)}>
+              {formatInteger(realTotal)}
+              <span className={cn(tableClasses.sub, "font-normal")}>{formatInteger(row.input_tokens)} in · {formatInteger(row.output_tokens)} out</span>
             </td>
-            <td className="px-4 py-3 font-semibold text-gray-800">{formatEuroFromCents(row.cost_cents)}</td>
-            <td className="px-4 py-3 text-gray-600">{formatDateTime(row.updated_at)}</td>
+            <td className={cn(tableClasses.td, tableClasses.tdNum)}>
+              {formatInteger(reservedTotal)}
+              <span className={cn(tableClasses.sub, "font-normal")}>{row.reserved_requests} requests · {formatEuroFromCents(row.reserved_cost_cents)}</span>
+            </td>
+            <td className={cn(tableClasses.td, tableClasses.tdNum)}>{formatEuroFromCents(row.cost_cents)}</td>
+            <td className={cn(tableClasses.td, tableClasses.tdDate)}>{formatDateTime(row.updated_at)}</td>
           </tr>
         );
       })}
@@ -1111,29 +1023,30 @@ function UsagePeriodsTable({ rows }: { rows: AIUsagePeriod[] }) {
 function AnonymousUsageTable({ rows }: { rows: AIAnonymousUsagePeriod[] }) {
   return (
     <ResponsiveTable
-      headers={["Identidad", "Periodo", "Requests", "Tokens reales", "Reservado", "Coste", "Actualizado"]}
+      label="Cuotas anónimas"
+      headers={["Identidad", "Periodo", { label: "Requests", num: true }, { label: "Tokens reales", num: true }, { label: "Reservado", num: true }, { label: "Coste", num: true }, "Actualizado"]}
     >
       {rows.map((row) => {
         const realTotal = Number(row.input_tokens || 0) + Number(row.output_tokens || 0);
         const reservedTotal = Number(row.reserved_input_tokens || 0) + Number(row.reserved_output_tokens || 0);
         return (
-          <tr key={row.identity_key} className="border-b border-gray-100 last:border-0">
-            <td className="px-4 py-3 font-mono text-[11px] text-gray-600">{maskAnonymousIdentity(row.identity_key)}</td>
-            <td className="px-4 py-3 text-gray-600">
-              <p>{formatDate(row.period_started_at)}</p>
-              <p className="text-[11px] text-gray-400">→ {formatDateTime(row.period_ends_at)}</p>
+          <tr key={row.identity_key} className={tableClasses.row}>
+            <td className={tableClasses.td}><IdCell value={maskAnonymousIdentity(row.identity_key)} /></td>
+            <td className={cn(tableClasses.td, tableClasses.tdDate)}>
+              <span className="block">{formatDate(row.period_started_at)}</span>
+              <span className={tableClasses.sub}>→ {formatDateTime(row.period_ends_at)}</span>
             </td>
-            <td className="px-4 py-3 font-semibold text-gray-800">{row.request_count}</td>
-            <td className="px-4 py-3">
-              <p className="font-semibold text-gray-800">{formatInteger(realTotal)}</p>
-              <p className="text-[11px] text-gray-400">{formatInteger(row.input_tokens)} in · {formatInteger(row.output_tokens)} out</p>
+            <td className={cn(tableClasses.td, tableClasses.tdNum)}>{formatInteger(row.request_count)}</td>
+            <td className={cn(tableClasses.td, tableClasses.tdNum)}>
+              {formatInteger(realTotal)}
+              <span className={cn(tableClasses.sub, "font-normal")}>{formatInteger(row.input_tokens)} in · {formatInteger(row.output_tokens)} out</span>
             </td>
-            <td className="px-4 py-3">
-              <p className="font-semibold text-gray-700">{formatInteger(reservedTotal)}</p>
-              <p className="text-[11px] text-gray-400">{row.reserved_requests} requests · {formatEuroFromCents(row.reserved_cost_cents)}</p>
+            <td className={cn(tableClasses.td, tableClasses.tdNum)}>
+              {formatInteger(reservedTotal)}
+              <span className={cn(tableClasses.sub, "font-normal")}>{row.reserved_requests} requests · {formatEuroFromCents(row.reserved_cost_cents)}</span>
             </td>
-            <td className="px-4 py-3 font-semibold text-gray-800">{formatEuroFromCents(row.cost_cents)}</td>
-            <td className="px-4 py-3 text-gray-600">{formatDateTime(row.updated_at)}</td>
+            <td className={cn(tableClasses.td, tableClasses.tdNum)}>{formatEuroFromCents(row.cost_cents)}</td>
+            <td className={cn(tableClasses.td, tableClasses.tdDate)}>{formatDateTime(row.updated_at)}</td>
           </tr>
         );
       })}
@@ -1146,50 +1059,56 @@ function ReservationsTable({ rows, compact = false }: { rows: AIUsageReservation
 
   return (
     <ResponsiveTable
+      label="Reservas y consumo"
       headers={[
         "Fecha",
         "Estado",
-        "Modelo",
-        "Conversación",
-        "Estimado",
-        "Real",
-        "Coste",
+        "Modelo / conversación",
+        { label: "Estimado", num: true },
+        { label: "Real", num: true },
+        { label: "Coste", num: true },
         "Expira / finaliza",
         ...(compact ? [] : ["Scope"]),
       ]}
     >
       {rows.map((row) => (
-        <tr key={row.id} className="border-b border-gray-100 last:border-0">
-          <td className="px-4 py-3 text-gray-600">
-            <p>{formatDate(row.created_at)}</p>
-            <p className="text-[11px] text-gray-400">{formatDateTime(row.created_at)}</p>
+        <tr key={row.id} className={tableClasses.row}>
+          <td className={cn(tableClasses.td, tableClasses.tdDate)}>
+            <span className="block">{formatDate(row.created_at)}</span>
+            <span className={tableClasses.sub}>{formatDateTime(row.created_at)}</span>
           </td>
-          <td className="px-4 py-3"><ReservationStatus status={row.status} /></td>
-          <td className="px-4 py-3 text-gray-700">{row.model || "No registrado"}</td>
-          <td className="px-4 py-3 font-mono text-[11px] text-gray-500">{row.conversation_id || "Sin vincular"}</td>
-          <td className="px-4 py-3">
-            <p className="font-semibold text-gray-700">{formatInteger(row.estimated_total_tokens)}</p>
-            <p className="text-[11px] text-gray-400">{formatInteger(row.estimated_input_tokens)} in · {formatInteger(row.estimated_output_tokens)} out</p>
+          <td className={tableClasses.td}><ReservationStatus status={row.status} /></td>
+          <td className={tableClasses.td}>
+            <span className="block text-ink-2">{row.model || "No registrado"}</span>
+            {row.conversation_id ? (
+              <IdLine value={row.conversation_id} />
+            ) : (
+              <span className={tableClasses.sub}>Sin vincular</span>
+            )}
           </td>
-          <td className="px-4 py-3">
+          <td className={cn(tableClasses.td, tableClasses.tdNum)}>
+            {formatInteger(row.estimated_total_tokens)}
+            <span className={cn(tableClasses.sub, "font-normal")}>{formatInteger(row.estimated_input_tokens)} in · {formatInteger(row.estimated_output_tokens)} out</span>
+          </td>
+          <td className={cn(tableClasses.td, tableClasses.tdNum)}>
             {row.actual_input_tokens == null && row.actual_output_tokens == null ? (
-              <span className="text-gray-400">Pendiente</span>
+              <span className="font-normal text-ink-muted">Pendiente</span>
             ) : (
               <>
-                <p className="font-semibold text-gray-800">{formatInteger(row.actual_total_tokens)}</p>
-                <p className="text-[11px] text-gray-400">{formatInteger(row.actual_input_tokens)} in · {formatInteger(row.actual_output_tokens)} out</p>
+                {formatInteger(row.actual_total_tokens)}
+                <span className={cn(tableClasses.sub, "font-normal")}>{formatInteger(row.actual_input_tokens)} in · {formatInteger(row.actual_output_tokens)} out</span>
               </>
             )}
           </td>
-          <td className="px-4 py-3">
-            <p className="font-semibold text-gray-800">{formatEuroFromCents(row.actual_cost_cents)}</p>
-            <p className="text-[11px] text-gray-400">est. {formatEuroFromCents(row.estimated_cost_cents)}</p>
+          <td className={cn(tableClasses.td, tableClasses.tdNum)}>
+            {formatEuroFromCents(row.actual_cost_cents)}
+            <span className={cn(tableClasses.sub, "font-normal")}>est. {formatEuroFromCents(row.estimated_cost_cents)}</span>
           </td>
-          <td className="px-4 py-3 text-gray-600">
-            <p>{formatDateTime(row.expires_at)}</p>
-            <p className="text-[11px] text-gray-400">finalizada: {formatDateTime(row.finalized_at)}</p>
+          <td className={cn(tableClasses.td, tableClasses.tdDate)}>
+            <span className="block">{formatDateTime(row.expires_at)}</span>
+            <span className={tableClasses.sub}>finalizada: {formatDateTime(row.finalized_at)}</span>
           </td>
-          {!compact && <td className="px-4 py-3 font-mono text-[11px] text-gray-500">{row.scope_key}</td>}
+          {!compact && <td className={tableClasses.td}><IdCell value={row.scope_key} /></td>}
         </tr>
       ))}
     </ResponsiveTable>
@@ -1200,37 +1119,50 @@ function RateLimitsTable({ rows }: { rows: AIRateLimit[] }) {
   if (!rows.length) return <EmptyTable text="No hay registros de rate limit." />;
 
   return (
-    <ResponsiveTable headers={["Clave", "Requests", "Ventana iniciada", "Actualizado"]}>
+    <ResponsiveTable label="Rate limits" minWidth={640} headers={["Clave", { label: "Requests", num: true }, "Ventana iniciada", "Actualizado"]}>
       {rows.map((row, index) => (
-        <tr key={`${row.key_masked}-${row.updated_at}-${index}`} className="border-b border-gray-100 last:border-0">
-          <td className="px-4 py-3 font-mono text-[11px] text-gray-600">{row.key_masked}</td>
-          <td className="px-4 py-3 font-semibold text-gray-800">{row.request_count}</td>
-          <td className="px-4 py-3 text-gray-600">{formatDateTime(row.window_started_at)}</td>
-          <td className="px-4 py-3 text-gray-600">{formatDateTime(row.updated_at)}</td>
+        <tr key={`${row.key_masked}-${row.updated_at}-${index}`} className={tableClasses.row}>
+          <td className={tableClasses.td}><IdCell value={row.key_masked} /></td>
+          <td className={cn(tableClasses.td, tableClasses.tdNum)}>{formatInteger(row.request_count)}</td>
+          <td className={cn(tableClasses.td, tableClasses.tdDate)}>{formatDateTime(row.window_started_at)}</td>
+          <td className={cn(tableClasses.td, tableClasses.tdDate)}>{formatDateTime(row.updated_at)}</td>
         </tr>
       ))}
     </ResponsiveTable>
   );
 }
 
+type TableHeader = string | { label: string; num?: boolean };
+
 function ResponsiveTable({
   headers,
   children,
+  label,
+  minWidth = 960,
 }: {
-  headers: string[];
+  headers: TableHeader[];
   children: ReactNode;
+  label: string;
+  minWidth?: number;
 }) {
   return (
-    <div className="overflow-x-auto">
-      <table className="w-full min-w-[820px] text-sm">
-        <thead className="border-b border-gray-100 bg-gray-50/80 text-left text-[11px] font-semibold uppercase tracking-wide text-gray-500">
-          <tr>
-            {headers.map((header) => <th key={header} className="px-4 py-3">{header}</th>)}
+    <TableScroll label={label} minWidth={minWidth}>
+      <table className={tableClasses.table}>
+        <thead className={tableClasses.thead}>
+          <tr className={tableClasses.headRow}>
+            {headers.map((header) => {
+              const item = typeof header === "string" ? { label: header, num: false } : header;
+              return (
+                <th key={item.label} scope="col" className={cn(tableClasses.th, item.num && tableClasses.thNum)}>
+                  {item.label}
+                </th>
+              );
+            })}
           </tr>
         </thead>
-        <tbody>{children}</tbody>
+        <tbody className={tableClasses.tbody}>{children}</tbody>
       </table>
-    </div>
+    </TableScroll>
   );
 }
 
@@ -1238,180 +1170,16 @@ function ResponsiveTable({
    HELPERS UI / FORMATO
    ========================================================================== */
 
-function PageShell({
-  title,
-  subtitle,
-  children,
-}: {
-  title: string;
-  subtitle: string;
-  children: ReactNode;
-}) {
-  return (
-    <div className="min-h-screen bg-[#F7F8FA] text-[#172033]">
-      <div className="mx-auto w-full max-w-[1500px] space-y-6 p-5 sm:p-6 lg:p-8">
-        <TopPageHeader eyebrow={title} subtitle={subtitle} />
-        {children}
-      </div>
-    </div>
-  );
-}
-
-function TopPageHeader({
-  eyebrow,
-  subtitle,
-}: {
-  eyebrow: string;
-  subtitle: string;
-}) {
-  return (
-    <div className="flex items-center gap-4">
-      <div className="flex-1">
-        <p className="text-sm font-semibold text-[#263044]">{eyebrow}</p>
-        <p className="text-xs text-[#939CAA]">{subtitle}</p>
-      </div>
-    </div>
-  );
-}
-
-function AccessDenied() {
-  return (
-    <Card className="border-gray-200 bg-white shadow-sm">
-      <div className="flex min-h-[360px] flex-col items-center justify-center px-6 text-center">
-        <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-red-50 text-red-600">
-          <ShieldCheck className="h-5 w-5" />
-        </div>
-        <h2 className="mt-4 text-lg font-semibold text-gray-900">
-          No tienes acceso a Conversaciones IA
-        </h2>
-        <p className="mt-2 max-w-md text-sm leading-6 text-gray-500">
-          Esta área requiere el permiso <code>ai.read</code> o
-          <code>ai.manage</code>. El permiso <code>ai.use</code> por sí solo
-          está destinado al uso de Modira AI, no a la consulta interna de
-          conversaciones y métricas.
-        </p>
-      </div>
-    </Card>
-  );
-}
-
-function PageLoading({ text }: { text: string }) {
-  return (
-    <Card className="border border-slate-200 bg-white shadow-none">
-      <div className="flex min-h-[420px] flex-col items-center justify-center">
-        <Loader2 className="h-8 w-8 animate-spin text-[#1E3A8A]" />
-        <p className="mt-4 text-sm font-medium text-slate-600">{text}</p>
-      </div>
-    </Card>
-  );
-}
-
-function ErrorBox({ message }: { message: string }) {
-  return (
-    <div className="flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">
-      <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
-      <span>{message}</span>
-    </div>
-  );
-}
-
-function ErrorState({ message, onBack }: { message: string; onBack: () => void }) {
-  return (
-    <div className="rounded-xl border border-red-200 bg-red-50 p-6">
-      <div className="flex items-start gap-3">
-        <AlertCircle className="mt-0.5 h-5 w-5 text-red-600" />
-        <div>
-          <p className="font-semibold text-red-800">No se pudo cargar</p>
-          <p className="mt-1 text-sm text-red-700">{message}</p>
-          <button
-            type="button"
-            onClick={onBack}
-            className="mt-4 inline-flex items-center gap-2 rounded-lg border border-red-200 bg-white px-3 py-2 text-sm font-semibold text-red-700"
-          >
-            <ArrowLeft className="h-4 w-4" />
-            Volver
-          </button>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function EmptyState({ hasFilters }: { hasFilters: boolean }) {
-  return (
-    <Card className="border-gray-200 bg-white shadow-sm">
-      <div className="flex flex-col items-center justify-center px-6 py-16 text-center">
-        <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-blue-50 text-[#1E3A8A]">
-          <Bot className="h-5 w-5" />
-        </div>
-        <h3 className="mt-4 text-base font-semibold text-gray-900">
-          {hasFilters ? "No hay conversaciones que coincidan" : "Todavía no hay conversaciones IA"}
-        </h3>
-        <p className="mt-1 max-w-md text-sm text-gray-500">
-          {hasFilters ? "Prueba a cambiar la búsqueda o los filtros." : "Cuando existan conversaciones visibles para el área interna aparecerán aquí."}
-        </p>
-      </div>
-    </Card>
-  );
-}
-
 function EmptyTable({ text }: { text: string }) {
-  return <div className="rounded-lg border border-dashed border-gray-200 px-6 py-10 text-center text-sm text-gray-500">{text}</div>;
-}
-
-function MetricCard({ icon, label, value }: { icon: ReactNode; label: string; value: ReactNode }) {
-  return (
-    <Card className="border-gray-200 bg-white shadow-sm">
-      <div className="p-4">
-        <div className="flex items-center gap-2 text-xs font-medium text-gray-500">
-          <span className="text-[#1E3A8A]">{icon}</span>
-          {label}
-        </div>
-        <p className="mt-2 truncate text-lg font-bold text-gray-900">{value}</p>
-      </div>
-    </Card>
-  );
-}
-
-function FilterSelect({ value, onChange, options }: { value: string; onChange: (value: string) => void; options: { value: string; label: string }[] }) {
-  return (
-    <select
-      value={value}
-      onChange={(event) => onChange(event.target.value)}
-      className="h-10 max-w-[220px] rounded-md border border-gray-200 bg-white px-3 text-sm text-gray-700 outline-none transition focus:border-blue-400 focus:ring-2 focus:ring-blue-100"
-    >
-      {options.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
-    </select>
-  );
-}
-
-function InfoBlock({ icon, label, value }: { icon?: ReactNode; label: string; value: ReactNode }) {
-  return (
-    <div className="flex gap-3">
-      <div className="mt-0.5 shrink-0 text-gray-400">{icon}</div>
-      <div className="min-w-0">
-        <p className="text-xs font-medium text-gray-500">{label}</p>
-        <p className="mt-1 break-words text-sm font-semibold leading-5 text-gray-800">{value}</p>
-      </div>
-    </div>
-  );
-}
-
-function InfoMini({ label, value }: { label: string; value: ReactNode }) {
-  return (
-    <div className="min-w-0">
-      <p className="text-gray-500">{label}</p>
-      <p className="mt-0.5 truncate font-medium text-gray-700">{value}</p>
-    </div>
-  );
+  return <EmptyState compact title={text} />;
 }
 
 function ReservationStatus({ status }: { status: string }) {
-  const map: Record<string, string> = {
-    reserved: "border-amber-100 bg-amber-50 text-amber-700",
-    consumed: "border-emerald-100 bg-emerald-50 text-emerald-700",
-    released: "border-gray-200 bg-gray-50 text-gray-600",
-    expired: "border-red-100 bg-red-50 text-red-700",
+  const tones: Record<string, Tone> = {
+    reserved: "warning",
+    consumed: "success",
+    released: "neutral",
+    expired: "danger",
   };
   const labels: Record<string, string> = {
     reserved: "Reservada",
@@ -1419,7 +1187,7 @@ function ReservationStatus({ status }: { status: string }) {
     released: "Liberada",
     expired: "Expirada",
   };
-  return <Badge variant="outline" className={map[status] || "border-gray-200 bg-white text-gray-600"}>{labels[status] || status}</Badge>;
+  return <StatusBadge tone={tones[status] || "neutral"}>{labels[status] || statusLabel(status)}</StatusBadge>;
 }
 
 function roleLabel(role: string) {
@@ -1430,11 +1198,12 @@ function roleLabel(role: string) {
   return role || "Mensaje";
 }
 
+/** Bloque anidado por autor: usuario neutro, asistente marca, sistema aviso. */
 function roleClass(role: string) {
   const normalized = role.toLowerCase();
-  if (normalized === "user") return "border-blue-100 bg-blue-50 text-blue-900";
-  if (normalized === "assistant") return "border-gray-200 bg-white text-gray-800";
-  return "border-amber-100 bg-amber-50 text-amber-900";
+  if (normalized === "user") return "border-line-subtle bg-surface-2";
+  if (normalized === "assistant") return "border-brand-line bg-brand-soft";
+  return "border-warning-line bg-warning-bg";
 }
 
 function conversationTitle(conversation: AIConversation) {

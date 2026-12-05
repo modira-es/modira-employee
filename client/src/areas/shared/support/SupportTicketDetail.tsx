@@ -1,27 +1,10 @@
 import { useCallback, useEffect, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { useAuth } from "@/contexts/AuthContext";
-import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import {
-  AlertCircle,
-  Activity,
-  ArrowLeft,
-  Building2,
-  CalendarDays,
-  CheckCircle2,
-  ChevronRight,
-  Clock3,
-  FileText,
-  Loader2,
-  Pencil,
-  RefreshCw,
-  ShieldCheck,
-  Ticket,
-  User,
-} from "lucide-react";
+import { Activity, Check, Loader2, Pencil, ShieldCheck } from "lucide-react";
 import { toast } from "sonner";
 import {
   EDITABLE_STATUS_OPTIONS,
@@ -34,21 +17,32 @@ import {
   type TicketPriority,
   type TicketStatus,
   formatDate,
-  formatShortDate,
-  priorityLabel,
-  statusLabel,
 } from "./supportTypes";
+import { ErrorBox, PriorityBadge, StatusBadge } from "./SupportUI";
+import TicketFollowUp from "./TicketFollowUp";
+import { StatusBadge as KitStatusBadge } from "@/components/page";
+import { ticketCategoryLabel } from "./supportTypes";
 import {
-  ErrorBox,
-  FilterSelect,
-  PageLoading,
-  PageShell,
-  PriorityBadge,
-  StatusBadge,
-  SummaryCard,
-  SupportSection,
-  TopPageHeader,
-} from "./SupportUI";
+  ACTIVITY_PERMISSION,
+  AccessDenied,
+  ActivityRestricted,
+  ConfirmDialog,
+  DescriptionList,
+  EmptyState,
+  ErrorState,
+  Field,
+  InlineAlert,
+  LoadingState,
+  Page,
+  PageHeader,
+  Panel,
+  RefreshButton,
+  formGridClass,
+  selectClass,
+  splitClass,
+  splitMainClass,
+  splitSideClass,
+} from "@/components/page";
 
 async function assertActiveWorker() {
   const { data, error } = await supabase.rpc("current_user_is_worker");
@@ -58,10 +52,12 @@ async function assertActiveWorker() {
   }
 }
 
+const BACK_LABEL = "Volver a soporte";
+
 function SupportTicketDetail({
   ticketId,
   onBack,
- }: {
+}: {
   ticketId: string;
   onBack: () => void;
 }) {
@@ -78,6 +74,7 @@ function SupportTicketDetail({
   const [refreshing, setRefreshing] = useState(false);
   const [saving, setSaving] = useState(false);
   const [closing, setClosing] = useState(false);
+  const [confirmCloseOpen, setConfirmCloseOpen] = useState(false);
   const [editing, setEditing] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -223,14 +220,14 @@ function SupportTicketDetail({
     }
   };
 
+  /** Abre la confirmación existente de cierre (antes window.confirm). */
+  const requestCloseTicket = () => {
+    if (!canUpdate || !ticket || ticket.estado === "cerrado") return;
+    setConfirmCloseOpen(true);
+  };
+
   const closeTicket = async () => {
     if (!canUpdate || !ticket || ticket.estado === "cerrado") return;
-
-    const confirmed = window.confirm(
-      "¿Quieres cerrar este ticket? Se registrará la fecha de cierre y la actividad correspondiente.",
-    );
-
-    if (!confirmed) return;
 
     setClosing(true);
     setError(null);
@@ -261,552 +258,309 @@ function SupportTicketDetail({
       setError(err?.message || "No se pudo cerrar el ticket.");
     } finally {
       setClosing(false);
+      setConfirmCloseOpen(false);
     }
   };
 
+  const cancelEdit = () => {
+    if (!ticket) return;
+    setEditing(false);
+    setForm({
+      titulo: ticket.titulo || "",
+      descripcion: ticket.descripcion || "",
+      estado: ticket.estado,
+      prioridad: ticket.prioridad,
+    });
+  };
+
   if (!canRead) {
-    return (
-      <div className="min-h-screen bg-white text-[#172033]">
-        <div className="mx-auto w-full max-w-[1500px] p-5 sm:p-6 lg:p-8">
-          <ErrorBox message="No tienes permiso para consultar los tickets de soporte." />
-        </div>
-      </div>
-    );
+    return <AccessDenied description="No tienes permiso para consultar los tickets de soporte." />;
   }
 
   if (loading) {
-    return (
-      <PageShell
-        title="Tickets"
-        subtitle="Cargando ticket..."
-      >
-        <PageLoading text="Cargando ticket..." />
-      </PageShell>
-    );
+    return <LoadingState variant="page" label="Cargando ticket…" />;
   }
 
-  if (!ticket || error) {
+  // Sin ticket cargado: error a página completa. Con ticket, los errores de
+  // acción (guardar, cerrar) se muestran en línea sin perder el formulario.
+  if (!ticket) {
     return (
-      <div className="min-h-screen bg-white text-[#172033]">
-        <div className="mx-auto w-full max-w-[1500px] space-y-6 p-5 sm:p-6 lg:p-8">
-          <TopPageHeader
-            eyebrow="Tickets"
-            subtitle="Ficha del ticket"
-            />
-
-          <Button
-            variant="ghost"
-            onClick={onBack}
-            className="-ml-2 text-slate-600"
-          >
-            <ArrowLeft className="mr-2 h-4 w-4" />
-            Volver a tickets
-          </Button>
-
-          <ErrorBox message={error || "Ticket no encontrado."} />
-        </div>
-      </div>
+      <Page>
+        <PageHeader title="Ticket" back={{ label: BACK_LABEL, onClick: onBack }} />
+        <Panel>
+          <ErrorState title="No se ha podido abrir el ticket" message={error || "El ticket no existe o ya no está disponible."} onRetry={() => void load()} />
+        </Panel>
+      </Page>
     );
   }
 
   const requesterName =
     requester?.nombre || requester?.email || "Usuario no disponible";
+  const companyLabel =
+    company?.company_name || (ticket.company_id ? "Empresa vinculada (sin acceso a su ficha)" : "Sin empresa");
+  const isClosed = ticket.estado === "cerrado";
+  // Las incidencias de entrega se cierran con «Resolver incidencia de entrega» (236).
+  const isDeliveryIncident = ticket.category === "delivery_incident";
+  const canClose = canUpdate && !isClosed && !isDeliveryIncident;
 
   return (
-    <div className="min-h-screen bg-white text-[#172033]">
-      <div className="mx-auto w-full max-w-[1500px] space-y-6 p-5 sm:p-6 lg:p-8">
-        <TopPageHeader
-          eyebrow="Tickets"
-          subtitle="Ficha del ticket"
-        />
+    <Page>
+      <PageHeader
+        title={ticket.titulo || "Ticket"}
+        back={{ label: BACK_LABEL, onClick: onBack }}
+        description={`Solicitado por ${requesterName} · ${companyLabel}`}
+        meta={
+          <>
+            <StatusBadge status={ticket.estado} />
+            <PriorityBadge priority={ticket.prioridad} />
+            {ticket.category && ticket.category !== "general" ? (
+              <KitStatusBadge tone={isDeliveryIncident ? "warning" : "aqua"}>{ticketCategoryLabel(ticket.category)}</KitStatusBadge>
+            ) : null}
+          </>
+        }
+        actions={
+          <>
+            <RefreshButton onClick={() => void load(true)} loading={refreshing} />
+            {!editing && canUpdate ? (
+              <Button type="button" onClick={() => setEditing(true)}>
+                <Pencil strokeWidth={1.75} aria-hidden="true" />
+                Editar
+              </Button>
+            ) : null}
+          </>
+        }
+      />
 
-        <div className="space-y-6">
-          <div className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
-            <div>
-              <button
-                type="button"
-                onClick={onBack}
-                className="mb-4 inline-flex items-center gap-2 text-sm font-semibold text-gray-500 transition hover:text-gray-800"
-              >
-                <ArrowLeft className="h-4 w-4" />
-                Volver a tickets
-              </button>
+      {error ? <ErrorBox message={error} /> : null}
 
-              <div className="mb-2 flex items-center gap-2 text-sm text-[#64748B]">
-                <Ticket className="h-4 w-4 text-[#1E3A8A]" />
-                <span>Gestión de soporte</span>
-                <ChevronRight className="h-3.5 w-3.5" />
-                <span>Tickets</span>
-              </div>
-
-              <h1 className="text-2xl font-bold tracking-tight text-[#1E3A8A]">
-                {ticket.titulo || "Ticket"}
-              </h1>
-
-              <p className="mt-1 text-sm text-gray-500">
-                Ticket #{ticket.id}
-              </p>
-            </div>
-
-            <div className="flex flex-wrap gap-2">
-              <button
-                type="button"
-                onClick={() => void load(true)}
-                disabled={refreshing}
-                className="inline-flex items-center gap-2 rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm font-semibold text-gray-700 transition hover:bg-gray-50 disabled:opacity-60"
-              >
-                {refreshing ? (
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                ) : (
-                  <RefreshCw className="h-4 w-4" />
-                )}
-                Actualizar
-              </button>
-
-              {!editing && canUpdate && (
-                <button
-                  type="button"
-                  onClick={() => setEditing(true)}
-                  className="inline-flex items-center gap-2 rounded-lg bg-[#1E3A8A] px-3 py-2 text-sm font-semibold text-white transition hover:bg-[#162D6B]"
-                >
-                  <Pencil className="h-4 w-4" />
-                  Editar
-                </button>
-              )}
-            </div>
-          </div>
-
-          {error ? <ErrorBox message={error} /> : null}
-
+      <div className={splitClass}>
+        <div className={`${splitMainClass} flex flex-col gap-4`}>
           {editing ? (
-            <Card className="border-gray-200 bg-white shadow-none">
-              <div className="space-y-6 p-5 sm:p-6">
-                <SupportSection
-                  title="Editar ticket"
-                  icon={<Pencil className="h-4 w-4" />}
-                >
-                  <div className="space-y-5">
-                    <div>
-                      <label className="mb-1.5 block text-xs font-semibold text-gray-600">
-                        Título
-                      </label>
-                      <Input
-                        value={form.titulo}
-                        onChange={(event) =>
-                          setForm((current) => ({
-                            ...current,
-                            titulo: event.target.value,
-                          }))
-                        }
-                        maxLength={500}
-                        className="border-gray-200"
-                        disabled={saving}
-                      />
-                    </div>
-
-                    <div>
-                      <label className="mb-1.5 block text-xs font-semibold text-gray-600">
-                        Descripción
-                      </label>
-                      <Textarea
-                        value={form.descripcion}
-                        onChange={(event) =>
-                          setForm((current) => ({
-                            ...current,
-                            descripcion: event.target.value,
-                          }))
-                        }
-                        rows={8}
-                        className="resize-y border-gray-200"
-                        disabled={saving}
-                      />
-                    </div>
-
-                    <div className="grid gap-4 sm:grid-cols-2">
-                      <div>
-                        <label className="mb-1.5 block text-xs font-semibold text-gray-600">
-                          Estado
-                        </label>
-                        <FilterSelect
-                          value={form.estado}
-                          onChange={(value) =>
-                            setForm((current) => ({
-                              ...current,
-                              estado: value as TicketStatus,
-                            }))
-                          }
-                          options={
-                            ticket.estado === "cerrado"
-                              ? [{ value: "cerrado", label: "Cerrado" }]
-                              : EDITABLE_STATUS_OPTIONS
-                          }
-                        />
-                      </div>
-
-                      <div>
-                        <label className="mb-1.5 block text-xs font-semibold text-gray-600">
-                          Prioridad
-                        </label>
-                        <FilterSelect
-                          value={form.prioridad}
-                          onChange={(value) =>
-                            setForm((current) => ({
-                              ...current,
-                              prioridad: value as TicketPriority,
-                            }))
-                          }
-                          options={PRIORITY_EDIT_OPTIONS}
-                        />
-                      </div>
-                    </div>
-
-                    <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-                      <Button
-                        type="button"
-                        variant="outline"
-                        onClick={() => {
-                          setEditing(false);
-                          setForm({
-                            titulo: ticket.titulo || "",
-                            descripcion: ticket.descripcion || "",
-                            estado: ticket.estado,
-                            prioridad: ticket.prioridad,
-                          });
-                        }}
-                        disabled={saving}
-                        className="border-gray-200 bg-white shadow-none"
-                      >
-                        Cancelar
-                      </Button>
-
-                      <Button
-                        type="button"
-                        onClick={() => void save()}
-                        disabled={saving}
-                        className="bg-[#1E3A8A] shadow-none hover:bg-[#162D6B]"
-                      >
-                        {saving ? (
-                          <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                        ) : null}
-                        Guardar cambios
-                      </Button>
-                    </div>
+            <Panel
+              title="Editar ticket"
+              footer={
+                <>
+                  <span />
+                  <div className="flex flex-wrap justify-end gap-2.5">
+                    <Button type="button" variant="secondary" onClick={cancelEdit} disabled={saving}>
+                      Cancelar
+                    </Button>
+                    <Button type="button" onClick={() => void save()} disabled={saving} aria-busy={saving}>
+                      {saving ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Check strokeWidth={1.75} aria-hidden="true" />}
+                      Guardar cambios
+                    </Button>
                   </div>
-                </SupportSection>
-              </div>
-            </Card>
-          ) : (
-            <>
-              <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
-                <SummaryCard
-                  icon={<Ticket className="h-4 w-4" />}
-                  label="Estado"
-                  value={statusLabel(ticket.estado)}
-                  detail="Estado actual"
-                />
-                <SummaryCard
-                  icon={<AlertCircle className="h-4 w-4" />}
-                  label="Prioridad"
-                  value={priorityLabel(ticket.prioridad)}
-                  detail="Nivel asignado"
-                />
-                <SummaryCard
-                  icon={<CalendarDays className="h-4 w-4" />}
-                  label="Creación"
-                  value={formatShortDate(ticket.fecha_creacion)}
-                  detail={formatDate(ticket.fecha_creacion)}
-                />
-                <SummaryCard
-                  icon={<Activity className="h-4 w-4" />}
-                  label="Actualización"
-                  value={formatShortDate(ticket.updated_at)}
-                  detail={formatDate(ticket.updated_at)}
-                />
-                <SummaryCard
-                  icon={<CheckCircle2 className="h-4 w-4" />}
-                  label="Cierre"
-                  value={
-                    ticket.fecha_cierre
-                      ? formatShortDate(ticket.fecha_cierre)
-                      : "Pendiente"
-                  }
-                  detail={
-                    ticket.fecha_cierre
-                      ? formatDate(ticket.fecha_cierre)
-                      : "Sin fecha de cierre"
-                  }
-                />
-              </div>
+                </>
+              }
+            >
+              <div className="flex flex-col gap-5">
+                <Field label="Título" htmlFor="support-ticket-title">
+                  <Input
+                    id="support-ticket-title"
+                    value={form.titulo}
+                    onChange={(event) =>
+                      setForm((current) => ({
+                        ...current,
+                        titulo: event.target.value,
+                      }))
+                    }
+                    maxLength={500}
+                    disabled={saving}
+                  />
+                </Field>
 
-              <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_360px]">
-                <div className="border-gray-200 bg-white shadow-none">
-                  <div className="space-y-6">
-                    <SupportSection
-                      title="Información del ticket"
-                      icon={<Ticket className="h-4 w-4" />}
-                      action={
-                        canUpdate && ticket.estado !== "cerrado" ? (
-                          <Button
-                            type="button"
-                            variant="outline"
-                            onClick={() => void closeTicket()}
-                            disabled={closing}
-                            className="h-9 border-emerald-200 bg-white text-emerald-700 shadow-none hover:bg-emerald-50"
-                          >
-                            {closing ? (
-                              <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                            ) : (
-                              <CheckCircle2 className="mr-2 h-4 w-4" />
-                            )}
-                            Cerrar ticket
-                          </Button>
-                        ) : null
+                <Field label="Descripción" htmlFor="support-ticket-description">
+                  <Textarea
+                    id="support-ticket-description"
+                    value={form.descripcion}
+                    onChange={(event) =>
+                      setForm((current) => ({
+                        ...current,
+                        descripcion: event.target.value,
+                      }))
+                    }
+                    rows={8}
+                    className="resize-y"
+                    disabled={saving}
+                  />
+                </Field>
+
+                <div className={formGridClass}>
+                  <Field label="Estado" htmlFor="support-ticket-status">
+                    <select
+                      id="support-ticket-status"
+                      className={selectClass}
+                      value={form.estado}
+                      disabled={saving}
+                      onChange={(event) =>
+                        setForm((current) => ({
+                          ...current,
+                          estado: event.target.value as TicketStatus,
+                        }))
                       }
                     >
-                      <div className="grid gap-5 sm:grid-cols-2">
-                        <div className="flex gap-3">
-                          <User className="mt-0.5 h-4 w-4 shrink-0 text-gray-400" />
-                          <div className="min-w-0">
-                            <p className="text-xs font-medium text-gray-500">
-                              Solicitante
-                            </p>
-                            <p className="mt-1 break-words text-sm font-semibold text-gray-800">
-                              {requesterName}
-                            </p>
-                            {requester?.email ? (
-                              <p className="mt-0.5 break-all text-xs text-gray-500">
-                                {requester.email}
-                              </p>
-                            ) : null}
-                          </div>
-                        </div>
+                      {(isClosed || isDeliveryIncident
+                        ? [{ value: ticket.estado, label: isClosed ? "Cerrado" : EDITABLE_STATUS_OPTIONS.find((o) => o.value === ticket.estado)?.label ?? ticket.estado }]
+                        : EDITABLE_STATUS_OPTIONS
+                      ).map((option) => (
+                        <option key={option.value} value={option.value}>
+                          {option.label}
+                        </option>
+                      ))}
+                    </select>
+                  </Field>
 
-                        <div className="flex gap-3">
-                          <Building2 className="mt-0.5 h-4 w-4 shrink-0 text-gray-400" />
-                          <div className="min-w-0">
-                            <p className="text-xs font-medium text-gray-500">
-                              Empresa
-                            </p>
-                            <p className="mt-1 break-words text-sm font-semibold text-gray-800">
-                              {company?.company_name || "Sin empresa"}
-                            </p>
-                          </div>
-                        </div>
-
-                        <div className="flex gap-3">
-                          <CalendarDays className="mt-0.5 h-4 w-4 shrink-0 text-gray-400" />
-                          <div>
-                            <p className="text-xs font-medium text-gray-500">
-                              Fecha de creación
-                            </p>
-                            <p className="mt-1 text-sm font-semibold text-gray-800">
-                              {formatDate(ticket.fecha_creacion)}
-                            </p>
-                          </div>
-                        </div>
-
-                        <div className="flex gap-3">
-                          <Clock3 className="mt-0.5 h-4 w-4 shrink-0 text-gray-400" />
-                          <div>
-                            <p className="text-xs font-medium text-gray-500">
-                              Última actualización
-                            </p>
-                            <p className="mt-1 text-sm font-semibold text-gray-800">
-                              {formatDate(ticket.updated_at)}
-                            </p>
-                          </div>
-                        </div>
-                      </div>
-                    </SupportSection>
-
-                    <SupportSection
-                      title="Descripción"
-                      icon={<FileText className="h-4 w-4" />}
+                  <Field label="Prioridad" htmlFor="support-ticket-priority">
+                    <select
+                      id="support-ticket-priority"
+                      className={selectClass}
+                      value={form.prioridad}
+                      disabled={saving}
+                      onChange={(event) =>
+                        setForm((current) => ({
+                          ...current,
+                          prioridad: event.target.value as TicketPriority,
+                        }))
+                      }
                     >
-                      <div className="rounded-lg border border-gray-100 bg-gray-50/60 p-4">
-                        <p className="whitespace-pre-wrap break-words text-sm leading-6 text-gray-700">
-                          {ticket.descripcion || "Sin descripción."}
-                        </p>
-                      </div>
-                    </SupportSection>
-
-                    <SupportSection
-                      title="Actividad del ticket"
-                      icon={<Activity className="h-4 w-4" />}
-                    >
-                      {activity.length === 0 ? (
-                        <div className="rounded-lg border border-dashed border-gray-300 p-5 text-center">
-                          <Activity className="mx-auto h-5 w-5 text-gray-400" />
-                          <p className="mt-2 text-sm font-medium text-gray-700">
-                            Sin actividad registrada
-                          </p>
-                          <p className="mt-1 text-xs text-gray-500">
-                            El cierre protegido registra la actividad del
-                            ticket.
-                          </p>
-                        </div>
-                      ) : (
-                        <div className="divide-y divide-gray-100">
-                          {activity.map((entry) => (
-                            <div
-                              key={entry.id}
-                              className="flex gap-3 py-4 first:pt-0 last:pb-0"
-                            >
-                              <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-blue-50 text-[#1E3A8A]">
-                                <Activity className="h-4 w-4" />
-                              </div>
-
-                              <div className="min-w-0">
-                                <p className="text-sm font-semibold text-gray-800">
-                                  {entry.description || entry.action}
-                                </p>
-                                <p className="mt-1 text-xs text-gray-400">
-                                  {formatDate(entry.created_at)}
-                                </p>
-                              </div>
-                            </div>
-                          ))}
-                        </div>
-                      )}
-                    </SupportSection>
-                  </div>
+                      {PRIORITY_EDIT_OPTIONS.map((option) => (
+                        <option key={option.value} value={option.value}>
+                          {option.label}
+                        </option>
+                      ))}
+                    </select>
+                  </Field>
                 </div>
-
-                <aside className="space-y-6">
-                  <div className="border-gray-200 bg-white shadow-none">
-                    <div className="border-b border-gray-100 p-4">
-                      <p className="text-sm font-semibold text-gray-900">
-                        Estado del ticket
-                      </p>
-                      <p className="mt-1 text-xs leading-5 text-gray-500">
-                        El estado refleja la situación actual de la solicitud.
-                      </p>
-                    </div>
-
-                    <div className="space-y-4 p-4">
-                      <div className="flex items-center justify-between gap-3">
-                        <span className="text-sm text-gray-500">Estado</span>
-                        <StatusBadge status={ticket.estado} />
-                      </div>
-
-                      <div className="flex items-center justify-between gap-3">
-                        <span className="text-sm text-gray-500">
-                          Prioridad
-                        </span>
-                        <PriorityBadge priority={ticket.prioridad} />
-                      </div>
-
-                      {canUpdate && ticket.estado !== "cerrado" ? (
-                        <div className="pt-2">
-                          <Button
-                            type="button"
-                            onClick={() => void closeTicket()}
-                            disabled={closing}
-                            className="w-full bg-emerald-600 hover:bg-emerald-700"
-                          >
-                            {closing ? (
-                              <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                            ) : (
-                              <CheckCircle2 className="mr-2 h-4 w-4" />
-                            )}
-                            Cerrar ticket
-                          </Button>
-                        </div>
-                      ) : (
-                        <div className="rounded-lg border border-emerald-100 bg-emerald-50 p-3">
-                          <p className="text-sm font-semibold text-emerald-800">
-                            Ticket cerrado
-                          </p>
-                          <p className="mt-1 text-xs leading-5 text-emerald-700">
-                            {ticket.fecha_cierre
-                              ? `Cerrado el ${formatDate(ticket.fecha_cierre)}.`
-                              : "El ticket figura como cerrado."}
-                          </p>
-                        </div>
-                      )}
-                    </div>
-                  </div>
-
-                  <div className="border-gray-200 bg-white shadow-none">
-                    <div className="border-b border-gray-100 p-4">
-                      <p className="text-sm font-semibold text-gray-900">
-                        Solicitante
-                      </p>
-                      <p className="mt-1 text-xs leading-5 text-gray-500">
-                        Datos del usuario asociado al ticket.
-                      </p>
-                    </div>
-
-                    <div className="space-y-4 p-4">
-                      <div className="flex gap-3">
-                        <User className="mt-0.5 h-4 w-4 shrink-0 text-gray-400" />
-                        <div className="min-w-0">
-                          <p className="text-sm font-semibold text-gray-800">
-                            {requesterName}
-                          </p>
-                          {requester?.email ? (
-                            <p className="mt-0.5 break-all text-xs text-gray-500">
-                              {requester.email}
-                            </p>
-                          ) : null}
-                        </div>
-                      </div>
-
-                      <div className="flex gap-3">
-                        <Building2 className="mt-0.5 h-4 w-4 shrink-0 text-gray-400" />
-                        <div className="min-w-0">
-                          <p className="text-xs text-gray-500">Empresa</p>
-                          <p className="mt-1 text-sm font-semibold text-gray-800">
-                            {company?.company_name || "Sin empresa"}
-                          </p>
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="border-gray-200 bg-white shadow-none">
-                    <div className="border-b border-gray-100 p-4">
-                      <p className="text-sm font-semibold text-gray-900">
-                        Acceso y operaciones
-                      </p>
-                      <p className="mt-1 text-xs leading-5 text-gray-500">
-                        Las operaciones disponibles dependen de las políticas
-                        y funciones definidas en la base de datos.
-                      </p>
-                    </div>
-
-                    <div className="space-y-3 p-4">
-                      <div className="flex gap-3">
-                        <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
-                        <p className="text-xs leading-5 text-gray-600">
-                          El worker activo puede consultar y actualizar los
-                          tickets permitidos por RLS.
-                        </p>
-                      </div>
-
-                      <div className="flex gap-3">
-                        <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
-                        <p className="text-xs leading-5 text-gray-600">
-                          El propietario y la empresa del ticket permanecen
-                          protegidos por la base de datos.
-                        </p>
-                      </div>
-
-                      <div className="flex gap-3">
-                        <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
-                        <p className="text-xs leading-5 text-gray-600">
-                          El cierre utiliza la operación protegida de cierre.
-                        </p>
-                      </div>
-                    </div>
-                  </div>
-                </aside>
               </div>
+            </Panel>
+          ) : (
+            <>
+              <Panel title="Descripción" description={`Recibido el ${formatDate(ticket.fecha_creacion)}`}>
+                <div className="rounded-lg border border-line-subtle bg-surface-2 p-4">
+                  <p className="text-xs font-semibold text-ink-2">{requesterName}</p>
+                  <p className="mt-1.5 whitespace-pre-wrap break-words text-sm leading-6 text-ink-2 [overflow-wrap:anywhere]">
+                    {ticket.descripcion || "Sin descripción."}
+                  </p>
+                </div>
+              </Panel>
+
+              <TicketFollowUp ticket={ticket} canUpdate={canUpdate} onChanged={() => load(true)} />
+
+              <Panel title="Actividad del ticket" count={hasPermission(ACTIVITY_PERMISSION) ? activity.length : undefined} flush>
+                {!hasPermission(ACTIVITY_PERMISSION) ? (
+                  <ActivityRestricted />
+                ) : activity.length === 0 ? (
+                  <EmptyState
+                    compact
+                    icon={Activity}
+                    title="Sin actividad registrada"
+                    description="El cierre protegido registra la actividad del ticket."
+                  />
+                ) : (
+                  <ul className="divide-y divide-divider">
+                    {activity.map((entry) => (
+                      <li key={entry.id} className="flex items-start gap-3 px-5 py-3">
+                        <Activity className="mt-px h-4 w-4 shrink-0 text-ink-muted" strokeWidth={1.75} aria-hidden="true" />
+                        <p className="min-w-0 flex-1 break-words text-[13px] leading-[18px] text-ink">
+                          {entry.description || entry.action}
+                        </p>
+                        <span className="shrink-0 text-xs tabular-nums text-ink-muted">{formatDate(entry.created_at)}</span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </Panel>
             </>
           )}
         </div>
+
+        <aside className={`${splitSideClass} flex flex-col gap-4`}>
+          <Panel title="Datos" description="El estado refleja la situación actual de la solicitud.">
+            <div className="flex flex-col gap-5">
+              <DescriptionList
+                columns={1}
+                items={[
+                  { label: "Estado", value: <StatusBadge status={ticket.estado} /> },
+                  { label: "Prioridad", value: <PriorityBadge priority={ticket.prioridad} /> },
+                  {
+                    label: "Solicitante",
+                    value: (
+                      <>
+                        <span className="block font-semibold">{requesterName}</span>
+                        {requester?.email ? <span className="mt-0.5 block text-xs text-ink-muted">{requester.email}</span> : null}
+                      </>
+                    ),
+                  },
+                  { label: "Empresa", value: companyLabel },
+                  { label: "Fecha de creación", value: formatDate(ticket.fecha_creacion) },
+                  { label: "Última actualización", value: formatDate(ticket.updated_at) },
+                  { label: "Cierre", value: ticket.fecha_cierre ? formatDate(ticket.fecha_cierre) : "Pendiente · sin fecha de cierre" },
+                  {
+                    label: "Referencia",
+                    value: (
+                      <span className="block max-w-[16ch] truncate font-mono text-xs text-ink-muted" title={ticket.id}>
+                        #{ticket.id}
+                      </span>
+                    ),
+                  },
+                ]}
+              />
+
+              {canClose ? (
+                <Button
+                  type="button"
+                  variant="secondary"
+                  className="w-full"
+                  onClick={requestCloseTicket}
+                  disabled={closing}
+                  aria-busy={closing}
+                >
+                  {closing ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Check strokeWidth={1.75} aria-hidden="true" />}
+                  Cerrar ticket
+                </Button>
+              ) : isClosed ? (
+                <InlineAlert tone="success" title="Ticket cerrado">
+                  {ticket.fecha_cierre
+                    ? `Cerrado el ${formatDate(ticket.fecha_cierre)}.`
+                    : "El ticket figura como cerrado."}
+                </InlineAlert>
+              ) : null}
+            </div>
+          </Panel>
+
+          <Panel
+            title="Acceso y operaciones"
+            description="Las operaciones disponibles dependen de las políticas y funciones definidas en la base de datos."
+            flush
+          >
+            <ul className="divide-y divide-divider">
+              {[
+                "Puedes consultar y actualizar los tickets que permite tu rol.",
+                "El propietario y la empresa del ticket permanecen protegidos por la base de datos.",
+                "El cierre utiliza la operación protegida de cierre.",
+              ].map((text) => (
+                <li key={text} className="flex items-start gap-3 px-5 py-3">
+                  <ShieldCheck className="mt-px h-4 w-4 shrink-0 text-ink-muted" strokeWidth={1.75} aria-hidden="true" />
+                  <p className="text-[13px] leading-[18px] text-ink-2">{text}</p>
+                </li>
+              ))}
+            </ul>
+          </Panel>
+        </aside>
       </div>
-    </div>
+
+      <ConfirmDialog
+        open={confirmCloseOpen}
+        onOpenChange={setConfirmCloseOpen}
+        title="Cerrar ticket"
+        description="¿Quieres cerrar este ticket? Se registrará la fecha de cierre y la actividad correspondiente."
+        confirmLabel="Cerrar ticket"
+        cancelLabel="Cancelar"
+        tone="primary"
+        loading={closing}
+        onConfirm={closeTicket}
+      />
+    </Page>
   );
 }
 

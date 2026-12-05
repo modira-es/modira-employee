@@ -1,20 +1,10 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { supabase } from "@/lib/supabase";
-import { Card } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import {
-  Activity, AlertCircle, ArrowLeft, Building2, CalendarDays, Check, CheckCircle2,
-  ChevronRight, CircleDollarSign, CircleDot, Clock3, ExternalLink, FileText,
-  FolderKanban, Loader2, MessageSquare, Paperclip, Pencil, Plus, RefreshCw,
-  Send, Ticket, Trash2, Upload, User, X
-} from "lucide-react";
-import { toast } from "sonner";
+import { EmptyState, Field, Panel, StatusBadge, toneForStatus } from "@/components/page";
+import { Check, CheckCircle2, MessageSquareDiff, Search, X } from "lucide-react";
 
-export type ProjectStatus = "Pendiente" | "Activo" | "Pausado" | "Entregado" | "Completado";
+import type { ProjectStatus } from "./projectStatus";
+export type { ProjectStatus };
 export type MilestoneStatus = "pendiente" | "en_curso" | "completado";
 
 export interface Project {
@@ -55,14 +45,77 @@ export interface RelatedTicket {
   id: string; asunto: string; estado: string; prioridad: string; created_at: string;
 }
 
-async function hasPermission(code: string) {
-  const { data, error } = await supabase.rpc("current_worker_has_permission", { p_permission_code: code });
-  if (error) return false;
-  return Boolean(data);
-}
 
 interface Props { requests:ProjectChangeRequest[]; canManage:boolean; reviewNotes:Record<string,string>; onNotes:(id:string,v:string)=>void; onResolve:(r:ProjectChangeRequest,a:"in_review"|"accepted"|"rejected"|"completed")=>Promise<void>; }
 const labels:Record<ProjectChangeRequest["status"],string>={pending:"Pendiente",in_review:"En revisión",accepted:"Aceptada",rejected:"Rechazada",completed:"Completada"};
 export default function ProjectChangeRequests({requests,canManage,reviewNotes,onNotes,onResolve}:Props){
- return <div className="space-y-4">{!requests.length?<Card className="rounded-2xl border-dashed p-8 text-center text-slate-500">No hay solicitudes de cambio.</Card>:requests.map(r=><Card key={r.id} className="rounded-2xl border-slate-200 p-5"><div className="flex flex-wrap items-start justify-between gap-3"><div><h4 className="font-semibold text-[#172033]">Solicitud de cambio</h4><p className="mt-1 text-xs text-slate-400">{new Date(r.requested_at||r.created_at).toLocaleString("es-ES")}</p></div><Badge>{labels[r.status]}</Badge></div><p className="mt-4 whitespace-pre-wrap text-sm leading-6 text-slate-600">{r.description}</p>{r.review_notes&&<div className="mt-4 rounded-xl bg-slate-50 p-3 text-sm"><span className="font-medium">Notas internas:</span> {r.review_notes}</div>}{canManage&&r.status!=="completed"&&r.status!=="rejected"&&<div className="mt-5 space-y-3 border-t pt-4"><Textarea placeholder="Notas de revisión internas" value={reviewNotes[r.id]||""} onChange={e=>onNotes(r.id,e.target.value)}/><div className="flex flex-wrap gap-2"><Button size="sm" variant="outline" onClick={()=>onResolve(r,"in_review")}>En revisión</Button><Button size="sm" onClick={()=>onResolve(r,"accepted")} className="bg-emerald-600">Aceptar</Button><Button size="sm" variant="outline" className="text-red-600" onClick={()=>onResolve(r,"rejected")}>Rechazar</Button>{r.status==="accepted"&&<Button size="sm" onClick={()=>onResolve(r,"completed")} className="bg-[#1E3A8A]">Completar</Button>}</div></div>}</Card>)}</div>;
+  return (
+    <Panel
+      title="Solicitudes de cambio"
+      description="Peticiones de cambio enviadas por el cliente desde su área."
+      count={requests.length}
+      flush
+    >
+      {!requests.length ? (
+        <EmptyState compact icon={MessageSquareDiff} title="No hay solicitudes de cambio" />
+      ) : (
+        <ul className="divide-y divide-divider">
+          {requests.map((r) => {
+            const date = r.requested_at || r.created_at;
+            return (
+              <li key={r.id} className="px-5 py-4">
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="text-sm font-semibold text-ink">Solicitud de cambio</p>
+                    <p className="mt-0.5 text-xs text-ink-muted tabular-nums">
+                      <time dateTime={date}>{new Date(date).toLocaleString("es-ES")}</time>
+                    </p>
+                  </div>
+                  <StatusBadge tone={toneForStatus(r.status)}>{labels[r.status]}</StatusBadge>
+                </div>
+                <p className="mt-2 whitespace-pre-wrap break-words text-[13px] leading-5 text-ink-2">{r.description}</p>
+                {r.review_notes && (
+                  <div className="mt-3 rounded-lg border border-line-subtle bg-surface-2 px-3 py-2.5 text-[13px] leading-5 text-ink-2">
+                    <span className="font-semibold text-ink">Notas internas:</span> {r.review_notes}
+                  </div>
+                )}
+                {canManage && r.status !== "completed" && r.status !== "rejected" && (
+                  <div className="mt-4 flex flex-col gap-3 border-t border-divider pt-4">
+                    <Field label="Notas de revisión internas" htmlFor={`change-${r.id}-notes`}>
+                      <Textarea
+                        id={`change-${r.id}-notes`}
+                        placeholder="Notas de revisión internas"
+                        value={reviewNotes[r.id] || ""}
+                        onChange={(e) => onNotes(r.id, e.target.value)}
+                      />
+                    </Field>
+                    <div className="flex flex-wrap justify-end gap-2">
+                      <Button size="sm" variant="secondary" onClick={() => onResolve(r, "in_review")}>
+                        <Search strokeWidth={1.75} aria-hidden="true" />
+                        En revisión
+                      </Button>
+                      <Button variant="destructiveSoft" size="sm" onClick={() => onResolve(r, "rejected")}>
+                        <X strokeWidth={1.75} aria-hidden="true" />
+                        Rechazar
+                      </Button>
+                      {r.status === "accepted" && (
+                        <Button size="sm" variant="secondary" onClick={() => onResolve(r, "completed")}>
+                          <CheckCircle2 strokeWidth={1.75} aria-hidden="true" />
+                          Completar
+                        </Button>
+                      )}
+                      <Button size="sm" onClick={() => onResolve(r, "accepted")}>
+                        <Check strokeWidth={1.75} aria-hidden="true" />
+                        Aceptar
+                      </Button>
+                    </div>
+                  </div>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </Panel>
+  );
 }

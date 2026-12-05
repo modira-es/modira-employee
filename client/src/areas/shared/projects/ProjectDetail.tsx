@@ -1,34 +1,42 @@
 import { useCallback, useEffect, useState } from "react";
 import { supabase } from "@/lib/supabase";
-import { Card } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
+import { useAuth } from "@/contexts/AuthContext";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
+  AttentionList,
+  DescriptionList,
+  EmptyState,
+  ErrorState,
+  Field,
+  InlineAlert,
+  LoadingState,
+  Page,
+  PageHeader,
+  Panel,
+  RefreshButton,
+  StatusPill,
+  ViewTabs,
+  selectClass,
+  splitClass,
+  splitMainClass,
+  splitSideClass,
+  toneForStatus,
+  StatusBadge as KitStatusBadge,
+} from "@/components/page";
+import { cn } from "@/lib/utils";
 import {
-  AlertCircle,
-  ArrowLeft,
-  BellRing,
-  Building2,
-  CalendarDays,
+  Calendar,
   CheckCircle2,
   ChevronRight,
-  CircleDot,
-  Clock3,
   FileText,
-  FolderKanban,
   Loader2,
   MessageSquare,
+  MessageSquareDiff,
   Pencil,
-  RefreshCw,
-  User,
+  Receipt,
+  Ticket,
 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -36,15 +44,23 @@ import ProjectMilestones from "./ProjectMilestones";
 import ProjectUpdates from "./ProjectUpdates";
 import ProjectDocuments from "./ProjectDocuments";
 import ProjectChangeRequests from "./ProjectChangeRequests";
+import ProjectClientSettings from "./ProjectClientSettings";
 import ProjectScope from "./ProjectScope";
 import ProjectRelations from "./ProjectRelations";
+import ProjectActivity from "./ProjectActivity";
+import ProjectLifecycle from "./ProjectLifecycle";
+import { ProjectServiceTrace } from "../service-trace/ServiceTracePanel";
 
-export type ProjectStatus =
-  | "Pendiente"
-  | "Activo"
-  | "Pausado"
-  | "Entregado"
-  | "Completado";
+import {
+  isProjectDevelopmentFinished,
+  manualProjectTransitions,
+  projectStatusLabel,
+  projectStatusTone,
+  PROJECT_STATUS_LABELS,
+  type ProjectStatus,
+} from "./projectStatus";
+
+export type { ProjectStatus } from "./projectStatus";
 
 export type MilestoneStatus =
   | "pendiente"
@@ -66,6 +82,9 @@ export interface Project {
   cliente_nombre: string;
   cliente_email: string;
   empresa_nombre: string;
+  closure_type?: string | null;
+  hosting_tier?: string | null;
+  approval_method?: string | null;
 }
 
 export interface ProjectProgress {
@@ -156,19 +175,6 @@ export interface RelatedTicket {
   created_at: string;
 }
 
-async function hasPermission(code: string) {
-  const { data, error } = await supabase.rpc(
-    "current_worker_has_permission",
-    {
-      p_permission_code: code,
-    }
-  );
-
-  if (error) return false;
-
-  return Boolean(data);
-}
-
 interface Props {
   projectId: string;
   onBack: () => void;
@@ -183,7 +189,9 @@ type Section =
   | "cambios"
   | "finanzas"
   | "soporte"
-  | "alcance";
+  | "alcance"
+  | "servicio"
+  | "actividad";
 
 export default function ProjectDetail({
   projectId,
@@ -209,7 +217,14 @@ export default function ProjectDetail({
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const [canManage, setCanManage] = useState(false);
+  // update_project_by_worker, resolve_project_change_request y las RPC de
+  // alcance exigen projects.update. Hitos, actualizaciones y documentos
+  // comprueban sus propios permisos (project_milestones.*, project_updates.*).
+  const { hasPermission } = useAuth();
+  const canManage = hasPermission("projects.update");
+  // Trazabilidad proyecto → automatizaciones → coberturas (get_project_service_trace).
+  const canSeeServiceTrace =
+    hasPermission("automations.read") || hasPermission("service_coverage.read");
 
   const [activeSection, setActiveSection] =
     useState<Section>("resumen");
@@ -279,7 +294,7 @@ export default function ProjectDetail({
             .from("project_change_requests")
             .select("*")
             .eq("project_id", projectId)
-            .order("requested_at", { ascending: false }),
+            .order("created_at", { ascending: false }),
 
           supabase
             .from("quotations")
@@ -297,13 +312,10 @@ export default function ProjectDetail({
             .eq("project_id", projectId)
             .order("created_at", { ascending: false }),
 
-          supabase
-            .from("support_tickets")
-            .select(
-              "id,asunto,estado,prioridad,created_at"
-            )
-            .eq("project_id", projectId)
-            .order("created_at", { ascending: false }),
+          // support_tickets no tiene columna project_id ni asunto: la
+          // consulta anterior fallaba siempre. No hay relación ticket-proyecto
+          // en BD, así que no se consultan tickets por proyecto.
+          Promise.resolve({ data: [] as RelatedTicket[], error: null }),
         ]);
 
         if (projectsResult.error) {
@@ -400,10 +412,6 @@ setStatus(found.estado);
           ticketsResult.error
             ? []
             : ((ticketsResult.data || []) as RelatedTicket[])
-        );
-
-        setCanManage(
-          await hasPermission("projects.update")
         );
       } catch (e: any) {
         console.error(
@@ -568,9 +576,7 @@ const saveProjectInfo = async () => {
     Boolean(project?.fecha_fin) &&
     new Date(project!.fecha_fin as string).getTime() <
       Date.now() &&
-    !["Completado", "Entregado"].includes(
-      project!.estado
-    );
+    !isProjectDevelopmentFinished(project!.estado);
 
   const nextMilestone =
     milestones.find(
@@ -611,1086 +617,497 @@ const saveProjectInfo = async () => {
       label: "Soporte",
     },
     {
-  id: "alcance",
-  label: "Alcance",
-},
+      id: "alcance",
+      label: "Alcance",
+    },
+    ...(canSeeServiceTrace
+      ? [
+          {
+            id: "servicio" as const,
+            label: "Automatizaciones y coberturas",
+          },
+        ]
+      : []),
+    {
+      id: "actividad",
+      label: "Actividad",
+    },
   ];
 
   if (loading) {
-    return (
-      <div className="min-h-screen bg-[#F8FAFC] p-4 md:p-8">
-        <Card className="mx-auto flex min-h-[420px] max-w-[1540px] items-center justify-center border border-slate-200 bg-white shadow-none">
-          <Loader2 className="h-7 w-7 animate-spin text-[#1E3A8A]" />
-        </Card>
-      </div>
-    );
+    return <LoadingState variant="page" label="Cargando proyecto…" />;
   }
 
   if (error || !project) {
     return (
-      <div className="min-h-screen bg-[#F8FAFC] p-4 md:p-8">
-        <Card className="mx-auto max-w-[1540px] border border-slate-200 bg-white p-12 text-center shadow-none">
-          <AlertCircle className="mx-auto mb-4 h-9 w-9 text-red-500" />
-
-          <p className="text-sm text-slate-600">
-            {error ||
-              "Proyecto no encontrado."}
-          </p>
-
-          <Button
-            className="mt-5 bg-[#1E3A8A] hover:bg-[#162D6B]"
-            onClick={onBack}
-          >
-            <ArrowLeft className="mr-2 h-4 w-4" />
-            Volver a proyectos
-          </Button>
-        </Card>
-      </div>
+      <Page>
+        <PageHeader
+          back={{ label: "Volver a proyectos", onClick: onBack }}
+          title="Proyecto"
+        />
+        <Panel>
+          <ErrorState
+            title="No se ha podido abrir el proyecto"
+            message={error || "Proyecto no encontrado."}
+            onRetry={() => void load()}
+          />
+        </Panel>
+      </Page>
     );
   }
 
+  const openTickets = tickets.filter(
+    (ticket) =>
+      !["cerrado", "resuelto"].includes(
+        String(ticket.estado || "").toLowerCase(),
+      ),
+  ).length;
+
+  const pendingMilestones = milestones.filter(
+    (item) => item.estado !== "completado",
+  );
+
+  const tabs: Array<{ value: Section; label: string; count?: number }> = sections.map(
+    (section) => ({
+      value: section.id,
+      label: section.label,
+      count:
+        section.id === "hitos"
+          ? milestones.length
+          : section.id === "actualizaciones"
+            ? updates.length
+            : section.id === "documentos"
+              ? documents.length
+              : section.id === "cambios"
+                ? pendingChangeRequests || undefined
+                : section.id === "finanzas"
+                  ? quotations.length + billing.length
+                  : section.id === "soporte"
+                    ? tickets.length
+                    : undefined,
+    }),
+  );
+
+  const milestoneLabel = (estado: MilestoneStatus) =>
+    estado === "en_curso" ? "En curso" : estado === "completado" ? "Completado" : "Pendiente";
+
   return (
-    <div className="min-h-screen bg-[#F8FAFC] p-4 md:p-8">
-      <div className="mx-auto max-w-[1540px] space-y-6">
-
-        {/* ============================================================
-            CABECERA DEL PROYECTO
-        ============================================================ */}
-
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-
-          <Button
-            variant="ghost"
-            onClick={onBack}
-            className="-ml-2 text-slate-500 hover:bg-white hover:text-slate-800"
-          >
-            <ArrowLeft className="mr-2 h-4 w-4" />
-            Proyectos
-          </Button>
-
-          <div className="flex flex-wrap items-center gap-2">
-
-            {canManage ? (
-              <Select
-                value={status}
-                onValueChange={(value) =>
-                  void saveStatus(
-                    value as ProjectStatus
-                  )
-                }
-              >
-                <SelectTrigger className="h-10 w-[165px] border-slate-200 bg-white">
-                  <SelectValue />
-                </SelectTrigger>
-
-                <SelectContent>
-                  <SelectItem value="Pendiente">
-                    Pendiente
-                  </SelectItem>
-
-                  <SelectItem value="Activo">
-                    Activo
-                  </SelectItem>
-
-                  <SelectItem value="Pausado">
-                    Pausado
-                  </SelectItem>
-
-                  <SelectItem value="Entregado">
-                    Entregado
-                  </SelectItem>
-
-                  <SelectItem value="Completado">
-                    Completado
-                  </SelectItem>
-                </SelectContent>
-              </Select>
-            ) : (
-              <Badge
-                variant="outline"
-                className="h-10 rounded-lg border-slate-200 bg-white px-4 text-slate-700"
-              >
-                {project.estado}
-              </Badge>
+    <Page>
+      <PageHeader
+        back={{ label: "Volver a proyectos", onClick: onBack }}
+        title={project.nombre}
+        meta={
+          <KitStatusBadge tone={projectStatusTone(project.estado, project.closure_type)}>
+            {projectStatusLabel(project.estado, project.closure_type)}
+          </KitStatusBadge>
+        }
+        description={
+          <>
+            {project.empresa_nombre || "Sin empresa"} · {project.cliente_nombre || "Sin cliente"}
+          </>
+        }
+        actions={
+          <>
+            {/* Solo los cambios manuales permitidos (236). Entregar, aceptar,
+                activar el servicio o completar tienen su propia acción. */}
+            {canManage && manualProjectTransitions(project.estado).length > 0 && (
+              <label className="min-w-0">
+                <span className="sr-only">Estado del proyecto</span>
+                <select
+                  className={cn(selectClass, "w-auto")}
+                  value={status}
+                  onChange={(event) =>
+                    void saveStatus(event.target.value as ProjectStatus)
+                  }
+                >
+                  <option value={project.estado}>{PROJECT_STATUS_LABELS[project.estado] ?? project.estado}</option>
+                  {manualProjectTransitions(project.estado).map((next) => (
+                    <option key={next} value={next}>
+                      {PROJECT_STATUS_LABELS[next]}
+                    </option>
+                  ))}
+                </select>
+              </label>
             )}
-
-            <Button
-              variant="outline"
-              onClick={() =>
-                void load(true)
-              }
-              disabled={refreshing}
-              className="h-10 border-slate-200 bg-white"
-            >
-              {refreshing ? (
-                <Loader2 className="h-4 w-4 animate-spin" />
-              ) : (
-                <RefreshCw className="h-4 w-4" />
-              )}
-            </Button>
-          </div>
-        </div>
-
-        {/* ============================================================
-            IDENTIDAD DEL PROYECTO
-        ============================================================ */}
-
-        <Card className="border border-slate-200 bg-white shadow-none">
-          <div className="p-6 md:p-7">
-
-            <div className="flex flex-col gap-6 lg:flex-row lg:items-start lg:justify-between">
-
-              <div className="flex min-w-0 gap-4">
-
-                <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-blue-50 text-[#1E3A8A]">
-                  <FolderKanban className="h-6 w-6" />
-                </div>
-
-                <div className="min-w-0">
-
-                {editingName ? (
-  <div className="space-y-4">
-    <div>
-      <label className="mb-1.5 block text-sm font-medium text-slate-700">
-        Nombre del proyecto
-      </label>
-
-      <Input
-        value={name}
-        onChange={(e) => setName(e.target.value)}
-        disabled={saving}
-      />
-    </div>
-
-    <div>
-      <label className="mb-1.5 block text-sm font-medium text-slate-700">
-        Descripción
-      </label>
-
-      <Textarea
-        value={description}
-        onChange={(e) => setDescription(e.target.value)}
-        placeholder="Descripción del proyecto..."
-        rows={5}
-        disabled={saving}
-        className="resize-none"
-      />
-    </div>
-
-    <div className="flex gap-2">
-      <Button
-        size="sm"
-        onClick={saveProjectInfo}
-        disabled={saving}
-      >
-        {saving ? "Guardando..." : "Guardar"}
-      </Button>
-
-      <Button
-        size="sm"
-        variant="outline"
-        onClick={() => {
-          setEditingName(false);
-          setName(project.nombre);
-          setDescription(project.descripcion || "");
-        }}
-        disabled={saving}
-      >
-        Cancelar
-      </Button>
-    </div>
-  </div>
-) : (
-  <div>
-    <div className="flex items-start justify-between gap-3">
-      <h3 className="text-base font-semibold text-slate-900">
-        {project.nombre}
-      </h3>
-
-      {canManage && (
-        <Button
-          size="icon"
-          variant="ghost"
-          onClick={() => {
-            setName(project.nombre);
-            setDescription(project.descripcion || "");
-            setEditingName(true);
-          }}
-        >
-          <Pencil className="h-4 w-4" />
-        </Button>
-      )}
-    </div>
-
-    <p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-slate-600">
-      {project.descripcion || "Sin descripción."}
-    </p>
-  </div>
-)}
-
-                  <div className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-2 text-sm text-slate-500">
-
-                    <span className="inline-flex items-center gap-1.5">
-                      <Building2 className="h-4 w-4 text-slate-400" />
-                      {project.empresa_nombre ||
-                        "Sin empresa"}
-                    </span>
-
-                    <span className="inline-flex items-center gap-1.5">
-                      <User className="h-4 w-4 text-slate-400" />
-                      {project.cliente_nombre ||
-                        "Sin cliente"}
-                    </span>
-
-                    {project.cliente_email && (
-                      <span>
-                        {project.cliente_email}
-                      </span>
-                    )}
-                  </div>
-                </div>
-              </div>
-
-              <div className="flex shrink-0 items-center">
-                {canManage ? (
-                  <Select
-                    value={status}
-                    onValueChange={(value) =>
-                      void saveStatus(
-                        value as ProjectStatus
-                      )
-                    }
-                  >
-                    <SelectTrigger className="h-10 w-[165px] border-slate-200 bg-white">
-                      <SelectValue />
-                    </SelectTrigger>
-
-                    <SelectContent>
-                      <SelectItem value="Pendiente">
-                        Pendiente
-                      </SelectItem>
-                      <SelectItem value="Activo">
-                        Activo
-                      </SelectItem>
-                      <SelectItem value="Pausado">
-                        Pausado
-                      </SelectItem>
-                      <SelectItem value="Entregado">
-                        Entregado
-                      </SelectItem>
-                      <SelectItem value="Completado">
-                        Completado
-                      </SelectItem>
-                    </SelectContent>
-                  </Select>
-                ) : (
-                  <Badge
-                    variant="outline"
-                    className="border-slate-200 bg-slate-50 px-3 py-1.5 text-slate-600"
-                  >
-                    {project.estado}
-                  </Badge>
-                )}
-              </div>
-            </div>
-          </div>
-        </Card>
-
-        {/* ============================================================
-            HERO / MÉTRICAS
-        ============================================================ */}
-
-        <Card className="border border-slate-200 bg-white shadow-none">
-          <div className="grid gap-0 lg:grid-cols-[1.3fr_.7fr_.7fr_.7fr]">
-
-            <div className="p-6 lg:border-r lg:border-slate-100">
-
-              <div className="flex items-center justify-between gap-4">
-
-                <div>
-                  <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">
-                    Progreso del proyecto
-                  </p>
-
-                  <p className="mt-2 text-4xl font-bold tracking-tight text-slate-900">
-                    {effectiveProgress}%
-                  </p>
-                </div>
-
-                <div className="hidden h-20 w-20 items-center justify-center rounded-full border-[8px] border-slate-100 sm:flex">
-                  <span className="text-sm font-bold text-[#1E3A8A]">
-                    {effectiveProgress}%
-                  </span>
-                </div>
-              </div>
-
-              <div className="mt-5 h-2.5 overflow-hidden rounded-full bg-slate-100">
-                <div
-                  className="h-full rounded-full bg-[#1E3A8A] transition-all"
-                  style={{
-                    width: `${effectiveProgress}%`,
-                  }}
-                />
-              </div>
-
-              <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
-                <span>
-                  {completedMilestones} de{" "}
-                  {totalMilestones} hitos completados
-                </span>
-
-                {nextMilestone && (
-                  <span className="hidden sm:inline">
-                    Próximo:{" "}
-                    {nextMilestone.nombre}
-                  </span>
-                )}
-              </div>
-            </div>
-
-            <MetricBlock
-              icon={
-                <CalendarDays className="h-5 w-5" />
-              }
-              label="Inicio"
-              value={formatDate(
-                project.fecha_inicio
-              )}
-            />
-
-            <MetricBlock
-              icon={
-                <Clock3 className="h-5 w-5" />
-              }
-              label="Fecha fin"
-              value={formatDate(
-                project.fecha_fin
-              )}
-              danger={overdue}
-              detail={
-                overdue
-                  ? "Plazo vencido"
-                  : undefined
-              }
-            />
-
-            <MetricBlock
-              icon={
-                <BellRing className="h-5 w-5" />
-              }
-              label="Solicitudes abiertas"
-              value={pendingChangeRequests}
-              detail={
-                pendingChangeRequests
-                  ? "Requieren seguimiento"
-                  : "Sin solicitudes pendientes"
-              }
-            />
-          </div>
-        </Card>
-
-        {/* ============================================================
-            NAVEGACIÓN
-        ============================================================ */}
-
-        <div className="sticky top-0 z-20 -mx-1 overflow-x-auto bg-[#F8FAFC]/95 px-1 py-1 backdrop-blur">
-
-          <div className="flex min-w-max gap-1 rounded-xl border border-slate-200 bg-white p-1">
-
-            {sections.map((section) => (
-              <button
-                key={section.id}
-                type="button"
-                onClick={() =>
-                  setActiveSection(
-                    section.id
-                  )
-                }
-                className={[
-                  "rounded-lg px-4 py-2.5 text-sm font-medium transition-colors",
-                  activeSection ===
-                  section.id
-                    ? "bg-[#1E3A8A] text-white"
-                    : "text-slate-500 hover:bg-slate-50 hover:text-slate-800",
-                ].join(" ")}
+            <RefreshButton onClick={() => void load(true)} loading={refreshing} />
+            {canManage && !editingName && (
+              <Button
+                variant="secondary"
+                onClick={() => {
+                  setName(project.nombre);
+                  setDescription(project.descripcion || "");
+                  setEditingName(true);
+                }}
               >
-                {section.label}
-              </button>
-            ))}
-          </div>
-        </div>
+                <Pencil strokeWidth={1.75} aria-hidden="true" />
+                Editar
+              </Button>
+            )}
+          </>
+        }
+      />
 
-        {/* ============================================================
-            ERROR
-        ============================================================ */}
+      {error && <InlineAlert tone="danger">{error}</InlineAlert>}
 
-        {error && (
-          <Card className="border border-red-200 bg-red-50 p-4 shadow-none">
-            <div className="flex gap-3">
-              <AlertCircle className="h-5 w-5 shrink-0 text-red-600" />
-
-              <p className="text-sm text-red-700">
-                {error}
-              </p>
-            </div>
-          </Card>
-        )}
-
-        {/* ============================================================
-            RESUMEN
-        ============================================================ */}
-
-        {activeSection === "resumen" && (
-          <div className="grid gap-6 xl:grid-cols-[1.35fr_.65fr]">
-
-            <div className="space-y-6">
-
-              <Card className="border border-slate-200 bg-white shadow-none">
-
-                <SectionHeader
-  icon={<FolderKanban className="h-5 w-5" />}
-  title="Información del proyecto"
-/>
-
-                <div className="grid gap-5 p-6 md:grid-cols-2">
-
-                  <InfoField label="Descripción">
-                    <p className="whitespace-pre-wrap text-sm leading-6 text-slate-600">
-                      {project.descripcion ||
-                        "Sin descripción."}
-                    </p>
-                  </InfoField>
-
-                  <InfoField label="Estado">
-                    <StatusBadge
-                      status={project.estado}
-                    />
-                  </InfoField>
-
-                  <InfoField label="Empresa">
-                    <div className="flex items-center gap-2 text-sm font-medium text-slate-700">
-                      <Building2 className="h-4 w-4 text-slate-400" />
-                      {project.empresa_nombre ||
-                        "Sin empresa"}
-                    </div>
-                  </InfoField>
-
-                  <InfoField label="Usuario / cliente">
-                    <div className="text-sm font-medium text-slate-700">
-                      {project.cliente_nombre ||
-                        "Sin nombre"}
-
-                      {project.cliente_email && (
-                        <span className="mt-1 block text-xs font-normal text-slate-400">
-                          {project.cliente_email}
-                        </span>
-                      )}
-                    </div>
-                  </InfoField>
-
-                  <InfoField label="Fecha de inicio">
-                    <p className="text-sm text-slate-700">
-                      {formatDate(
-                        project.fecha_inicio
-                      )}
-                    </p>
-                  </InfoField>
-
-                  <InfoField label="Fecha de fin">
-                    <p
-                      className={[
-                        "text-sm",
-                        overdue
-                          ? "font-semibold text-red-600"
-                          : "text-slate-700",
-                      ].join(" ")}
-                    >
-                      {formatDate(
-                        project.fecha_fin
-                      )}
-                    </p>
-                  </InfoField>
+      <div className={splitClass}>
+        <div className={cn(splitMainClass, "flex flex-col gap-4")}>
+          {editingName && (
+            <Panel
+              title="Editar información del proyecto"
+              footer={
+                <div className="ml-auto flex flex-wrap gap-2.5">
+                  <Button
+                    variant="secondary"
+                    onClick={() => {
+                      setEditingName(false);
+                      setName(project.nombre);
+                      setDescription(project.descripcion || "");
+                    }}
+                    disabled={saving}
+                  >
+                    Cancelar
+                  </Button>
+                  <Button onClick={saveProjectInfo} disabled={saving} aria-busy={saving}>
+                    {saving ? <Loader2 className="animate-spin" aria-hidden="true" /> : null}
+                    {saving ? "Guardando..." : "Guardar"}
+                  </Button>
                 </div>
-              </Card>
+              }
+            >
+              <div className="flex flex-col gap-5">
+                <Field label="Nombre del proyecto" htmlFor="project-edit-name">
+                  <Input
+                    id="project-edit-name"
+                    value={name}
+                    onChange={(e) => setName(e.target.value)}
+                    disabled={saving}
+                  />
+                </Field>
+                <Field label="Descripción" htmlFor="project-edit-description">
+                  <Textarea
+                    id="project-edit-description"
+                    value={description}
+                    onChange={(e) => setDescription(e.target.value)}
+                    placeholder="Descripción del proyecto..."
+                    rows={5}
+                    disabled={saving}
+                    className="resize-none"
+                  />
+                </Field>
+              </div>
+            </Panel>
+          )}
 
-              <Card className="border border-slate-200 bg-white shadow-none">
+          <ViewTabs
+            label="Secciones del proyecto"
+            value={activeSection}
+            onChange={setActiveSection}
+            items={tabs}
+          />
 
-                <SectionHeader
-                  icon={
-                    <CircleDot className="h-5 w-5" />
-                  }
-                  title="Próximos hitos"
-                  action={
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      onClick={() =>
-                        setActiveSection(
-                          "hitos"
-                        )
-                      }
-                      className="text-[#1E3A8A]"
-                    >
-                      Ver todos
-                      <ChevronRight className="ml-1 h-4 w-4" />
-                    </Button>
-                  }
-                />
+          {activeSection === "resumen" && (
+            <>
+              <ProjectLifecycle project={project} onChanged={() => load(true)} />
 
-                <div className="divide-y divide-slate-100">
+              <Panel title="Información del proyecto">
+                <p className="whitespace-pre-wrap break-words text-sm leading-6 text-ink-2">
+                  {project.descripcion || "Sin descripción."}
+                </p>
+              </Panel>
 
-                  {milestones
-                    .filter(
-                      (item) =>
-                        item.estado !==
-                        "completado"
-                    )
-                    .slice(0, 4)
-                    .map((milestone) => (
-                      <div
-                        key={milestone.id}
-                        className="flex items-start gap-4 p-5"
-                      >
-                        <div
-                          className={[
-                            "flex h-9 w-9 shrink-0 items-center justify-center rounded-full border",
-                            milestone.estado ===
-                            "en_curso"
-                              ? "border-blue-200 bg-blue-50 text-[#1E3A8A]"
-                              : "border-slate-200 bg-slate-50 text-slate-400",
-                          ].join(" ")}
-                        >
-                          <CircleDot className="h-4 w-4" />
-                        </div>
-
+              <Panel
+                title="Próximos hitos"
+                count={pendingMilestones.length}
+                flush
+                actions={
+                  <Button variant="tertiary" size="sm" onClick={() => setActiveSection("hitos")}>
+                    Ver todos
+                    <ChevronRight strokeWidth={1.75} aria-hidden="true" />
+                  </Button>
+                }
+              >
+                {pendingMilestones.length ? (
+                  <ul className="divide-y divide-divider">
+                    {pendingMilestones.slice(0, 4).map((milestone) => (
+                      <li key={milestone.id} className="flex items-start gap-4 px-5 py-3.5">
                         <div className="min-w-0 flex-1">
-
-                          <p className="font-semibold text-slate-800">
-                            {milestone.nombre}
-                          </p>
-
+                          <p className="break-words text-sm font-semibold text-ink">{milestone.nombre}</p>
                           {milestone.descripcion && (
-                            <p className="mt-1 line-clamp-2 whitespace-pre-wrap text-sm leading-6 text-slate-500">
+                            <p className="mt-0.5 line-clamp-2 whitespace-pre-wrap text-[13px] leading-5 text-ink-muted">
                               {milestone.descripcion}
                             </p>
                           )}
-
-                          <div className="mt-2 flex items-center gap-1.5 text-xs text-slate-400">
-                            <CalendarDays className="h-3.5 w-3.5" />
-                            {formatDate(
-                              milestone.fecha_prevista
-                            )}
-                          </div>
+                          <p className="mt-1 flex items-center gap-1.5 text-xs text-ink-muted tabular-nums">
+                            <Calendar className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
+                            {formatDate(milestone.fecha_prevista)}
+                          </p>
                         </div>
-
-                        <Badge
-                          variant="outline"
-                          className={
-                            milestone.estado ===
-                            "en_curso"
-                              ? "border-blue-200 bg-blue-50 text-blue-700"
-                              : "border-slate-200 bg-slate-50 text-slate-500"
-                          }
-                        >
-                          {milestone.estado ===
-                          "en_curso"
-                            ? "En curso"
-                            : "Pendiente"}
-                        </Badge>
-                      </div>
+                        <KitStatusBadge tone={toneForStatus(milestone.estado)}>
+                          {milestoneLabel(milestone.estado)}
+                        </KitStatusBadge>
+                      </li>
                     ))}
+                  </ul>
+                ) : (
+                  <EmptyState compact icon={CheckCircle2} title="No hay hitos pendientes." />
+                )}
+              </Panel>
 
-                  {!milestones.some(
-                    (item) =>
-                      item.estado !==
-                      "completado"
-                  ) && (
-                    <div className="p-8">
-                      <EmptyInline
-                        icon={
-                          <CheckCircle2 className="h-5 w-5" />
-                        }
-                        text="No hay hitos pendientes."
-                      />
-                    </div>
-                  )}
-                </div>
-              </Card>
-            </div>
+              <Panel
+                title="Última actualización"
+                actions={
+                  updates.length ? (
+                    <Button
+                      variant="tertiary"
+                      size="sm"
+                      onClick={() => setActiveSection("actualizaciones")}
+                    >
+                      Ver todas
+                      <ChevronRight strokeWidth={1.75} aria-hidden="true" />
+                    </Button>
+                  ) : undefined
+                }
+                flush={!updates[0]}
+              >
+                {updates[0] ? (
+                  <>
+                    <p className="break-words text-sm font-semibold text-ink">{updates[0].titulo}</p>
+                    <p className="mt-1.5 line-clamp-4 whitespace-pre-wrap text-[13px] leading-5 text-ink-muted">
+                      {updates[0].contenido}
+                    </p>
+                    <p className="mt-3 text-xs text-ink-muted tabular-nums">
+                      {formatDateTime(updates[0].created_at)}
+                    </p>
+                  </>
+                ) : (
+                  <EmptyState compact icon={MessageSquare} title="Todavía no hay actualizaciones." />
+                )}
+              </Panel>
+            </>
+          )}
 
-            <div className="space-y-6">
+          {activeSection === "hitos" && (
+            <ProjectMilestones
+              projectId={projectId}
+              milestones={milestones}
+              onRefresh={() => load(true)}
+            />
+          )}
 
-              <Card className="border border-slate-200 bg-white shadow-none">
+          {activeSection === "actualizaciones" && (
+            <ProjectUpdates
+              projectId={projectId}
+              updates={updates}
+              onRefresh={() => load(true)}
+            />
+          )}
 
-                <SectionHeader
-                  icon={
-                    <AlertCircle className="h-5 w-5" />
-                  }
-                  title="Atención"
-                />
+          {activeSection === "documentos" && (
+            <ProjectDocuments
+              projectId={projectId}
+              documents={documents}
+              onRefresh={() => load(true)}
+            />
+          )}
 
-                <div className="space-y-3 p-5">
+          {activeSection === "cambios" && (
+            <>
+              <ProjectClientSettings
+                projectId={project.id}
+                hasClientUser={Boolean(project.user_id)}
+                canManage={canManage}
+                onChanged={() => load(true)}
+              />
+              <ProjectChangeRequests
+                requests={requests}
+                canManage={canManage}
+                reviewNotes={reviewNotes}
+                onNotes={(id, value) =>
+                  setReviewNotes((current) => ({
+                    ...current,
+                    [id]: value,
+                  }))
+                }
+                onResolve={resolve}
+              />
+            </>
+          )}
 
-                  <AttentionRow
-                    label="Solicitudes de cambio"
-                    value={pendingChangeRequests}
-                    tone={
-                      pendingChangeRequests
-                        ? "warning"
-                        : "neutral"
-                    }
-                    onClick={() =>
-                      setActiveSection(
-                        "cambios"
-                      )
-                    }
-                  />
+          {activeSection === "finanzas" && (
+            <ProjectRelations
+              projectId={projectId}
+              quotations={quotations}
+              billing={billing}
+              tickets={[]}
+              sections={["quotations", "billing"]}
+              onNavigate={onNavigate}
+            />
+          )}
 
-                  <AttentionRow
-                    label="Documentos"
-                    value={documents.length}
-                    tone="neutral"
-                    onClick={() =>
-                      setActiveSection(
-                        "documentos"
-                      )
-                    }
-                  />
+          {activeSection === "soporte" && (
+            <ProjectRelations
+              projectId={projectId}
+              quotations={[]}
+              billing={[]}
+              tickets={tickets}
+              sections={["tickets"]}
+              onNavigate={onNavigate}
+            />
+          )}
 
-                  <AttentionRow
-                    label="Tickets"
-                    value={
-                      tickets.filter(
-                        (ticket) =>
-                          ![
-                            "cerrado",
-                            "resuelto",
-                          ].includes(
-                            String(
-                              ticket.estado ||
-                                ""
-                            ).toLowerCase()
-                          )
-                      ).length
-                    }
-                    tone="neutral"
-                    onClick={() =>
-                      setActiveSection(
-                        "soporte"
-                      )
-                    }
-                  />
+          {activeSection === "alcance" && (
+            <ProjectScope
+              projectId={projectId}
+              canManage={canManage}
+              onRefreshProject={() => void load(true)}
+            />
+          )}
 
-                  <AttentionRow
-                    label="Facturas"
-                    value={billing.length}
-                    tone="neutral"
-                    onClick={() =>
-                      setActiveSection(
-                        "finanzas"
-                      )
-                    }
-                  />
-                </div>
-              </Card>
+          {activeSection === "servicio" && canSeeServiceTrace && (
+            <ProjectServiceTrace projectId={projectId} />
+          )}
 
-              <Card className="border border-slate-200 bg-white shadow-none">
+          {activeSection === "actividad" && <ProjectActivity projectId={projectId} />}
+        </div>
 
-                <SectionHeader
-                  icon={
-                    <MessageSquare className="h-5 w-5" />
-                  }
-                  title="Última actualización"
-                  action={
-                    updates.length ? (
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        onClick={() =>
-                          setActiveSection(
-                            "actualizaciones"
-                          )
-                        }
-                        className="text-[#1E3A8A]"
-                      >
-                        Ver todas
-                        <ChevronRight className="ml-1 h-4 w-4" />
-                      </Button>
-                    ) : undefined
-                  }
-                />
-
-                <div className="p-5">
-
-                  {updates[0] ? (
+        <aside className={cn(splitSideClass, "flex flex-col gap-4")} aria-label="Datos del proyecto">
+          <Panel title="Datos">
+            <DescriptionList
+              columns={1}
+              items={[
+                { label: "Empresa", value: project.empresa_nombre || "Sin empresa" },
+                {
+                  label: "Usuario / cliente",
+                  value: (
                     <>
-                      <p className="font-semibold text-slate-800">
-                        {updates[0].titulo}
-                      </p>
-
-                      <p className="mt-2 line-clamp-4 whitespace-pre-wrap text-sm leading-6 text-slate-500">
-                        {updates[0].contenido}
-                      </p>
-
-                      <p className="mt-4 text-xs text-slate-400">
-                        {formatDateTime(
-                          updates[0].created_at
-                        )}
-                      </p>
+                      {project.cliente_nombre || "Sin nombre"}
+                      {project.cliente_email && (
+                        <span className="mt-0.5 block text-xs text-ink-muted">
+                          {project.cliente_email}
+                        </span>
+                      )}
                     </>
-                  ) : (
-                    <EmptyInline
-                      icon={
-                        <MessageSquare className="h-5 w-5" />
-                      }
-                      text="Todavía no hay actualizaciones."
-                    />
-                  )}
-                </div>
-              </Card>
-            </div>
-          </div>
-        )}
+                  ),
+                },
+                {
+                  label: "Estado",
+                  value: (
+                    <KitStatusBadge tone={projectStatusTone(project.estado, project.closure_type)}>
+                      {projectStatusLabel(project.estado, project.closure_type)}
+                    </KitStatusBadge>
+                  ),
+                },
+                {
+                  label: "Fecha de inicio",
+                  value: <span className="tabular-nums">{formatDate(project.fecha_inicio)}</span>,
+                },
+                {
+                  label: "Fecha de fin",
+                  value: (
+                    <span className={cn("tabular-nums", overdue && "font-semibold text-danger")}>
+                      {formatDate(project.fecha_fin)}
+                      {overdue && <span className="mt-0.5 block text-xs">Plazo vencido</span>}
+                    </span>
+                  ),
+                },
+                {
+                  label: "Progreso",
+                  value: (
+                    <>
+                      <ProgressBar value={effectiveProgress} label="Progreso del proyecto" />
+                      <span className="mt-1 block text-xs text-ink-muted">
+                        {completedMilestones} de {totalMilestones} hitos completados
+                      </span>
+                      {nextMilestone && (
+                        <span className="mt-0.5 block text-xs text-ink-muted">
+                          Próximo: {nextMilestone.nombre}
+                        </span>
+                      )}
+                    </>
+                  ),
+                },
+                {
+                  label: "Solicitudes abiertas",
+                  value: (
+                    <>
+                      <span className={cn("font-medium tabular-nums", pendingChangeRequests ? "text-warning" : "text-ink")}>
+                        {pendingChangeRequests}
+                      </span>
+                      <span className="mt-0.5 block text-xs text-ink-muted">
+                        {pendingChangeRequests ? "Requieren seguimiento" : "Sin solicitudes pendientes"}
+                      </span>
+                    </>
+                  ),
+                },
+              ]}
+            />
+          </Panel>
 
-        {/* ============================================================
-            HITOS
-        ============================================================ */}
-
-        {activeSection === "hitos" && (
-          <ProjectMilestones
-            projectId={projectId}
-            milestones={milestones}
-            canManage={canManage}
-            onRefresh={() =>
-               load(true)
-            }
-          />
-        )}
-
-        {/* ============================================================
-            ACTUALIZACIONES
-        ============================================================ */}
-
-        {activeSection ===
-          "actualizaciones" && (
-          <ProjectUpdates
-            projectId={projectId}
-            updates={updates}
-            canManage={canManage}
-            onRefresh={() =>
-               load(true)
-            }
-          />
-        )}
-
-        {/* ============================================================
-            DOCUMENTOS
-        ============================================================ */}
-
-        {activeSection ===
-          "documentos" && (
-          <ProjectDocuments
-            projectId={projectId}
-            documents={documents}
-            canManage={canManage}
-            onRefresh={() =>
-               load(true)
-            }
-          />
-        )}
-
-        {/* ============================================================
-            CAMBIOS
-        ============================================================ */}
-
-        {activeSection === "cambios" && (
-          <ProjectChangeRequests
-            requests={requests}
-            canManage={canManage}
-            reviewNotes={reviewNotes}
-            onNotes={(id, value) =>
-              setReviewNotes(
-                (current) => ({
-                  ...current,
-                  [id]: value,
-                })
-              )
-            }
-            onResolve={resolve}
-          />
-        )}
-
-        {/* ============================================================
-            FINANZAS
-        ============================================================ */}
-
-        {activeSection === "finanzas" && (
-          <ProjectRelations
-            projectId={projectId}
-            quotations={quotations}
-            billing={billing}
-            tickets={[]}
-            onNavigate={onNavigate}
-          />
-        )}
-
-        {/* ============================================================
-            SOPORTE
-        ============================================================ */}
-
-        {activeSection === "soporte" && (
-          <ProjectRelations
-            projectId={projectId}
-            quotations={[]}
-            billing={[]}
-            tickets={tickets}
-            onNavigate={onNavigate}
-          />
-        )}
-
-       {/* ============================================================
-    ALCANCE DEL PROYECTO
-============================================================ */}
-
-{activeSection === "alcance" && (
-  <ProjectScope
-    projectId={projectId}
-    canManage={canManage}
-    onRefreshProject={() => void load(true)}
-  />
-)}
+          <Panel title="Atención">
+            <AttentionList
+              sort={false}
+              items={[
+                {
+                  key: "cambios",
+                  tone: pendingChangeRequests ? "warning" : "neutral",
+                  icon: MessageSquareDiff,
+                  title: "Solicitudes de cambio",
+                  value: pendingChangeRequests,
+                  onClick: () => setActiveSection("cambios"),
+                },
+                {
+                  key: "documentos",
+                  tone: "neutral",
+                  icon: FileText,
+                  title: "Documentos",
+                  value: documents.length,
+                  onClick: () => setActiveSection("documentos"),
+                },
+                {
+                  key: "tickets",
+                  tone: "neutral",
+                  icon: Ticket,
+                  title: "Tickets",
+                  value: openTickets,
+                  onClick: () => setActiveSection("soporte"),
+                },
+                {
+                  key: "facturas",
+                  tone: "neutral",
+                  icon: Receipt,
+                  title: "Facturas",
+                  value: billing.length,
+                  onClick: () => setActiveSection("finanzas"),
+                },
+              ]}
+            />
+          </Panel>
+        </aside>
       </div>
-    </div>
+    </Page>
   );
 }
 
-/* ============================================================================
-   UI HELPERS
-============================================================================ */
-
-function MetricBlock({
-  icon,
-  label,
-  value,
-  detail,
-  danger = false,
-}: {
-  icon: React.ReactNode;
-  label: string;
-  value: React.ReactNode;
-  detail?: string;
-  danger?: boolean;
-}) {
+/** Barra de progreso de 8 px (pista line-subtle, relleno de marca; éxito al 100 %). */
+function ProgressBar({ value, label }: { value: number; label: string }) {
+  const safe = Math.min(Math.max(value, 0), 100);
   return (
-    <div className="p-6 lg:border-r lg:border-slate-100 last:border-r-0">
-
-      <div className="flex items-center gap-3">
-
-        <div
-          className={[
-            "flex h-10 w-10 items-center justify-center rounded-xl",
-            danger
-              ? "bg-red-50 text-red-600"
-              : "bg-slate-50 text-slate-500",
-          ].join(" ")}
-        >
-          {icon}
-        </div>
-
-        <div className="min-w-0">
-          <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">
-            {label}
-          </p>
-
-          <p
-            className={[
-              "mt-1 font-semibold",
-              danger
-                ? "text-red-600"
-                : "text-slate-800",
-            ].join(" ")}
-          >
-            {value}
-          </p>
-
-          {detail && (
-            <p
-              className={[
-                "mt-1 text-xs",
-                danger
-                  ? "text-red-500"
-                  : "text-slate-400",
-              ].join(" ")}
-            >
-              {detail}
-            </p>
-          )}
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function SectionHeader({
-  icon,
-  title,
-  description,
-  action,
-}: {
-  icon: React.ReactNode;
-  title: string;
-  description?: string;
-  action?: React.ReactNode;
-}) {
-  return (
-    <div className="flex items-start justify-between gap-4 border-b border-slate-100 p-5 lg:p-6">
-
-      <div className="flex min-w-0 items-start gap-3">
-
-        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-[#1E3A8A]">
-          {icon}
-        </div>
-
-        <div className="min-w-0">
-
-          <h2 className="font-semibold text-slate-800">
-            {title}
-          </h2>
-
-          {description && (
-            <p className="mt-1 text-xs leading-5 text-slate-400">
-              {description}
-            </p>
-          )}
-        </div>
-      </div>
-
-      {action && (
-        <div className="shrink-0">
-          {action}
-        </div>
-      )}
-    </div>
-  );
-}
-
-function InfoField({
-  label,
-  children,
-}: {
-  label: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <div>
-      <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-400">
-        {label}
-      </p>
-
-      {children}
-    </div>
-  );
-}
-
-function StatusBadge({
-  status,
-}: {
-  status: ProjectStatus;
-}) {
-  const classes: Record<
-    ProjectStatus,
-    string
-  > = {
-    Pendiente:
-      "border-amber-200 bg-amber-50 text-amber-700",
-    Activo:
-      "border-blue-200 bg-blue-50 text-blue-700",
-    Pausado:
-      "border-slate-200 bg-slate-50 text-slate-600",
-    Entregado:
-      "border-violet-200 bg-violet-50 text-violet-700",
-    Completado:
-      "border-emerald-200 bg-emerald-50 text-emerald-700",
-  };
-
-  return (
-    <Badge
-      variant="outline"
-      className={classes[status]}
-    >
-      {status}
-    </Badge>
-  );
-}
-
-function AttentionRow({
-  label,
-  value,
-  tone,
-  onClick,
-}: {
-  label: string;
-  value: number;
-  tone: "warning" | "neutral";
-  onClick: () => void;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      className="flex w-full items-center justify-between rounded-xl border border-slate-100 bg-white px-4 py-3 text-left transition-colors hover:border-slate-200 hover:bg-slate-50"
-    >
-      <span className="text-sm text-slate-600">
-        {label}
-      </span>
-
+    <span className="flex items-center gap-2.5">
       <span
-        className={[
-          "min-w-[32px] rounded-lg px-2 py-1 text-center text-xs font-semibold",
-          tone === "warning"
-            ? "bg-amber-50 text-amber-700"
-            : "bg-slate-100 text-slate-600",
-        ].join(" ")}
+        role="progressbar"
+        aria-label={label}
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-valuenow={safe}
+        className="block h-2 w-20 shrink-0 overflow-hidden rounded-full bg-line-subtle"
       >
-        {value}
+        <span
+          className={cn("block h-full rounded-full", safe >= 100 ? "bg-success-fill" : "bg-brand")}
+          style={{ width: `${safe}%` }}
+        />
       </span>
-    </button>
-  );
-}
-
-function EmptyInline({
-  icon,
-  text,
-}: {
-  icon: React.ReactNode;
-  text: string;
-}) {
-  return (
-    <div className="flex items-center gap-3 text-sm text-slate-400">
-      {icon}
-      <span>{text}</span>
-    </div>
-  );
-}
-
-function formatDate(
-  value: string | null | undefined
-) {
-  if (!value) return "Sin fecha";
-
-  const date = new Date(value);
-
-  if (Number.isNaN(date.getTime())) {
-    return "Sin fecha";
-  }
-
-  return date.toLocaleDateString(
-    "es-ES",
-    {
-      day: "2-digit",
-      month: "2-digit",
-      year: "numeric",
-    }
+      <span className="text-[13px] font-semibold leading-[18px] tabular-nums text-ink">{safe}%</span>
+    </span>
   );
 }
 
@@ -1713,6 +1130,26 @@ function formatDateTime(
       year: "numeric",
       hour: "2-digit",
       minute: "2-digit",
+    }
+  );
+}
+function formatDate(
+  value: string | null | undefined
+) {
+  if (!value) return "Sin fecha";
+
+  const date = new Date(value);
+
+  if (Number.isNaN(date.getTime())) {
+    return "Sin fecha";
+  }
+
+  return date.toLocaleDateString(
+    "es-ES",
+    {
+      day: "2-digit",
+      month: "2-digit",
+      year: "numeric",
     }
   );
 }

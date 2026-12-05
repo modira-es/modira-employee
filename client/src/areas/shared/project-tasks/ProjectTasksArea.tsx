@@ -20,7 +20,12 @@ export default function ProjectTasksArea({
 }: {
   basePath?: string;
 }) {
-  const { hasPermission } = useAuth();
+  const { hasPermission, hasRole } = useAuth();
+  // set_project_task_visibility exige el rol "direction"; el catálogo de roles
+  // (get_worker_role_catalog) exige system.roles.read o system.roles.manage.
+  const canLoadRoleOptions =
+    hasRole("direction") &&
+    (hasPermission("system.roles.read") || hasPermission("system.roles.manage"));
   const [, navigate] = useLocation();
   const [tasks, setTasks] = useState<ProjectTask[]>([]);
   const [projects, setProjects] = useState<ProjectOption[]>([]);
@@ -41,7 +46,7 @@ export default function ProjectTasksArea({
           // No bloqueamos esta carga con un mapa de permisos frontend
           // que podría quedar desactualizado.
           getWorkerOptions(),
-          hasPermission("system.workers.read")
+          canLoadRoleOptions
             ? getProjectTaskRoleOptions()
             : Promise.resolve([]),
         ]);
@@ -58,7 +63,7 @@ export default function ProjectTasksArea({
     }
   };
 
-  useEffect(() => { void load(); }, [hasPermission]);
+  useEffect(() => { void load(); }, [canLoadRoleOptions]);
 
   return (
     <Switch>

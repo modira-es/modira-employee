@@ -1,20 +1,15 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { scanUploadedFile } from "@/lib/fileScan";
+import { useRef, useState } from "react";
 import { supabase } from "@/lib/supabase";
-import { Card } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
+import { useAuth } from "@/contexts/AuthContext";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Textarea } from "@/components/ui/textarea";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import {
-  Activity, AlertCircle, ArrowLeft, Building2, CalendarDays, Check, CheckCircle2,
-  ChevronRight, CircleDollarSign, CircleDot, Clock3, ExternalLink, FileText,
-  FolderKanban, Loader2, MessageSquare, Paperclip, Pencil, Plus, RefreshCw,
-  Send, Ticket, Trash2, Upload, User, X
-} from "lucide-react";
+import { EmptyState, Panel, TableScroll, tableClasses } from "@/components/page";
+import { cn } from "@/lib/utils";
+import { ExternalLink, FileText, Loader2, Paperclip, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 
-export type ProjectStatus = "Pendiente" | "Activo" | "Pausado" | "Entregado" | "Completado";
+import type { ProjectStatus } from "./projectStatus";
+export type { ProjectStatus };
 export type MilestoneStatus = "pendiente" | "en_curso" | "completado";
 
 export interface Project {
@@ -55,19 +50,91 @@ export interface RelatedTicket {
   id: string; asunto: string; estado: string; prioridad: string; created_at: string;
 }
 
-async function hasPermission(code: string) {
-  const { data, error } = await supabase.rpc("current_worker_has_permission", { p_permission_code: code });
-  if (error) return false;
-  return Boolean(data);
-}
 
-interface Props { projectId:string; documents:ProjectDocument[]; canManage:boolean; onRefresh:()=>Promise<void>; }
-export default function ProjectDocuments({projectId,documents,canManage,onRefresh}:Props){
+interface Props { projectId:string; documents:ProjectDocument[]; onRefresh:()=>Promise<void>; }
+export default function ProjectDocuments({projectId,documents,onRefresh}:Props){
+ // attach/detach_project_document y la subida a Storage (project-documents,
+ // migración 187) exigen projects.update; borrar el PDF en Storage exige
+ // además projects.delete.
+ const { hasPermission } = useAuth();
+ const canUpload=hasPermission("projects.update");
+ const canDelete=hasPermission("projects.update")&&hasPermission("projects.delete");
  const input=useRef<HTMLInputElement|null>(null); const [busy,setBusy]=useState(false);
- const upload=async(file:File)=>{if(file.type!=="application/pdf")return toast.error("Solo se permiten documentos PDF.");if(!file.size)return toast.error("El documento está vacío.");setBusy(true);const id=crypto.randomUUID();const path=`${projectId}/${id}.pdf`;try{const{error:u}=await supabase.storage.from("project-documents").upload(path,file,{contentType:"application/pdf",upsert:false});if(u)throw u;const{error:a}=await supabase.rpc("attach_project_document",{p_project_id:projectId,p_document_id:id,p_file_name:file.name,p_file_size:file.size});if(a){await supabase.storage.from("project-documents").remove([path]);throw a;}await onRefresh();toast.success("Documento adjuntado.");}catch(e:any){toast.error(e?.message||"No se pudo adjuntar.");}finally{setBusy(false);if(input.current)input.current.value=""}};
+ const upload=async(file:File)=>{if(file.type!=="application/pdf")return toast.error("Solo se permiten documentos PDF.");if(!file.size)return toast.error("El documento está vacío.");setBusy(true);const id=crypto.randomUUID();const path=`${projectId}/${id}.pdf`;try{const{error:u}=await supabase.storage.from("project-documents").upload(path,file,{contentType:"application/pdf",upsert:false});if(u)throw u;await scanUploadedFile("project-documents",path);const{error:a}=await supabase.rpc("attach_project_document",{p_project_id:projectId,p_document_id:id,p_file_name:file.name,p_file_size:file.size});if(a){await supabase.storage.from("project-documents").remove([path]);throw a;}await onRefresh();toast.success("Documento adjuntado.");}catch(e:any){toast.error(e?.message||"No se pudo adjuntar.");}finally{setBusy(false);if(input.current)input.current.value=""}};
  const open=async(d:ProjectDocument)=>{try{const{data,error}=await supabase.storage.from("project-documents").createSignedUrl(d.storage_path,600);if(error||!data?.signedUrl)throw error||new Error("No se pudo generar el acceso.");window.open(data.signedUrl,"_blank","noopener,noreferrer")}catch(e:any){toast.error(e?.message||"No se pudo abrir el documento.")}};
- const remove=async(d:ProjectDocument)=>{if(!window.confirm(`¿Eliminar "${d.file_name}"?`))return;setBusy(true);try{const{s}=await supabase.storage.from("project-documents").remove([d.storage_path]);void s;const{error}=await supabase.rpc("detach_project_document",{p_document_id:d.id});if(error)throw error;await onRefresh();toast.success("Documento eliminado.");}catch(e:any){toast.error(e?.message||"No se pudo eliminar.");}finally{setBusy(false)}};
- return <div className="space-y-5"><div className="flex items-center justify-between gap-3"><div><h3 className="text-lg font-semibold text-[#172033]">Documentos</h3><p className="text-sm text-slate-500">Documentación PDF asociada al proyecto.</p></div>{canManage&&<><input ref={input} hidden type="file" accept="application/pdf" onChange={e=>{const f=e.target.files?.[0];if(f)upload(f)}}/><Button disabled={busy} onClick={()=>input.current?.click()} className="rounded-xl bg-[#1E3A8A]"><Upload className="mr-2 h-4 w-4"/>Adjuntar PDF</Button></>}</div>
- {!documents.length&&<Card className="rounded-2xl border-dashed p-10 text-center text-slate-500">No hay documentos adjuntos.</Card>}
- <div className="grid gap-3 md:grid-cols-2">{documents.map(d=><Card key={d.id} className="rounded-2xl border-slate-200 p-4"><div className="flex items-center gap-3"><div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-red-50 text-red-600"><FileText className="h-5 w-5"/></div><div className="min-w-0 flex-1"><p className="truncate font-medium text-[#172033]">{d.file_name}</p><p className="text-xs text-slate-400">{(d.file_size/1024).toFixed(0)} KB · {new Date(d.created_at).toLocaleDateString("es-ES")}</p></div><Button size="icon" variant="ghost" onClick={()=>open(d)} title="Abrir"><ExternalLink className="h-4 w-4"/></Button>{canManage&&<Button size="icon" variant="ghost" className="text-red-600" onClick={()=>remove(d)} title="Eliminar"><Trash2 className="h-4 w-4"/></Button>}</div></Card>)}</div></div>;
+ const remove=async(d:ProjectDocument)=>{if(!window.confirm(`¿Eliminar "${d.file_name}"?`))return;setBusy(true);try{const{error:storageError}=await supabase.storage.from("project-documents").remove([d.storage_path]);if(storageError)throw storageError;const{error}=await supabase.rpc("detach_project_document",{p_document_id:d.id});if(error)throw error;await onRefresh();toast.success("Documento eliminado.");}catch(e:any){toast.error(e?.message||"No se pudo eliminar.");}finally{setBusy(false)}};
+
+ return (
+  <Panel
+   title="Documentos"
+   description="Documentación PDF asociada al proyecto."
+   count={documents.length}
+   flush
+   actions={
+    canUpload ? (
+     <>
+      <input
+       ref={input}
+       hidden
+       type="file"
+       accept="application/pdf"
+       onChange={(e) => {
+        const f = e.target.files?.[0];
+        if (f) upload(f);
+       }}
+      />
+      <Button size="sm" disabled={busy} aria-busy={busy} onClick={() => input.current?.click()}>
+       {busy ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Paperclip strokeWidth={1.75} aria-hidden="true" />}
+       Adjuntar PDF
+      </Button>
+     </>
+    ) : null
+   }
+  >
+   {!documents.length ? (
+    <EmptyState compact icon={FileText} title="No hay documentos adjuntos" />
+   ) : (
+    <TableScroll label="Documentos del proyecto" minWidth={560}>
+     <table className={tableClasses.table}>
+      <thead className={tableClasses.thead}>
+       <tr className={tableClasses.headRow}>
+        <th scope="col" className={tableClasses.th}>Documento</th>
+        <th scope="col" className={cn(tableClasses.th, tableClasses.thNum)}>Tamaño</th>
+        <th scope="col" className={tableClasses.th}>Fecha</th>
+        <th scope="col" className={cn(tableClasses.th, tableClasses.thNum)}>
+         <span className="sr-only">Acciones</span>
+        </th>
+       </tr>
+      </thead>
+      <tbody className={tableClasses.tbody}>
+       {documents.map((d) => (
+        <tr key={d.id} className={tableClasses.row}>
+         <td className={tableClasses.td}>
+          <span className="flex min-w-0 items-center gap-2.5">
+           <FileText className="h-4 w-4 shrink-0 text-ink-muted" strokeWidth={1.75} aria-hidden="true" />
+           <span className="min-w-0 truncate font-semibold text-ink" title={d.file_name}>{d.file_name}</span>
+          </span>
+         </td>
+         <td className={cn(tableClasses.td, tableClasses.tdNum)}>{(d.file_size/1024).toFixed(0)} KB</td>
+         <td className={cn(tableClasses.td, tableClasses.tdDate)}>{new Date(d.created_at).toLocaleDateString("es-ES")}</td>
+         <td className={cn(tableClasses.td, tableClasses.tdActions)}>
+          <div className="flex justify-end gap-1">
+           <Button size="icon-sm" variant="ghost" onClick={() => open(d)} title="Abrir" aria-label={`Abrir ${d.file_name}`}>
+            <ExternalLink strokeWidth={1.75} aria-hidden="true" />
+           </Button>
+           {canDelete && (
+            <Button variant="destructiveSoft" size="icon-sm" disabled={busy} onClick={() => remove(d)} title="Eliminar" aria-label={`Eliminar ${d.file_name}`}>
+             <Trash2 strokeWidth={1.75} aria-hidden="true" />
+            </Button>
+           )}
+          </div>
+         </td>
+        </tr>
+       ))}
+      </tbody>
+     </table>
+    </TableScroll>
+   )}
+  </Panel>
+ );
 }

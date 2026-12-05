@@ -38,6 +38,8 @@ export const ROLE_LABELS: Record<string, string> = {
   accounting: "Administrativo",
   developer: "Developer",
   support: "Soporte",
+  human_resources: "Recursos Humanos",
+  employee: "Empleado",
 };
 
 export function roleLabel(code: string, fallback?: string) {

@@ -1,8 +1,19 @@
 import type { ReactNode } from "react";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
-import { Loader2 } from "lucide-react";
+import {
+  EmptyState as KitEmptyState,
+  InlineAlert,
+  LoadingState,
+  Page,
+  PageHeader as KitPageHeader,
+  Panel,
+  StatCard,
+  StatusBadge as KitStatusBadge,
+  TableScroll,
+  toneForStatus,
+} from "@/components/page";
+
+/** Utilidades y adaptadores del módulo de empresas al kit de página común. */
 
 export const normalize = (value: unknown) => String(value ?? "").trim().toLowerCase();
 
@@ -39,47 +50,121 @@ export const statusLabel = (value: unknown) => {
     aprobado: "Aprobado", approved: "Aprobada", rechazado: "Rechazado", rejected: "Rechazada",
     aceptado: "Aceptado", accepted: "Aceptado", pagada: "Pagada", pagado: "Pagado",
     vencida: "Vencida", borrador: "Borrador", cerrado: "Cerrado", abierto: "Abierto",
+    succeeded: "Pagado", failed: "Fallido", bloqueado: "Bloqueado", blocked: "Bloqueado",
+    in_review: "En revisión", trialing: "En prueba", past_due: "Pago atrasado",
   };
   return labels[status] || textValue(value);
 };
 
-const badgeClass = (value: unknown) => {
-  const status = normalize(value);
-  if (["activo", "active", "pagada", "pagado", "aceptado", "accepted", "aprobado", "approved"].includes(status)) return "border-emerald-200 bg-emerald-50 text-emerald-700";
-  if (["pendiente", "pending", "borrador", "pausado"].includes(status)) return "border-amber-200 bg-amber-50 text-amber-700";
-  if (["error", "rechazado", "rejected", "vencida", "cancelado", "cancelled", "inactivo", "inactive"].includes(status)) return "border-red-200 bg-red-50 text-red-700";
-  return "border-slate-200 bg-slate-50 text-slate-600";
-};
-
 export function StatusBadge({ value }: { value: unknown }) {
-  return <Badge variant="outline" className={`${badgeClass(value)} whitespace-nowrap font-semibold`}>{statusLabel(value)}</Badge>;
+  return <KitStatusBadge tone={toneForStatus(value)}>{statusLabel(value)}</KitStatusBadge>;
 }
 
 export function PageShell({ children }: { children: ReactNode }) {
-  return <div className="min-h-screen bg-[#F7F8FA] text-[#172033]"><div className="mx-auto w-full max-w-[1500px] space-y-6 p-5 sm:p-6 lg:p-8">{children}</div></div>;
+  return <Page>{children}</Page>;
 }
 
-export function PageHeader({ title, subtitle, action }: { title: string; subtitle: string; action?: ReactNode }) {
-  return <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between"><div><p className="text-xs font-semibold uppercase tracking-[0.14em] text-[#9AA2AE]">Operaciones</p><h1 className="mt-1 text-2xl font-semibold tracking-[-0.025em] text-[#172033] sm:text-3xl">{title}</h1><p className="mt-1 text-sm text-[#7B8594]">{subtitle}</p></div>{action}</div>;
+export function PageHeader({
+  title,
+  subtitle,
+  action,
+  back,
+  meta,
+}: {
+  title: string;
+  subtitle: string;
+  action?: ReactNode;
+  /** Aceptado por compatibilidad; el kit no pinta antetítulos. */
+  eyebrow?: string;
+  back?: { label: string; href?: string; onClick?: () => void };
+  meta?: ReactNode;
+}) {
+  return <KitPageHeader title={title} description={subtitle} actions={action} back={back} meta={meta} />;
 }
 
-export function PageLoading({ text = "Cargando empresas..." }: { text?: string }) {
-  return <Card className="border-slate-200 bg-white shadow-none"><div className="flex min-h-[420px] flex-col items-center justify-center"><Loader2 className="h-8 w-8 animate-spin text-[#1E3A8A]"/><p className="mt-4 text-sm font-medium text-slate-600">{text}</p></div></Card>;
+export function PageLoading({ text = "Cargando empresas…" }: { text?: string }) {
+  return (
+    <Panel flush>
+      <LoadingState variant="panel" label={text} />
+    </Panel>
+  );
 }
 
 export function ErrorBox({ message }: { message: string }) {
-  return <Card className="border-red-200 bg-red-50 shadow-none"><div className="p-4 text-sm text-red-700"><p className="font-semibold text-red-800">Se ha producido un error</p><p className="mt-1">{message}</p></div></Card>;
+  return <InlineAlert title="Se ha producido un error">{message}</InlineAlert>;
 }
 
-export function SummaryCard({ label, value, detail, icon }: { label: string; value: ReactNode; detail: string; icon: ReactNode }) {
-  return <Card className="border-slate-200 bg-white p-4 shadow-none"><div className="flex items-start justify-between gap-3"><div><p className="text-xs font-semibold uppercase tracking-wide text-slate-400">{label}</p><p className="mt-2 text-2xl font-bold tracking-tight text-slate-800">{value}</p><p className="mt-1 text-xs text-slate-400">{detail}</p></div><div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-[#1E3A8A]">{icon}</div></div></Card>;
+export function SummaryCard({
+  label,
+  value,
+  detail,
+  tone,
+}: {
+  label: string;
+  value: ReactNode;
+  detail: string;
+  tone?: "neutral" | "warning" | "danger";
+}) {
+  return <StatCard label={label} value={value} hint={detail} tone={tone} />;
 }
 
-export function Section({ title, icon, action, children }: { title: string; icon: ReactNode; action?: ReactNode; children: ReactNode }) {
-  return <section className="overflow-hidden rounded-xl border border-slate-200 bg-white"><div className="flex items-center justify-between gap-4 border-b border-slate-100 px-5 py-4"><div className="flex min-w-0 items-center gap-3"><div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#F4F7FB] text-[#1E3A8A]">{icon}</div><h2 className="truncate text-sm font-semibold text-[#263044]">{title}</h2></div>{action}</div>{children}</section>;
+export function Section({
+  title,
+  count,
+  description,
+  action,
+  toolbar,
+  children,
+}: {
+  title: string;
+  count?: number;
+  description?: ReactNode;
+  action?: ReactNode;
+  toolbar?: ReactNode;
+  children: ReactNode;
+}) {
+  return (
+    <Panel title={title} count={count} description={description} actions={action} toolbar={toolbar} flush>
+      {children}
+    </Panel>
+  );
 }
 
-export function EmptyState({ text }: { text: string }) { return <div className="px-5 py-10 text-center text-sm text-slate-400">{text}</div>; }
-export function DetailRow({ label, value }: { label: string; value: ReactNode }) { return <div className="min-w-0"><p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[#9AA2AE]">{label}</p><p className="mt-1 break-words text-sm text-[#344154]">{value}</p></div>; }
-export function TableShell({ children }: { children: ReactNode }) { return <div className="overflow-x-auto">{children}</div>; }
-export function ActionButton({ children, disabled, onClick, variant = "default" }: { children: ReactNode; disabled?: boolean; onClick: () => void; variant?: "default" | "outline" }) { return <Button type="button" variant={variant} disabled={disabled} onClick={onClick} className={variant === "default" ? "h-9 bg-[#1E3A8A] px-3 text-xs text-white shadow-none hover:bg-[#17306F]" : "h-9 border-[#E2E7ED] px-3 text-xs text-[#536074] shadow-none"}>{children}</Button>; }
+export function EmptyState({ text, action }: { text: string; action?: ReactNode }) {
+  return <KitEmptyState title={text} action={action} compact />;
+}
+
+export function DetailRow({ label, value }: { label: string; value: ReactNode }) {
+  return (
+    <div className="min-w-0">
+      <p className="m-label text-ink-muted">{label}</p>
+      <p className="mt-1 break-words text-sm text-ink [overflow-wrap:anywhere]">{value}</p>
+    </div>
+  );
+}
+
+export function TableShell({ children, minWidth = 720, label }: { children: ReactNode; minWidth?: number; label?: string }) {
+  return (
+    <TableScroll minWidth={minWidth} label={label}>
+      {children}
+    </TableScroll>
+  );
+}
+
+export function ActionButton({
+  children,
+  disabled,
+  onClick,
+  variant = "default",
+}: {
+  children: ReactNode;
+  disabled?: boolean;
+  onClick: () => void;
+  variant?: "default" | "outline";
+}) {
+  return (
+    <Button type="button" variant={variant === "default" ? "default" : "secondary"} disabled={disabled} onClick={onClick}>
+      {children}
+    </Button>
+  );
+}

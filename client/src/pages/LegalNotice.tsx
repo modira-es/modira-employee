@@ -1134,7 +1134,7 @@ export default function LegalNotice() {
 
   return (
     <div
-      className={`min-h-screen bg-[#F8FAFC] legal-page ${
+      className={`min-h-screen bg-canvas legal-page ${
         isScrolled ? "legal-scrolled" : "legal-top"
       }`}
     >
@@ -1156,7 +1156,7 @@ export default function LegalNotice() {
           CABECERA DE LA PÁGINA
           ======================================================== */}
 
-      <section className="pt-32 pb-14 md:pt-36 md:pb-16 bg-white border-b border-gray-100">
+      <section className="pt-32 pb-14 md:pt-36 md:pb-16 bg-surface border-b border-divider">
         <div className="container-lg mx-auto px-6 md:px-10 lg:px-12">
           <div className="max-w-5xl mx-auto">
             <button
@@ -1178,37 +1178,37 @@ export default function LegalNotice() {
       window.location.href = "/";
     }
   }}
-  className="inline-flex items-center gap-2 text-sm font-medium text-[#1E3A8A] hover:text-[#16306F] transition-colors mb-8"
+  className="inline-flex items-center gap-2 text-sm font-medium text-brand-ink hover:text-brand-ink transition-colors mb-8"
 >
   <ArrowLeft size={18} />
   Volver
 </button>
 
             <div className="max-w-4xl">
-              <p className="text-sm font-semibold uppercase tracking-wider text-[#1E3A8A] mb-3">
+              <p className="text-sm font-semibold uppercase tracking-wider text-brand-ink mb-3">
                 Área legal
               </p>
 
               <div className="flex items-start gap-4">
-                <div className="hidden sm:flex flex-shrink-0 w-12 h-12 rounded-xl bg-[#EFF6FF] items-center justify-center mt-1">
+                <div className="hidden sm:flex flex-shrink-0 w-12 h-12 rounded-xl bg-brand-soft items-center justify-center mt-1">
                   <FileText
                     size={24}
-                    className="text-[#1E3A8A]"
+                    className="text-brand-ink"
                   />
                 </div>
 
                 <div>
-                  <h1 className="text-4xl md:text-5xl font-bold tracking-tight text-[#1E3A8A] mb-5">
+                  <h1 className="text-4xl md:text-5xl font-bold tracking-tight text-brand-ink mb-5">
                     Aviso Legal
                   </h1>
 
-                  <p className="text-base md:text-lg text-gray-500 leading-relaxed max-w-3xl">
+                  <p className="text-base md:text-lg text-ink-muted leading-relaxed max-w-3xl">
                     Información sobre la titularidad, condiciones generales
                     de acceso, navegación y utilización del sitio web de
                     MODIRA, así como sobre sus contenidos y servicios.
                   </p>
 
-                  <div className="mt-6 text-sm text-gray-400">
+                  <div className="mt-6 text-sm text-ink-muted">
                     Última actualización: 14 de septiembre de 2026
                   </div>
                 </div>
@@ -1232,7 +1232,7 @@ export default function LegalNotice() {
 
             <aside className="hidden lg:block">
               <div className="sticky top-28">
-                <p className="text-xs font-semibold uppercase tracking-wider text-gray-400 mb-4">
+                <p className="text-xs font-semibold uppercase tracking-wider text-ink-muted mb-4">
                   Contenido
                 </p>
 
@@ -1241,9 +1241,9 @@ export default function LegalNotice() {
                     <a
                       key={section.id}
                       href={`#${section.id}`}
-                      className="group flex items-start gap-2 py-1.5 text-xs text-gray-500 hover:text-[#1E3A8A] transition-colors"
+                      className="group flex items-start gap-2 py-1.5 text-xs text-ink-muted hover:text-brand-ink transition-colors"
                     >
-                      <span className="w-6 flex-shrink-0 text-gray-400 group-hover:text-[#1E3A8A]">
+                      <span className="w-6 flex-shrink-0 text-ink-muted group-hover:text-brand-ink">
                         {section.number ? `${section.number}.` : ""}
                       </span>
 
@@ -1261,22 +1261,22 @@ export default function LegalNotice() {
                 ================================================== */}
 
             <div className="min-w-0">
-              <article className="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden">
+              <article className="bg-surface rounded-2xl border border-divider shadow-sm overflow-hidden">
                 <div className="px-6 py-8 md:px-10 md:py-12 lg:px-14">
 
-                  <div className="pb-10 mb-10 border-b border-gray-100">
-                    <p className="text-sm font-semibold text-[#1E3A8A] mb-2">
+                  <div className="pb-10 mb-10 border-b border-divider">
+                    <p className="text-sm font-semibold text-brand-ink mb-2">
                       AVISO LEGAL DE MODIRA
                     </p>
-                    <div className="grid sm:grid-cols-2 gap-2 text-sm leading-7 text-gray-500">
+                    <div className="grid sm:grid-cols-2 gap-2 text-sm leading-7 text-ink-muted">
                       <p>
-                        <span className="font-medium text-gray-700">
+                        <span className="font-medium text-ink-2">
                           Última actualización:
                         </span>{" "}
                         14 de septiembre de 2026
                       </p>
                       <p>
-                        <span className="font-medium text-gray-700">
+                        <span className="font-medium text-ink-2">
                           Versión:
                         </span>{" "}
                         1.0
@@ -1293,16 +1293,16 @@ export default function LegalNotice() {
                       >
                         <div className="flex items-start gap-4 mb-5">
                           <div
-                            className={`flex-shrink-0 w-9 h-9 rounded-lg bg-[#EFF6FF] flex items-center justify-center ${
+                            className={`flex-shrink-0 w-9 h-9 rounded-lg bg-brand-soft flex items-center justify-center ${
                               !section.number ? "opacity-60" : ""
                             }`}
                           >
-                            <span className="text-xs font-bold text-[#1E3A8A]">
+                            <span className="text-xs font-bold text-brand-ink">
                               {section.number || "•"}
                             </span>
                           </div>
 
-                          <h2 className="text-xl md:text-2xl font-bold text-[#1E3A8A] leading-tight pt-1">
+                          <h2 className="text-xl md:text-2xl font-bold text-brand-ink leading-tight pt-1">
                             {section.title}
                           </h2>
                         </div>
@@ -1313,21 +1313,21 @@ export default function LegalNotice() {
                               return (
                                 <div
                                   key={index}
-                                  className="rounded-xl border border-gray-100 bg-[#F8FAFC] overflow-hidden"
+                                  className="rounded-xl border border-divider bg-surface-2 overflow-hidden"
                                 >
                                   {block.info?.map(([label, value], infoIndex) => (
                                     <div
                                       key={`${label}-${infoIndex}`}
                                       className={`grid sm:grid-cols-[190px_1fr] gap-2 sm:gap-6 px-5 py-4 ${
                                         infoIndex !== block.info!.length - 1
-                                          ? "border-b border-gray-100"
+                                          ? "border-b border-divider"
                                           : ""
                                       }`}
                                     >
-                                      <span className="text-sm font-semibold text-gray-700">
+                                      <span className="text-sm font-semibold text-ink-2">
                                         {label}
                                       </span>
-                                      <span className="text-sm text-gray-500 break-words">
+                                      <span className="text-sm text-ink-muted break-words">
                                         {value}
                                       </span>
                                     </div>
@@ -1340,9 +1340,9 @@ export default function LegalNotice() {
                               return (
                                 <div
                                   key={index}
-                                  className="pt-5 mt-5 border-t border-gray-100"
+                                  className="pt-5 mt-5 border-t border-divider"
                                 >
-                                  <h3 className="text-base md:text-lg font-semibold text-[#1E3A8A] leading-7">
+                                  <h3 className="text-base md:text-lg font-semibold text-brand-ink leading-7">
                                     {block.text}
                                   </h3>
                                 </div>
@@ -1353,7 +1353,7 @@ export default function LegalNotice() {
                               return (
                                 <h3
                                   key={index}
-                                  className="text-base md:text-lg font-semibold text-gray-800 pt-2"
+                                  className="text-base md:text-lg font-semibold text-ink pt-2"
                                 >
                                   {block.text}
                                 </h3>
@@ -1364,9 +1364,9 @@ export default function LegalNotice() {
                               return (
                                 <div
                                   key={index}
-                                  className="flex items-start gap-3 text-[15px] md:text-base text-gray-600 leading-7"
+                                  className="flex items-start gap-3 text-[15px] md:text-base text-ink-2 leading-7"
                                 >
-                                  <span className="mt-[11px] w-1.5 h-1.5 rounded-full bg-[#1E3A8A] flex-shrink-0" />
+                                  <span className="mt-[11px] w-1.5 h-1.5 rounded-full bg-brand flex-shrink-0" />
                                   <span>{block.text}</span>
                                 </div>
                               );
@@ -1384,9 +1384,9 @@ export default function LegalNotice() {
                               return (
                                 <div
                                   key={index}
-                                  className="flex items-start gap-3 text-[15px] md:text-base text-gray-600 leading-7"
+                                  className="flex items-start gap-3 text-[15px] md:text-base text-ink-2 leading-7"
                                 >
-                                  <span className="font-medium text-gray-500 min-w-5">
+                                  <span className="font-medium text-ink-muted min-w-5">
                                     {number}.
                                   </span>
                                   <span>{block.text}</span>
@@ -1397,7 +1397,7 @@ export default function LegalNotice() {
                             return (
                               <p
                                 key={index}
-                                className="text-[15px] md:text-base text-gray-600 leading-7"
+                                className="text-[15px] md:text-base text-ink-2 leading-7"
                               >
                                 {block.text}
                               </p>
@@ -1408,8 +1408,8 @@ export default function LegalNotice() {
                     ))}
                   </div>
 
-                  <div className="mt-16 pt-8 border-t border-gray-100">
-                    <p className="text-sm text-gray-400 leading-6">
+                  <div className="mt-16 pt-8 border-t border-divider">
+                    <p className="text-sm text-ink-muted leading-6">
                       Versión 1.0 · Elaborado el 14 de septiembre de 2026.
                     </p>
                   </div>

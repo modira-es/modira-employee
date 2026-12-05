@@ -32,7 +32,7 @@ export type MaintenanceData = {
 };
 
 export type MaintenancePermissions = {
-  canRead: boolean; canCreate: boolean; canUpdate: boolean; canDelete: boolean; canManageProposals: boolean; canCreateInvoice: boolean; canUpdateInvoice: boolean;
+  canRead: boolean; canCreate: boolean; canUpdate: boolean; canDelete: boolean; canManageProposals: boolean; canReadProposals: boolean; canCreateInvoice: boolean; canUpdateInvoice: boolean;
 };
 
 export type MaintenanceProps = { basePath?: string; onMenuNavigate?: (id:string)=>void };

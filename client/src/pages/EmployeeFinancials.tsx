@@ -1,26 +1,44 @@
+import { csvSafeCell } from "@/lib/csv";
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { Button } from "@/components/ui/button";
 import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/lib/supabase";
+import { cn } from "@/lib/utils";
 import {
   ArrowDown,
   ArrowUp,
-  ArrowUpRight,
-  CalendarDays,
-  CheckCircle2,
+  ArrowUpDown,
   ChevronDown,
-  CircleDollarSign,
+  ChevronRight,
   Download,
   FileText,
   Filter,
-  Loader2,
-  RefreshCw,
-  Search,
-  SlidersHorizontal,
   WalletCards,
   X,
-  XCircle,
 } from "lucide-react";
-import { Badge } from "@/components/ui/badge";
+import {
+  DescriptionList,
+  EmptyState,
+  FilterSelect,
+  InlineAlert,
+  LoadingState,
+  Page,
+  PageHeader,
+  Panel,
+  RefreshButton,
+  SearchField,
+  StatCard,
+  StatGrid,
+  StatusBadge,
+  TableScroll,
+  ViewTabs,
+  inputClass,
+  splitClass,
+  splitMainClass,
+  splitSideClass,
+  tableClasses,
+  type Tone,
+} from "@/components/page";
 
 interface ProjectRow {
   id: string;
@@ -158,22 +176,14 @@ function statusLabel(value?: string | null) {
   return value?.trim() || "Sin estado";
 }
 
-function statusClass(value?: string | null) {
+function statusTone(value?: string | null): Tone {
   const status = normalizeStatus(value);
 
-  if (status === "pagada") {
-    return "border-none bg-emerald-50 text-emerald-700 hover:bg-emerald-50";
-  }
+  if (status === "pagada") return "success";
+  if (status === "vencida") return "danger";
+  if (status === "cancelada") return "neutral";
 
-  if (status === "vencida") {
-    return "border-none bg-red-50 text-red-700 hover:bg-red-50";
-  }
-
-  if (status === "cancelada") {
-    return "border-none bg-slate-100 text-slate-600 hover:bg-slate-100";
-  }
-
-  return "border-none bg-amber-50 text-amber-700 hover:bg-amber-50";
+  return "warning";
 }
 
 function dateOnly(value?: string | null) {
@@ -223,8 +233,7 @@ function paymentEuros(payment: PaymentRow) {
 }
 
 function csvEscape(value: unknown) {
-  const text = String(value ?? "");
-  return `"${text.replace(/"/g, '""')}"`;
+  return csvSafeCell(value);
 }
 
 function getPresetDates(preset: Exclude<PeriodPreset, "all" | "custom">) {
@@ -246,7 +255,7 @@ function getPresetDates(preset: Exclude<PeriodPreset, "all" | "custom">) {
 }
 
 export default function EmployeeFinancials() {
-  const { user } = useAuth();
+  const { user, hasPermission } = useAuth();
 
   const [invoices, setInvoices] = useState<InvoiceRow[]>([]);
   const [projects, setProjects] = useState<ProjectRow[]>([]);
@@ -304,39 +313,15 @@ export default function EmployeeFinancials() {
       setError("");
 
       try {
-        const expensePermissionResult = await supabase.rpc(
-          "current_worker_has_permission",
-          { p_permission_code: "expenses.read" }
-        );
-        const mayReadExpenses =
-          !expensePermissionResult.error && expensePermissionResult.data === true;
+        // Permiso efectivo desde AuthContext; la RLS de expenses exige expenses.read.
+        const mayReadExpenses = hasPermission("expenses.read");
 
         const [invoiceResult, projectResult, companyResult, paymentResult, expenseResult, supplierResult, categoryResult] =
           await Promise.all([
             supabase
               .from("invoices")
               .select(
-                [
-                  "id",
-                  "company_id",
-                  "project_id",
-                  "numero_factura",
-                  "monto",
-                  "subtotal",
-                  "iva_aplicado",
-                  "iva_porcentaje",
-                  "iva_importe",
-                  "irpf_aplicado",
-                  "irpf_porcentaje",
-                  "irpf_importe",
-                  "importe_a_pagar",
-                  "estado",
-                  "fecha_emision",
-                  "fecha_vencimiento",
-                  "fecha_pago",
-                  "descripcion",
-                  "created_at",
-                ].join(", ")
+                "id, company_id, project_id, numero_factura, monto, subtotal, iva_aplicado, iva_porcentaje, iva_importe, irpf_aplicado, irpf_porcentaje, irpf_importe, importe_a_pagar, estado, fecha_emision, fecha_vencimiento, fecha_pago, descripcion, created_at"
               )
               .order("fecha_emision", { ascending: false }),
 
@@ -399,7 +384,7 @@ export default function EmployeeFinancials() {
         setRefreshing(false);
       }
     },
-    [user?.id]
+    [user?.id, hasPermission]
   );
 
   useEffect(() => {
@@ -843,909 +828,847 @@ export default function EmployeeFinancials() {
     ["custom", "Personalizado"],
   ];
 
+  const [view, setView] = useState<"summary" | "invoices" | "expenses">("summary");
+
+  // Serie mensual (presentación): base de facturas no canceladas y base de
+  // gastos computables, con los mismos filtros y periodo que el resto.
+  const monthlySeries = useMemo(() => {
+    const buckets = new Map<string, { income: number; expense: number }>();
+    const bucket = (key: string) => {
+      let entry = buckets.get(key);
+      if (!entry) {
+        entry = { income: 0, expense: 0 };
+        buckets.set(key, entry);
+      }
+      return entry;
+    };
+
+    filteredInvoices
+      .filter((invoice) => !isCancelled(invoice))
+      .forEach((invoice) => {
+        const key = dateOnly(invoice.fecha_emision || invoice.created_at).slice(0, 7);
+        if (key) bucket(key).income += numberValue(invoice.subtotal);
+      });
+
+    if (canReadExpenses) {
+      filteredExpenses.filter(isExpenseIncludedInResult).forEach((expense) => {
+        const key = dateOnly(expense.expense_date || expense.created_at).slice(0, 7);
+        if (key) bucket(key).expense += numberValue(expense.subtotal);
+      });
+    }
+
+    const monthFormat = new Intl.DateTimeFormat("es-ES", { month: "short", year: "2-digit" });
+    return Array.from(buckets.entries())
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([key, values]) => ({
+        key,
+        label: monthFormat.format(new Date(`${key}-01T00:00:00`)).replace(".", ""),
+        ...values,
+      }));
+  }, [filteredInvoices, filteredExpenses, canReadExpenses]);
+
+  const chartMax = useMemo(
+    () => Math.max(0, ...monthlySeries.map((month) => Math.max(month.income, month.expense))),
+    [monthlySeries]
+  );
+
+  // Clientes por base facturada (facturas no canceladas del filtro actual).
+  const clientRanking = useMemo(() => {
+    const map = new Map<string, { id: string; name: string; count: number; base: number; pending: number }>();
+    filteredInvoices
+      .filter((invoice) => !isCancelled(invoice))
+      .forEach((invoice) => {
+        const id = invoice.company_id || "none";
+        const entry = map.get(id) || {
+          id,
+          name: invoice.company_id
+            ? companyById.get(invoice.company_id)?.company_name || "Sin nombre"
+            : "Sin empresa",
+          count: 0,
+          base: 0,
+          pending: 0,
+        };
+        entry.count += 1;
+        entry.base += numberValue(invoice.subtotal);
+        entry.pending += outstanding(invoice);
+        map.set(id, entry);
+      });
+    return Array.from(map.values()).sort((a, b) => b.base - a.base);
+  }, [filteredInvoices, companyById]);
+
+  const margin =
+    financialSummary.subtotal !== 0
+      ? financialSummary.operatingResult / financialSummary.subtotal
+      : null;
+
+  const percent = new Intl.NumberFormat("es-ES", {
+    style: "percent",
+    maximumFractionDigits: 1,
+  });
+
   if (loading) {
-    return (
-      <main className="min-h-full bg-[#F5F7FA] px-4 py-8 sm:px-6 lg:px-8">
-        <div className="mx-auto flex min-h-[60vh] max-w-[1500px] items-center justify-center">
-          <div className="flex flex-col items-center gap-3 text-[#687386]">
-            <Loader2 className="h-7 w-7 animate-spin text-[#1E3A8A]" />
-            <p className="text-sm">Cargando información financiera…</p>
-          </div>
-        </div>
-      </main>
-    );
+    return <LoadingState variant="page" label="Cargando información financiera…" />;
   }
 
+  const sortHeader = (key: SortKey, label: string, numeric = false) => {
+    const active = sortKey === key;
+    const Icon = active ? (sortAsc ? ArrowUp : ArrowDown) : ArrowUpDown;
+    return (
+      <th
+        key={key}
+        scope="col"
+        aria-sort={active ? (sortAsc ? "ascending" : "descending") : "none"}
+        className={cn(tableClasses.th, numeric && tableClasses.thNum)}
+      >
+        <button
+          type="button"
+          onClick={() => toggleSort(key)}
+          className={cn(
+            "-mx-2 inline-flex h-8 items-center gap-1 rounded-md px-2 uppercase outline-none hover:bg-surface-3 hover:text-ink focus-visible:ring-[3px] focus-visible:ring-focus/40",
+            active && "text-ink"
+          )}
+        >
+          {label}
+          <Icon
+            className={cn("h-3.5 w-3.5", !active && "text-ink-faint")}
+            strokeWidth={1.75}
+            aria-hidden="true"
+          />
+        </button>
+      </th>
+    );
+  };
+
+  const showAdvancedFilters = filtersOpen || periodPreset === "custom";
+
+  const filterToolbar = (
+    <>
+      <SearchField
+        value={search}
+        onChange={setSearch}
+        label="Buscar en finanzas"
+        placeholder="Buscar factura, gasto, proyecto, empresa o proveedor…"
+      />
+      <FilterSelect
+        label="Empresa"
+        value={companyFilter}
+        onChange={setCompanyFilter}
+        options={[
+          { value: "all", label: "Todas las empresas" },
+          ...companies.map((company) => ({
+            value: company.id,
+            label: company.company_name || "Sin nombre",
+          })),
+        ]}
+      />
+      <FilterSelect
+        label="Proyecto"
+        value={projectFilter}
+        onChange={setProjectFilter}
+        options={[
+          { value: "all", label: "Todos los proyectos" },
+          ...projects.map((project) => ({ value: project.id, label: project.nombre })),
+        ]}
+      />
+      <FilterSelect
+        label="Estado"
+        value={statusFilter}
+        onChange={setStatusFilter}
+        options={[
+          { value: "all", label: "Todos los estados" },
+          { value: "pendiente", label: "Pendiente" },
+          { value: "pagada", label: "Pagada" },
+          { value: "vencida", label: "Vencida" },
+          { value: "cancelada", label: "Cancelada" },
+        ]}
+      />
+      <Button
+        type="button"
+        variant="secondary"
+        onClick={() => setFiltersOpen((open) => !open)}
+        aria-expanded={showAdvancedFilters}
+      >
+        <Filter strokeWidth={1.75} aria-hidden="true" />
+        Más filtros
+        {activeFiltersCount > 0 ? (
+          <span className="rounded-sm bg-brand-soft px-1.5 text-xs font-semibold leading-[18px] tabular-nums text-brand-ink">
+            {activeFiltersCount}
+          </span>
+        ) : null}
+      </Button>
+      {activeFiltersCount > 0 ? (
+        <Button type="button" variant="tertiary" onClick={clearFilters} className="ml-auto">
+          <X strokeWidth={1.75} aria-hidden="true" />
+          Limpiar filtros
+        </Button>
+      ) : null}
+
+      {showAdvancedFilters ? (
+        <div className="flex w-full basis-full flex-wrap items-center gap-2 border-t border-divider pt-3">
+          <span className="text-xs text-ink-muted">Fiscalidad y fechas:</span>
+          <FilterSelect
+            label="IVA"
+            value={ivaFilter}
+            onChange={setIvaFilter}
+            options={[
+              { value: "all", label: "IVA: todos" },
+              { value: "applied", label: "IVA aplicado" },
+              { value: "not_applied", label: "IVA no aplicado" },
+            ]}
+          />
+          <FilterSelect
+            label="IRPF"
+            value={irpfFilter}
+            onChange={setIrpfFilter}
+            options={[
+              { value: "all", label: "IRPF: todos" },
+              { value: "applied", label: "IRPF aplicado" },
+              { value: "not_applied", label: "IRPF no aplicado" },
+            ]}
+          />
+          <label className="flex items-center gap-2 text-xs text-ink-muted">
+            Desde
+            <input
+              type="date"
+              value={customStart}
+              onChange={(event) => {
+                setCustomStart(event.target.value);
+                setPeriodPreset("custom");
+              }}
+              className={cn(inputClass, "w-auto")}
+            />
+          </label>
+          <label className="flex items-center gap-2 text-xs text-ink-muted">
+            Hasta
+            <input
+              type="date"
+              value={customEnd}
+              onChange={(event) => {
+                setCustomEnd(event.target.value);
+                setPeriodPreset("custom");
+              }}
+              className={cn(inputClass, "w-auto")}
+            />
+          </label>
+        </div>
+      ) : null}
+    </>
+  );
+
+  const ivaDetail = (invoice: InvoiceRow) =>
+    invoice.iva_aplicado
+      ? `${numberValue(invoice.iva_porcentaje).toLocaleString("es-ES")} %`
+      : "No aplicado";
+
+  const irpfDetail = (invoice: InvoiceRow) =>
+    invoice.irpf_aplicado
+      ? `${numberValue(invoice.irpf_porcentaje).toLocaleString("es-ES")} %`
+      : "No aplicado";
+
+  const breakdownRows: Array<{ label: string; hint: string; value: number; tone?: Tone; strong?: boolean }> = [
+    { label: "Base imponible", hint: "Valor antes de IVA", value: financialSummary.subtotal },
+    { label: "IVA", hint: "IVA repercutido", value: financialSummary.iva },
+    { label: "IRPF", hint: "Retenciones registradas", value: financialSummary.irpf },
+    { label: "Total facturado", hint: "Base + IVA", value: financialSummary.total, strong: true },
+    { label: "Importe a pagar", hint: "Total − IRPF", value: financialSummary.payable },
+    {
+      label: "A cobrar",
+      hint: `${integer.format(financialSummary.paidCount)} pagadas`,
+      value: financialSummary.pending,
+      tone: financialSummary.pending > 0 ? "warning" : undefined,
+    },
+    { label: "Cobrado", hint: "Pagos con éxito registrados", value: financialSummary.collected },
+    ...(canReadExpenses
+      ? [
+          {
+            label: "Gastos computables",
+            hint: `Base ${money(financialSummary.expenseBase)} · aprobados, pendientes de pago o pagados`,
+            value: financialSummary.expenseTotal,
+          },
+          {
+            label: "Resultado estimado",
+            hint: "Base de ingresos − base de gastos",
+            value: financialSummary.operatingResult,
+            tone: (financialSummary.operatingResult < 0 ? "danger" : "success") as Tone,
+            strong: true,
+          },
+        ]
+      : []),
+  ];
+
+  const toneText: Partial<Record<Tone, string>> = {
+    success: "text-success",
+    warning: "text-warning",
+    danger: "text-danger",
+  };
+
+  const invoicesEmpty =
+    invoices.length === 0 ? (
+      <EmptyState
+        icon={FileText}
+        title="Todavía no hay facturas"
+        description="Cuando se emitan facturas aparecerán aquí con su desglose fiscal."
+      />
+    ) : (
+      <EmptyState
+        icon={FileText}
+        title="No hay registros financieros"
+        description="No se han encontrado facturas con los filtros seleccionados."
+        action={
+          <Button type="button" variant="tertiary" onClick={clearFilters}>
+            <X strokeWidth={1.75} aria-hidden="true" />
+            Limpiar filtros
+          </Button>
+        }
+      />
+    );
+
+  const tabs: Array<{ value: "summary" | "invoices" | "expenses"; label: string; count?: number }> = [
+    { value: "summary", label: "Resumen" },
+    { value: "invoices", label: "Facturas", count: filteredInvoices.length },
+    ...(canReadExpenses
+      ? [{ value: "expenses" as const, label: "Gastos", count: filteredExpenses.length }]
+      : []),
+  ];
+
   return (
-    <main className="min-h-full bg-[#F5F7FA] px-4 py-7 sm:px-6 lg:px-8">
-      <div className="mx-auto max-w-[1500px]">
-        <header className="mb-7 flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
-          <div>
-            <button
-              type="button"
-              onClick={() => navigate("/")}
-              className="mb-3 inline-flex items-center gap-1.5 text-xs font-medium text-[#7B8494] transition hover:text-[#1E3A8A]"
-            >
-              ← Inicio
-            </button>
-
-            <div className="flex items-center gap-3">
-              <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-[#EAF0FF] text-[#1E3A8A]">
-                <CircleDollarSign className="h-5 w-5" />
-              </div>
-
-              <div>
-                <h1 className="text-[29px] font-semibold tracking-[-0.035em] text-[#172033]">
-                  Finanzas
-                </h1>
-                <p className="mt-0.5 text-sm text-[#707A8B]">
-                  Visión económica consolidada de ingresos, gastos, impuestos y cobros.
-                </p>
-              </div>
-            </div>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="relative">
-              <button
-                type="button"
-                onClick={() => setPeriodMenuOpen((open) => !open)}
-                className="inline-flex h-10 items-center gap-2 rounded-lg border border-[#DDE3EC] bg-white px-3.5 text-sm font-medium text-[#465166] transition hover:border-[#C9D2E0]"
-              >
-                <CalendarDays className="h-4 w-4 text-[#6F7A8C]" />
-                {periodLabel}
-                <ChevronDown className="h-3.5 w-3.5 text-[#929AAA]" />
-              </button>
-
-              {periodMenuOpen ? (
-                <div className="absolute right-0 z-30 mt-2 w-52 overflow-hidden rounded-lg border border-[#E0E5ED] bg-white p-1 shadow-lg">
-                  {periodOptions.map(([value, label]) => (
-                    <button
-                      key={value}
-                      type="button"
-                      onClick={() => {
-                        setPeriodPreset(value);
-                        setPeriodMenuOpen(false);
-                      }}
-                      className={`w-full rounded-md px-3 py-2 text-left text-sm ${
-                        periodPreset === value
-                          ? "bg-[#F1F5FF] font-medium text-[#1E3A8A]"
-                          : "text-[#596477] hover:bg-[#F7F8FB]"
-                      }`}
-                    >
-                      {label}
-                    </button>
-                  ))}
-                </div>
-              ) : null}
-            </div>
-
-            <button
-              type="button"
-              onClick={() => setFiltersOpen((open) => !open)}
-              className="inline-flex h-10 items-center gap-2 rounded-lg border border-[#DDE3EC] bg-white px-3.5 text-sm font-medium text-[#465166] transition hover:border-[#C9D2E0]"
-            >
-              <SlidersHorizontal className="h-4 w-4" />
-              Filtros
-              {activeFiltersCount > 0 ? (
-                <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-[#1E3A8A] px-1.5 text-[10px] font-bold text-white">
-                  {activeFiltersCount}
-                </span>
-              ) : null}
-            </button>
-
-            <button
-              type="button"
-              onClick={() => void loadData(true)}
-              disabled={refreshing}
-              className="inline-flex h-10 items-center gap-2 rounded-lg border border-[#DDE3EC] bg-white px-3.5 text-sm font-medium text-[#465166] transition hover:border-[#C9D2E0] disabled:opacity-60"
-            >
-              <RefreshCw
-                className={`h-4 w-4 ${
-                  refreshing ? "animate-spin" : ""
-                }`}
-              />
-              Actualizar
-            </button>
-
-            <button
+    <Page>
+      <PageHeader
+        back={{ label: "Inicio", onClick: () => navigate("/") }}
+        title="Finanzas"
+        description={`Visión económica consolidada de ingresos, gastos, impuestos y cobros · ${periodLabel}.`}
+        actions={
+          <>
+            <FilterSelect
+              label="Periodo"
+              value={periodPreset}
+              onChange={(value) => setPeriodPreset(value as PeriodPreset)}
+              options={periodOptions.map(([value, label]) => ({
+                value,
+                label: value === "custom" && periodPreset === "custom" ? periodLabel : label,
+              }))}
+            />
+            <RefreshButton onClick={() => void loadData(true)} loading={refreshing} />
+            <Button
               type="button"
               onClick={exportCsv}
               disabled={!filteredInvoices.length && !filteredExpenses.length}
-              className="inline-flex h-10 items-center gap-2 rounded-lg bg-[#1E3A8A] px-4 text-sm font-semibold text-white transition hover:bg-[#193273] disabled:cursor-not-allowed disabled:opacity-50"
             >
-              <Download className="h-4 w-4" />
+              <Download strokeWidth={1.75} aria-hidden="true" />
               Exportar
-            </button>
-          </div>
-        </header>
+            </Button>
+          </>
+        }
+      />
 
-        {error ? (
-          <div className="mb-6 flex items-start gap-3 border-b border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
-            <XCircle className="mt-0.5 h-4 w-4 shrink-0" />
-            <div>
-              <p className="font-medium">No se ha podido cargar todo.</p>
-              <p className="mt-0.5 text-xs text-amber-700">{error}</p>
-            </div>
-          </div>
-        ) : null}
+      {error ? (
+        <InlineAlert tone="warning" title="No se ha podido cargar todo.">
+          {error}
+        </InlineAlert>
+      ) : null}
 
-        {filtersOpen ? (
-          <section className="mb-6 border-y border-[#E2E7EE] bg-white px-5 py-5 sm:px-6">
-            <div className="mb-5 flex items-center justify-between">
-              <div>
-                <p className="text-sm font-semibold text-[#263044]">
-                  Filtros financieros
-                </p>
-                <p className="mt-0.5 text-xs text-[#8A93A3]">
-                  Combina empresa, proyecto, estado y fiscalidad.
-                </p>
-              </div>
-
-              <button
-                type="button"
-                onClick={clearFilters}
-                className="inline-flex items-center gap-1.5 text-xs font-medium text-[#6C7789] hover:text-[#1E3A8A]"
-              >
-                <X className="h-3.5 w-3.5" />
-                Limpiar
-              </button>
-            </div>
-
-            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
-              <label className="block">
-                <span className="mb-1.5 block text-xs font-medium text-[#6D7789]">
-                  Empresa
-                </span>
-                <select
-                  value={companyFilter}
-                  onChange={(event) =>
-                    setCompanyFilter(event.target.value)
-                  }
-                  className="h-10 w-full rounded-lg border border-[#DDE3EC] bg-white px-3 text-sm text-[#465166] outline-none focus:border-[#AAB9D5]"
-                >
-                  <option value="all">Todas</option>
-                  {companies.map((company) => (
-                    <option key={company.id} value={company.id}>
-                      {company.company_name || "Sin nombre"}
-                    </option>
-                  ))}
-                </select>
-              </label>
-
-              <label className="block">
-                <span className="mb-1.5 block text-xs font-medium text-[#6D7789]">
-                  Proyecto
-                </span>
-                <select
-                  value={projectFilter}
-                  onChange={(event) =>
-                    setProjectFilter(event.target.value)
-                  }
-                  className="h-10 w-full rounded-lg border border-[#DDE3EC] bg-white px-3 text-sm text-[#465166] outline-none focus:border-[#AAB9D5]"
-                >
-                  <option value="all">Todos</option>
-                  {projects.map((project) => (
-                    <option key={project.id} value={project.id}>
-                      {project.nombre}
-                    </option>
-                  ))}
-                </select>
-              </label>
-
-              <label className="block">
-                <span className="mb-1.5 block text-xs font-medium text-[#6D7789]">
-                  Estado
-                </span>
-                <select
-                  value={statusFilter}
-                  onChange={(event) =>
-                    setStatusFilter(event.target.value)
-                  }
-                  className="h-10 w-full rounded-lg border border-[#DDE3EC] bg-white px-3 text-sm text-[#465166] outline-none focus:border-[#AAB9D5]"
-                >
-                  <option value="all">Todos</option>
-                  <option value="pendiente">Pendiente</option>
-                  <option value="pagada">Pagada</option>
-                  <option value="vencida">Vencida</option>
-                  <option value="cancelada">Cancelada</option>
-                </select>
-              </label>
-
-              <label className="block">
-                <span className="mb-1.5 block text-xs font-medium text-[#6D7789]">
-                  IVA
-                </span>
-                <select
-                  value={ivaFilter}
-                  onChange={(event) => setIvaFilter(event.target.value)}
-                  className="h-10 w-full rounded-lg border border-[#DDE3EC] bg-white px-3 text-sm text-[#465166] outline-none focus:border-[#AAB9D5]"
-                >
-                  <option value="all">Todos</option>
-                  <option value="applied">Aplicado</option>
-                  <option value="not_applied">No aplicado</option>
-                </select>
-              </label>
-
-              <label className="block">
-                <span className="mb-1.5 block text-xs font-medium text-[#6D7789]">
-                  IRPF
-                </span>
-                <select
-                  value={irpfFilter}
-                  onChange={(event) =>
-                    setIrpfFilter(event.target.value)
-                  }
-                  className="h-10 w-full rounded-lg border border-[#DDE3EC] bg-white px-3 text-sm text-[#465166] outline-none focus:border-[#AAB9D5]"
-                >
-                  <option value="all">Todos</option>
-                  <option value="applied">Aplicado</option>
-                  <option value="not_applied">No aplicado</option>
-                </select>
-              </label>
-
-              <div className="grid grid-cols-2 gap-2">
-                <label className="block">
-                  <span className="mb-1.5 block text-xs font-medium text-[#6D7789]">
-                    Desde
-                  </span>
-                  <input
-                    type="date"
-                    value={customStart}
-                    onChange={(event) => {
-                      setCustomStart(event.target.value);
-                      setPeriodPreset("custom");
-                    }}
-                    className="h-10 w-full rounded-lg border border-[#DDE3EC] bg-white px-2.5 text-xs text-[#465166] outline-none focus:border-[#AAB9D5]"
-                  />
-                </label>
-
-                <label className="block">
-                  <span className="mb-1.5 block text-xs font-medium text-[#6D7789]">
-                    Hasta
-                  </span>
-                  <input
-                    type="date"
-                    value={customEnd}
-                    onChange={(event) => {
-                      setCustomEnd(event.target.value);
-                      setPeriodPreset("custom");
-                    }}
-                    className="h-10 w-full rounded-lg border border-[#DDE3EC] bg-white px-2.5 text-xs text-[#465166] outline-none focus:border-[#AAB9D5]"
-                  />
-                </label>
-              </div>
-            </div>
-          </section>
-        ) : null}
-
-        <section className={`mb-7 grid gap-4 sm:grid-cols-2 ${canReadExpenses ? "xl:grid-cols-8" : "xl:grid-cols-6"}`}>
-          <div className="border-b border-[#E1E6ED] pb-4">
-            <p className="text-xs font-medium uppercase tracking-[0.08em] text-[#8A93A3]">
-              Facturas
-            </p>
-            <p className="mt-1 text-2xl font-semibold tracking-[-0.03em] text-[#172033]">
-              {integer.format(financialSummary.invoiceCount)}
-            </p>
-            <p className="mt-1 text-xs text-[#929AAA]">
-              {integer.format(financialSummary.projectCount)} proyectos
-            </p>
-          </div>
-
-          <div className="border-b border-[#E1E6ED] pb-4">
-            <p className="text-xs font-medium uppercase tracking-[0.08em] text-[#8A93A3]">
-              Base imponible
-            </p>
-            <p className="mt-1 text-2xl font-semibold tracking-[-0.03em] text-[#172033]">
-              {money(financialSummary.subtotal)}
-            </p>
-            <p className="mt-1 text-xs text-[#929AAA]">
-              Valor antes de IVA
-            </p>
-          </div>
-
-          <div className="border-b border-[#E1E6ED] pb-4">
-            <p className="text-xs font-medium uppercase tracking-[0.08em] text-[#8A93A3]">
-              IVA
-            </p>
-            <p className="mt-1 text-2xl font-semibold tracking-[-0.03em] text-[#172033]">
-              {money(financialSummary.iva)}
-            </p>
-            <p className="mt-1 text-xs text-[#929AAA]">
-              IVA repercutido
-            </p>
-          </div>
-
-          <div className="border-b border-[#E1E6ED] pb-4">
-            <p className="text-xs font-medium uppercase tracking-[0.08em] text-[#8A93A3]">
-              IRPF
-            </p>
-            <p className="mt-1 text-2xl font-semibold tracking-[-0.03em] text-[#172033]">
-              {money(financialSummary.irpf)}
-            </p>
-            <p className="mt-1 text-xs text-[#929AAA]">
-              Retenciones registradas
-            </p>
-          </div>
-
-          <div className="border-b border-[#E1E6ED] pb-4">
-            <p className="text-xs font-medium uppercase tracking-[0.08em] text-[#8A93A3]">
-              Total facturado
-            </p>
-            <p className="mt-1 text-2xl font-semibold tracking-[-0.03em] text-[#172033]">
-              {money(financialSummary.total)}
-            </p>
-            <p className="mt-1 text-xs text-[#929AAA]">
-              Base + IVA
-            </p>
-          </div>
-
-          <div className="border-b border-[#E1E6ED] pb-4">
-            <p className="text-xs font-medium uppercase tracking-[0.08em] text-[#8A93A3]">
-              A cobrar
-            </p>
-            <p className="mt-1 text-2xl font-semibold tracking-[-0.03em] text-[#1E3A8A]">
-              {money(financialSummary.pending)}
-            </p>
-            <p className="mt-1 text-xs text-[#929AAA]">
-              {integer.format(financialSummary.paidCount)} pagadas
-            </p>
-          </div>
-
-          {canReadExpenses ? (
-            <>
-              <div className="border-b border-[#E1E6ED] pb-4">
-                <p className="text-xs font-medium uppercase tracking-[0.08em] text-[#8A93A3]">Gastos computables</p>
-                <p className="mt-1 text-2xl font-semibold tracking-[-0.03em] text-[#172033]">{money(financialSummary.expenseTotal)}</p>
-                <p className="mt-1 text-xs text-[#929AAA]">Aprobados, pendientes de pago o pagados</p>
-              </div>
-              <div className="border-b border-[#E1E6ED] pb-4">
-                <p className="text-xs font-medium uppercase tracking-[0.08em] text-[#8A93A3]">Resultado estimado</p>
-                <p className={`mt-1 text-2xl font-semibold tracking-[-0.03em] ${financialSummary.operatingResult < 0 ? "text-red-700" : "text-emerald-700"}`}>{money(financialSummary.operatingResult)}</p>
-                <p className="mt-1 text-xs text-[#929AAA]">Base de ingresos − base de gastos</p>
-              </div>
-            </>
-          ) : null}
-        </section>
-
-        <section className="mb-7 border-y border-[#E1E6ED] bg-white">
-          <div className="flex flex-col gap-4 border-b border-[#EDF0F4] px-5 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6">
-            <div>
-              <h2 className="text-[17px] font-semibold text-[#172033]">
-                Registro financiero
-              </h2>
-              <p className="mt-1 text-xs text-[#8A93A3]">
-                {integer.format(filteredInvoices.length)} facturas · importes calculados a partir de la información fiscal de cada factura.
-              </p>
-            </div>
-
-            <div className="relative w-full sm:w-72">
-              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#9AA2B0]" />
-              <input
-                value={search}
-                onChange={(event) => setSearch(event.target.value)}
-                placeholder="Buscar factura, gasto, proyecto, empresa o proveedor…"
-                className="h-10 w-full rounded-lg border border-[#DDE3EC] bg-white pl-9 pr-3 text-sm text-[#465166] outline-none placeholder:text-[#A1A8B4] focus:border-[#AAB9D5]"
-              />
-            </div>
-          </div>
-
-          <div className="hidden overflow-x-auto lg:block">
-            <table className="w-full min-w-[1180px] border-collapse">
-              <thead>
-                <tr className="border-b border-[#E8ECF1] text-left">
-                  {[
-                    ["date", "Fecha"],
-                    ["project", "Proyecto"],
-                    ["company", "Empresa"],
-                    ["subtotal", "Base"],
-                    ["iva", "IVA"],
-                    ["irpf", "IRPF"],
-                    ["total", "Total"],
-                    ["payable", "A pagar"],
-                  ].map(([key, label]) => (
-                    <th
-                      key={key}
-                      className="px-4 py-3 text-[10px] font-semibold uppercase tracking-[0.08em] text-[#8A93A3] first:pl-6"
-                    >
-                      <button
-                        type="button"
-                        onClick={() => toggleSort(key as SortKey)}
-                        className="inline-flex items-center gap-1.5 hover:text-[#1E3A8A]"
-                      >
-                        {label}
-                        {sortKey === key ? (
-                          sortAsc ? (
-                            <ArrowUp className="h-3 w-3" />
-                          ) : (
-                            <ArrowDown className="h-3 w-3" />
-                          )
-                        ) : null}
-                      </button>
-                    </th>
-                  ))}
-                  <th className="px-4 py-3 text-[10px] font-semibold uppercase tracking-[0.08em] text-[#8A93A3]">
-                    Estado
-                  </th>
-                  <th className="px-4 py-3 text-right text-[10px] font-semibold uppercase tracking-[0.08em] text-[#8A93A3] last:pr-6">
-                    Detalle
-                  </th>
-                </tr>
-              </thead>
-
-              <tbody>
-                {filteredInvoices.map((invoice) => {
-                  const project = invoice.project_id
-                    ? projectById.get(invoice.project_id)
-                    : undefined;
-
-                  const company = invoice.company_id
-                    ? companyById.get(invoice.company_id)
-                    : undefined;
-
-                  const expanded = expandedId === invoice.id;
-
-                  return (
-                    <tr
-                      key={invoice.id}
-                      className="border-b border-[#F0F2F5] align-top last:border-b-0"
-                    >
-                      <td className="px-4 py-4 pl-6">
-                        <p className="text-sm font-medium text-[#3B4556]">
-                          {formatDate(
-                            invoice.fecha_emision || invoice.created_at
-                          )}
-                        </p>
-                        <p className="mt-1 text-xs text-[#9AA2B0]">
-                          {invoice.numero_factura || "Sin número"}
-                        </p>
-                      </td>
-
-                      <td className="max-w-[220px] px-4 py-4">
-                        <p className="truncate text-sm font-semibold text-[#344055]">
-                          {project?.nombre || "Sin proyecto"}
-                        </p>
-                        {invoice.descripcion ? (
-                          <p className="mt-1 truncate text-xs text-[#929AAA]">
-                            {invoice.descripcion}
-                          </p>
-                        ) : null}
-                      </td>
-
-                      <td className="max-w-[190px] px-4 py-4">
-                        <p className="truncate text-sm text-[#4D586A]">
-                          {company?.company_name || "Sin empresa"}
-                        </p>
-                      </td>
-
-                      <td className="px-4 py-4 text-sm font-medium text-[#3B4556]">
-                        {money(invoice.subtotal)}
-                      </td>
-
-                      <td className="px-4 py-4">
-                        <p className="text-sm font-medium text-[#3B4556]">
-                          {money(invoice.iva_importe)}
-                        </p>
-                        <p className="mt-1 text-[11px] text-[#929AAA]">
-                          {invoice.iva_aplicado
-                            ? `${numberValue(
-                                invoice.iva_porcentaje
-                              ).toLocaleString("es-ES")} %`
-                            : "No aplicado"}
-                        </p>
-                      </td>
-
-                      <td className="px-4 py-4">
-                        <p className="text-sm font-medium text-[#3B4556]">
-                          {money(invoice.irpf_importe)}
-                        </p>
-                        <p className="mt-1 text-[11px] text-[#929AAA]">
-                          {invoice.irpf_aplicado
-                            ? `${numberValue(
-                                invoice.irpf_porcentaje
-                              ).toLocaleString("es-ES")} %`
-                            : "No aplicado"}
-                        </p>
-                      </td>
-
-                      <td className="px-4 py-4 text-sm font-semibold text-[#263044]">
-                        {money(invoice.monto)}
-                      </td>
-
-                      <td className="px-4 py-4 text-sm font-semibold text-[#1E3A8A]">
-                        {money(
-                          invoice.importe_a_pagar ?? invoice.monto
-                        )}
-                      </td>
-
-                      <td className="px-4 py-4">
-                        <Badge className={statusClass(invoice.estado)}>
-                          {statusLabel(invoice.estado)}
-                        </Badge>
-                      </td>
-
-                      <td className="px-4 py-4 pr-6 text-right">
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setExpandedId(
-                              expanded ? null : invoice.id
-                            )
-                          }
-                          className="inline-flex items-center gap-1 text-xs font-medium text-[#687386] hover:text-[#1E3A8A]"
-                        >
-                          {expanded ? "Cerrar" : "Ver"}
-                          <ChevronDown
-                            className={`h-3.5 w-3.5 transition ${
-                              expanded ? "rotate-180" : ""
-                            }`}
-                          />
-                        </button>
-
-                        {expanded ? (
-                          <div className="absolute z-20 mt-2 w-80 -translate-x-64 rounded-lg border border-[#E0E5ED] bg-white p-4 text-left shadow-lg">
-                            <p className="text-xs font-semibold uppercase tracking-[0.08em] text-[#8A93A3]">
-                              Desglose fiscal
-                            </p>
-
-                            <div className="mt-3 space-y-2 text-xs">
-                              <div className="flex justify-between gap-4">
-                                <span className="text-[#7B8494]">
-                                  Base imponible
-                                </span>
-                                <span className="font-medium text-[#344055]">
-                                  {money(invoice.subtotal)}
-                                </span>
-                              </div>
-
-                              <div className="flex justify-between gap-4">
-                                <span className="text-[#7B8494]">
-                                  IVA
-                                </span>
-                                <span className="font-medium text-[#344055]">
-                                  {invoice.iva_aplicado
-                                    ? `${numberValue(
-                                        invoice.iva_porcentaje
-                                      ).toLocaleString("es-ES")} % · ${money(
-                                        invoice.iva_importe
-                                      )}`
-                                    : "No aplicado"}
-                                </span>
-                              </div>
-
-                              <div className="flex justify-between gap-4">
-                                <span className="text-[#7B8494]">
-                                  Total factura
-                                </span>
-                                <span className="font-medium text-[#344055]">
-                                  {money(invoice.monto)}
-                                </span>
-                              </div>
-
-                              <div className="flex justify-between gap-4">
-                                <span className="text-[#7B8494]">
-                                  IRPF
-                                </span>
-                                <span className="font-medium text-[#344055]">
-                                  {invoice.irpf_aplicado
-                                    ? `${numberValue(
-                                        invoice.irpf_porcentaje
-                                      ).toLocaleString("es-ES")} % · ${money(
-                                        invoice.irpf_importe
-                                      )}`
-                                    : "No aplicado"}
-                                </span>
-                              </div>
-
-                              <div className="flex justify-between gap-4 border-t border-[#EDF0F4] pt-2">
-                                <span className="font-medium text-[#526075]">
-                                  Importe a pagar
-                                </span>
-                                <span className="font-semibold text-[#1E3A8A]">
-                                  {money(
-                                    invoice.importe_a_pagar ??
-                                      invoice.monto
-                                  )}
-                                </span>
-                              </div>
-
-                              <div className="flex justify-between gap-4">
-                                <span className="text-[#7B8494]">
-                                  Vencimiento
-                                </span>
-                                <span className="text-[#344055]">
-                                  {formatDate(
-                                    invoice.fecha_vencimiento
-                                  )}
-                                </span>
-                              </div>
-
-                              {paymentByInvoice.has(invoice.id) ? (
-                                <div className="flex justify-between gap-4">
-                                  <span className="text-[#7B8494]">
-                                    Cobrado
-                                  </span>
-                                  <span className="font-medium text-emerald-700">
-                                    {money(
-                                      paymentEuros(
-                                        paymentByInvoice.get(
-                                          invoice.id
-                                        )!
-                                      )
-                                    )}
-                                  </span>
-                                </div>
-                              ) : null}
-                            </div>
-                          </div>
-                        ) : null}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-
-          <div className="divide-y divide-[#EDF0F4] lg:hidden">
-            {filteredInvoices.map((invoice) => {
-              const project = invoice.project_id
-                ? projectById.get(invoice.project_id)
-                : undefined;
-
-              const company = invoice.company_id
-                ? companyById.get(invoice.company_id)
-                : undefined;
-
-              const expanded = expandedId === invoice.id;
-
-              return (
-                <div key={invoice.id} className="px-5 py-5">
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setExpandedId(expanded ? null : invoice.id)
-                    }
-                    className="w-full text-left"
-                  >
-                    <div className="flex items-start justify-between gap-4">
-                      <div className="min-w-0">
-                        <p className="truncate text-sm font-semibold text-[#344055]">
-                          {project?.nombre || "Sin proyecto"}
-                        </p>
-                        <p className="mt-1 truncate text-xs text-[#8A93A3]">
-                          {company?.company_name || "Sin empresa"}
-                        </p>
-                        <p className="mt-1 text-[11px] text-[#A0A8B5]">
-                          {invoice.numero_factura || "Sin número"} ·{" "}
-                          {formatDate(
-                            invoice.fecha_emision || invoice.created_at
-                          )}
-                        </p>
-                      </div>
-
-                      <Badge className={statusClass(invoice.estado)}>
-                        {statusLabel(invoice.estado)}
-                      </Badge>
-                    </div>
-
-                    <div className="mt-4 grid grid-cols-2 gap-3 text-left">
-                      <div>
-                        <p className="text-[10px] uppercase tracking-[0.08em] text-[#9AA2B0]">
-                          Base
-                        </p>
-                        <p className="mt-1 text-sm font-semibold text-[#3B4556]">
-                          {money(invoice.subtotal)}
-                        </p>
-                      </div>
-
-                      <div>
-                        <p className="text-[10px] uppercase tracking-[0.08em] text-[#9AA2B0]">
-                          Total
-                        </p>
-                        <p className="mt-1 text-sm font-semibold text-[#3B4556]">
-                          {money(invoice.monto)}
-                        </p>
-                      </div>
-
-                      <div>
-                        <p className="text-[10px] uppercase tracking-[0.08em] text-[#9AA2B0]">
-                          IVA
-                        </p>
-                        <p className="mt-1 text-sm font-medium text-[#3B4556]">
-                          {money(invoice.iva_importe)}
-                        </p>
-                        <p className="text-[10px] text-[#929AAA]">
-                          {invoice.iva_aplicado
-                            ? `${numberValue(
-                                invoice.iva_porcentaje
-                              )} %`
-                            : "No aplicado"}
-                        </p>
-                      </div>
-
-                      <div>
-                        <p className="text-[10px] uppercase tracking-[0.08em] text-[#9AA2B0]">
-                          IRPF
-                        </p>
-                        <p className="mt-1 text-sm font-medium text-[#3B4556]">
-                          {money(invoice.irpf_importe)}
-                        </p>
-                        <p className="text-[10px] text-[#929AAA]">
-                          {invoice.irpf_aplicado
-                            ? `${numberValue(
-                                invoice.irpf_porcentaje
-                              )} %`
-                            : "No aplicado"}
-                        </p>
-                      </div>
-                    </div>
-                  </button>
-
-                  {expanded ? (
-                    <div className="mt-4 border-t border-[#EDF0F4] pt-4">
-                      <div className="space-y-2 text-xs">
-                        <div className="flex justify-between gap-4">
-                          <span className="text-[#7B8494]">
-                            Importe a pagar
-                          </span>
-                          <span className="font-semibold text-[#1E3A8A]">
-                            {money(
-                              invoice.importe_a_pagar ??
-                                invoice.monto
-                            )}
-                          </span>
-                        </div>
-
-                        <div className="flex justify-between gap-4">
-                          <span className="text-[#7B8494]">
-                            Vencimiento
-                          </span>
-                          <span className="text-[#344055]">
-                            {formatDate(invoice.fecha_vencimiento)}
-                          </span>
-                        </div>
-
-                        <div className="flex justify-between gap-4">
-                          <span className="text-[#7B8494]">
-                            Pago registrado
-                          </span>
-                          <span className="text-[#344055]">
-                            {paymentByInvoice.has(invoice.id)
-                              ? money(
-                                  paymentEuros(
-                                    paymentByInvoice.get(
-                                      invoice.id
-                                    )!
-                                  )
-                                )
-                              : "Sin pago exitoso"}
-                          </span>
-                        </div>
-
-                        <button
-                          type="button"
-                          onClick={() =>
-                            navigate(`/employee/billing/${invoice.id}`)
-                          }
-                          className="mt-3 inline-flex items-center gap-1.5 text-xs font-semibold text-[#1E3A8A]"
-                        >
-                          Abrir factura
-                          <ArrowUpRight className="h-3.5 w-3.5" />
-                        </button>
-                      </div>
-                    </div>
-                  ) : null}
-                </div>
-              );
-            })}
-          </div>
-
-          {filteredInvoices.length === 0 ? (
-            <div className="px-6 py-16 text-center">
-              <div className="mx-auto flex h-10 w-10 items-center justify-center rounded-full bg-[#F0F3F7] text-[#8791A2]">
-                <FileText className="h-5 w-5" />
-              </div>
-              <p className="mt-3 text-sm font-semibold text-[#4A5567]">
-                No hay registros financieros
-              </p>
-              <p className="mx-auto mt-1 max-w-md text-xs leading-5 text-[#929AAA]">
-                No se han encontrado facturas con los filtros seleccionados.
-              </p>
-              <button
-                type="button"
-                onClick={clearFilters}
-                className="mt-4 text-xs font-semibold text-[#1E3A8A] hover:text-[#16306F]"
-              >
-                Limpiar filtros
-              </button>
-            </div>
-          ) : null}
-        </section>
-
+      <StatGrid label="Resumen económico">
         {canReadExpenses ? (
-          <section className="mb-7 overflow-hidden border-y border-[#E1E6ED] bg-white">
-            <div className="flex flex-col gap-2 border-b border-[#EDF0F4] px-5 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6">
-              <div>
-                <h2 className="text-[17px] font-semibold text-[#172033]">Registro de gastos</h2>
-                <p className="mt-1 text-xs text-[#8A93A3]">
-                  {integer.format(filteredExpenses.length)} gastos · filtrados por la fecha del gasto y el mismo periodo seleccionado arriba.
-                </p>
-              </div>
-              <p className="text-xs text-[#8A93A3]">Los borradores, gastos pendientes de aprobación, rechazados y cancelados se muestran, pero no se incluyen en el resultado estimado.</p>
-            </div>
+          <>
+            <StatCard
+              label="Ingresos"
+              value={money(financialSummary.subtotal)}
+              hint={`Base imponible · ${integer.format(financialSummary.invoiceCount)} facturas · ${integer.format(financialSummary.projectCount)} proyectos`}
+            />
+            <StatCard
+              label="Gastos computables"
+              value={money(financialSummary.expenseTotal)}
+              hint="Aprobados, pendientes de pago o pagados"
+            />
+            <StatCard
+              label="Resultado estimado"
+              value={money(financialSummary.operatingResult)}
+              tone={financialSummary.operatingResult < 0 ? "danger" : "success"}
+              hint="Base de ingresos − base de gastos"
+              emphasis
+            />
+            <StatCard
+              label="Margen"
+              value={margin === null ? "—" : percent.format(margin)}
+              tone={margin !== null && margin < 0 ? "danger" : "neutral"}
+              hint="Resultado sobre la base de ingresos"
+            />
+          </>
+        ) : (
+          <>
+            <StatCard
+              label="Ingresos"
+              value={money(financialSummary.subtotal)}
+              hint="Base imponible · valor antes de IVA"
+              emphasis
+            />
+            <StatCard
+              label="Total facturado"
+              value={money(financialSummary.total)}
+              hint="Base + IVA"
+            />
+            <StatCard
+              label="A cobrar"
+              value={money(financialSummary.pending)}
+              hint={`${integer.format(financialSummary.paidCount)} pagadas`}
+            />
+            <StatCard
+              label="Facturas"
+              value={integer.format(financialSummary.invoiceCount)}
+              hint={`${integer.format(financialSummary.projectCount)} proyectos`}
+            />
+          </>
+        )}
+      </StatGrid>
 
-            {filteredExpenses.length === 0 ? (
-              <div className="px-6 py-12 text-center">
-                <WalletCards className="mx-auto h-7 w-7 text-[#9AA2B0]" />
-                <p className="mt-3 text-sm font-semibold text-[#4A5567]">No hay gastos en este periodo</p>
-                <p className="mt-1 text-xs text-[#929AAA]">Prueba otro periodo o revisa los filtros de empresa, proyecto o búsqueda.</p>
-              </div>
+      <ViewTabs label="Vistas de finanzas" value={view} onChange={setView} items={tabs} />
+
+      {view === "summary" ? (
+        <>
+          <Panel
+            title="Ingresos y gastos por mes"
+            description={
+              canReadExpenses
+                ? "Base imponible de facturas no canceladas frente a la base de gastos computables."
+                : "Base imponible de facturas no canceladas."
+            }
+            toolbar={filterToolbar}
+            actions={
+              <ul className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-ink-muted" aria-label="Leyenda">
+                <li className="flex items-center gap-1.5">
+                  <span className="h-2.5 w-2.5 rounded-sm" style={{ background: "var(--m-chart-1)" }} aria-hidden="true" />
+                  Ingresos (base)
+                </li>
+                {canReadExpenses ? (
+                  <li className="flex items-center gap-1.5">
+                    <span className="h-2.5 w-2.5 rounded-sm" style={{ background: "var(--m-chart-2)" }} aria-hidden="true" />
+                    Gastos (base)
+                  </li>
+                ) : null}
+              </ul>
+            }
+          >
+            {monthlySeries.length === 0 ? (
+              <EmptyState
+                compact
+                title="Sin movimientos en este periodo"
+                description="Prueba otro periodo o revisa los filtros de empresa, proyecto o búsqueda."
+              />
             ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full min-w-[1050px] border-collapse">
+              <figure className="relative m-0">
+                <div
+                  role="img"
+                  aria-label={`Gráfico de barras mensual con ${monthlySeries.length} meses. Máximo ${money(chartMax)}.`}
+                  className="flex gap-3"
+                >
+                  <div className="flex h-[220px] w-[72px] shrink-0 flex-col justify-between pb-6 text-right text-xs tabular-nums text-ink-muted" aria-hidden="true">
+                    <span>{money(chartMax)}</span>
+                    <span>{money(chartMax / 2)}</span>
+                    <span>{money(0)}</span>
+                  </div>
+                  <div className="min-w-0 flex-1 overflow-x-auto">
+                    <div
+                      className="relative flex h-[220px] items-stretch gap-2"
+                      style={{ minWidth: monthlySeries.length * 44 }}
+                    >
+                      <div className="pointer-events-none absolute inset-x-0 top-0 bottom-6 flex flex-col justify-between" aria-hidden="true">
+                        <span className="border-t" style={{ borderColor: "var(--m-chart-grid)" }} />
+                        <span className="border-t" style={{ borderColor: "var(--m-chart-grid)" }} />
+                        <span className="border-t" style={{ borderColor: "var(--m-chart-axis)" }} />
+                      </div>
+                      {monthlySeries.map((month) => (
+                        <div key={month.key} className="relative flex min-w-[36px] flex-1 flex-col">
+                          <div className="flex flex-1 items-end justify-center gap-1">
+                            <span
+                              className="w-full max-w-[18px] rounded-t-sm"
+                              style={{
+                                height: chartMax > 0 ? `${(month.income / chartMax) * 100}%` : 0,
+                                background: "var(--m-chart-1)",
+                              }}
+                              title={`${month.label} · Ingresos ${money(month.income)}`}
+                            />
+                            {canReadExpenses ? (
+                              <span
+                                className="w-full max-w-[18px] rounded-t-sm"
+                                style={{
+                                  height: chartMax > 0 ? `${(month.expense / chartMax) * 100}%` : 0,
+                                  background: "var(--m-chart-2)",
+                                }}
+                                title={`${month.label} · Gastos ${money(month.expense)}`}
+                              />
+                            ) : null}
+                          </div>
+                          <span className="h-6 pt-1.5 text-center text-xs leading-4 text-ink-muted" aria-hidden="true">
+                            {month.label}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+                <table className="sr-only">
+                  <caption>Ingresos y gastos por mes</caption>
                   <thead>
-                    <tr className="border-b border-[#E8ECF1] text-left">
-                      { ["Fecha", "N.º gasto / descripción", "Proveedor / categoría", "Proyecto", "Base", "Impuestos", "Total", "Estado"].map((label) => (
-                        <th key={label} className="px-4 py-3 text-[10px] font-semibold uppercase tracking-[0.08em] text-[#8A93A3] first:pl-6">{label}</th>
-                      )) }
+                    <tr>
+                      <th scope="col">Mes</th>
+                      <th scope="col">Ingresos</th>
+                      {canReadExpenses ? <th scope="col">Gastos</th> : null}
                     </tr>
                   </thead>
                   <tbody>
-                    {filteredExpenses.map((expense) => {
-                      const project = expense.project_id ? projectById.get(expense.project_id) : undefined;
-                      const supplier = supplierById.get(expense.supplier_id || "");
-                      const category = expenseCategoryById.get(expense.category_id || "");
-                      const included = isExpenseIncludedInResult(expense);
-                      return (
-                        <tr key={expense.id} className="border-b border-[#F0F2F5] align-top last:border-b-0">
-                          <td className="whitespace-nowrap px-4 py-4 pl-6 text-sm text-[#4D586A]">{formatDate(expense.expense_date || expense.created_at)}</td>
-                          <td className="max-w-[260px] px-4 py-4">
-                            <p className="text-sm font-semibold text-[#344055]">{expense.expense_number || "Sin número"}</p>
-                            <p className="mt-1 truncate text-xs text-[#929AAA]">{expense.description || "Sin descripción"}</p>
-                          </td>
-                          <td className="px-4 py-4">
-                            <p className="text-sm text-[#4D586A]">{supplier || "Sin proveedor"}</p>
-                            <p className="mt-1 text-xs text-[#929AAA]">{category || "Sin categoría"}</p>
-                          </td>
-                          <td className="px-4 py-4 text-sm text-[#4D586A]">{project?.nombre || "Gasto interno"}</td>
-                          <td className="whitespace-nowrap px-4 py-4 text-sm text-[#4D586A]">{money(expense.subtotal)}</td>
-                          <td className="whitespace-nowrap px-4 py-4 text-sm text-[#4D586A]">{money(expense.total_tax)}</td>
-                          <td className="whitespace-nowrap px-4 py-4 text-sm font-semibold text-[#263044]">{money(expense.total_amount)}</td>
-                          <td className="px-4 py-4">
-                            <span className={`inline-flex rounded-full px-2.5 py-1 text-[11px] font-medium ${included ? "bg-emerald-50 text-emerald-700" : "bg-slate-100 text-slate-600"}`}>{expenseStatusLabel(expense.status)}</span>
-                            {!included ? <p className="mt-1 text-[10px] text-[#929AAA]">Fuera del resultado</p> : null}
-                          </td>
-                        </tr>
-                      );
-                    })}
+                    {monthlySeries.map((month) => (
+                      <tr key={month.key}>
+                        <th scope="row">{month.label}</th>
+                        <td>{money(month.income)}</td>
+                        {canReadExpenses ? <td>{money(month.expense)}</td> : null}
+                      </tr>
+                    ))}
                   </tbody>
                 </table>
-              </div>
+              </figure>
             )}
-          </section>
-        ) : null}
+          </Panel>
 
-        <section className="border-t border-[#E1E6ED] pt-5">
-          <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-xs text-[#7B8494]">
-            <span className="inline-flex items-center gap-1.5">
-              <span className="h-2 w-2 rounded-full bg-[#1E3A8A]" />
-              Total factura = base + IVA
-            </span>
-
-            <span className="inline-flex items-center gap-1.5">
-              <span className="h-2 w-2 rounded-full bg-[#7B8494]" />
-              IRPF reduce el importe efectivo a pagar
-            </span>
-
-            <span className="ml-auto">
-              {integer.format(financialSummary.companyCount)} empresas ·{" "}
-              {integer.format(financialSummary.projectCount)} proyectos ·{" "}
-              {canReadExpenses ? `${integer.format(financialSummary.expenseCount)} gastos` : "gastos no disponibles para este usuario"}
-            </span>
+          <div className={splitClass}>
+            <div className={splitMainClass}>
+              <Panel
+                title="Desglose económico"
+                description={`${integer.format(financialSummary.invoiceCount)} facturas · ${integer.format(financialSummary.companyCount)} empresas · ${integer.format(financialSummary.projectCount)} proyectos`}
+                flush
+                className="h-full"
+              >
+                <TableScroll label="Desglose económico" minWidth={420} stickyFirst={false}>
+                  <table className={tableClasses.table}>
+                    <thead className={tableClasses.thead}>
+                      <tr className={tableClasses.headRow}>
+                        <th scope="col" className={tableClasses.th}>Concepto</th>
+                        <th scope="col" className={cn(tableClasses.th, tableClasses.thNum)}>Importe</th>
+                      </tr>
+                    </thead>
+                    <tbody className={tableClasses.tbody}>
+                      {breakdownRows.map((row) => (
+                        <tr key={row.label} className={tableClasses.row}>
+                          <td className={tableClasses.td}>
+                            <span className={cn("text-ink", row.strong && "font-semibold")}>{row.label}</span>
+                            <span className={tableClasses.sub}>{row.hint}</span>
+                          </td>
+                          <td className={cn(tableClasses.td, tableClasses.tdNum, row.tone && toneText[row.tone])}>
+                            {money(row.value)}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </TableScroll>
+              </Panel>
+            </div>
+            <aside className={splitSideClass}>
+              <Panel
+                title="Top clientes"
+                description="Por base facturada en el periodo"
+                count={clientRanking.length}
+                flush
+                className="h-full"
+              >
+                {clientRanking.length === 0 ? (
+                  <EmptyState compact title="Sin clientes facturados" description="No hay facturas activas con los filtros seleccionados." />
+                ) : (
+                  <TableScroll label="Top clientes" minWidth={320} stickyFirst={false}>
+                    <table className={tableClasses.table}>
+                      <thead className={tableClasses.thead}>
+                        <tr className={tableClasses.headRow}>
+                          <th scope="col" className={tableClasses.th}>Cliente</th>
+                          <th scope="col" className={cn(tableClasses.th, tableClasses.thNum)}>Base</th>
+                        </tr>
+                      </thead>
+                      <tbody className={tableClasses.tbody}>
+                        {clientRanking.slice(0, 8).map((client) => (
+                          <tr key={client.id} className={tableClasses.row}>
+                            <td className={cn(tableClasses.td, "max-w-[220px]")}>
+                              <span className="block truncate text-ink" title={client.name}>{client.name}</span>
+                              <span className={tableClasses.sub}>
+                                {integer.format(client.count)} {client.count === 1 ? "factura" : "facturas"}
+                                {client.pending > 0 ? ` · ${money(client.pending)} a cobrar` : ""}
+                              </span>
+                            </td>
+                            <td className={cn(tableClasses.td, tableClasses.tdNum)}>{money(client.base)}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </TableScroll>
+                )}
+              </Panel>
+            </aside>
           </div>
-        </section>
-      </div>
-    </main>
+        </>
+      ) : null}
+
+      {view === "invoices" ? (
+        <Panel
+          title="Registro financiero"
+          count={integer.format(filteredInvoices.length)}
+          description="Importes calculados a partir de la información fiscal de cada factura."
+          toolbar={filterToolbar}
+          flush
+        >
+          {filteredInvoices.length === 0 ? (
+            invoicesEmpty
+          ) : (
+            <TableScroll label="Registro financiero" minWidth={1180}>
+              <table className={tableClasses.table}>
+                <thead className={tableClasses.thead}>
+                  <tr className={tableClasses.headRow}>
+                    {sortHeader("date", "Fecha")}
+                    {sortHeader("project", "Proyecto")}
+                    {sortHeader("company", "Empresa")}
+                    {sortHeader("subtotal", "Base", true)}
+                    {sortHeader("iva", "IVA", true)}
+                    {sortHeader("irpf", "IRPF", true)}
+                    {sortHeader("total", "Total", true)}
+                    {sortHeader("payable", "A pagar", true)}
+                    <th scope="col" className={tableClasses.th}>Estado</th>
+                    <th scope="col" className={cn(tableClasses.th, tableClasses.thNum)}>Detalle</th>
+                  </tr>
+                </thead>
+                <tbody className={tableClasses.tbody}>
+                  {filteredInvoices.map((invoice) => {
+                    const project = invoice.project_id ? projectById.get(invoice.project_id) : undefined;
+                    const company = invoice.company_id ? companyById.get(invoice.company_id) : undefined;
+                    const expanded = expandedId === invoice.id;
+                    const payment = paymentByInvoice.get(invoice.id);
+
+                    return [
+                      <tr key={invoice.id} className={tableClasses.row}>
+                        <td className={tableClasses.td}>
+                          <span className={tableClasses.tdDate}>
+                            {formatDate(invoice.fecha_emision || invoice.created_at)}
+                          </span>
+                          <span className={cn(tableClasses.sub, "m-ref")}>
+                            {invoice.numero_factura || "Sin número"}
+                          </span>
+                        </td>
+                        <td className={cn(tableClasses.td, "max-w-[220px]")}>
+                          <span className="block truncate font-semibold text-ink">
+                            {project?.nombre || "Sin proyecto"}
+                          </span>
+                          {invoice.descripcion ? (
+                            <span className={cn(tableClasses.sub, "truncate")} title={invoice.descripcion}>
+                              {invoice.descripcion}
+                            </span>
+                          ) : null}
+                        </td>
+                        <td className={cn(tableClasses.td, "max-w-[190px]")}>
+                          <span className="block truncate text-ink-2">
+                            {company?.company_name || "Sin empresa"}
+                          </span>
+                        </td>
+                        <td className={cn(tableClasses.td, tableClasses.tdNum)}>{money(invoice.subtotal)}</td>
+                        <td className={cn(tableClasses.td, tableClasses.tdNum)}>
+                          {money(invoice.iva_importe)}
+                          <span className={tableClasses.sub}>{ivaDetail(invoice)}</span>
+                        </td>
+                        <td className={cn(tableClasses.td, tableClasses.tdNum)}>
+                          {money(invoice.irpf_importe)}
+                          <span className={tableClasses.sub}>{irpfDetail(invoice)}</span>
+                        </td>
+                        <td className={cn(tableClasses.td, tableClasses.tdNum, "font-semibold")}>
+                          {money(invoice.monto)}
+                        </td>
+                        <td className={cn(tableClasses.td, tableClasses.tdNum, "font-semibold text-brand-ink")}>
+                          {money(invoice.importe_a_pagar ?? invoice.monto)}
+                        </td>
+                        <td className={tableClasses.td}>
+                          <StatusBadge tone={statusTone(invoice.estado)}>{statusLabel(invoice.estado)}</StatusBadge>
+                        </td>
+                        <td className={cn(tableClasses.td, tableClasses.tdActions)}>
+                          <div className="flex items-center justify-end gap-1">
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="ghost"
+                              aria-expanded={expanded}
+                              onClick={() => setExpandedId(expanded ? null : invoice.id)}
+                            >
+                              <ChevronDown
+                                className={cn("transition-transform", expanded && "rotate-180")}
+                                strokeWidth={1.75}
+                                aria-hidden="true"
+                              />
+                              {expanded ? "Cerrar" : "Ver"}
+                            </Button>
+                            <Button
+                              type="button"
+                              size="icon-sm"
+                              variant="ghost"
+                              aria-label={`Abrir factura ${invoice.numero_factura || ""}`.trim()}
+                              title="Abrir factura"
+                              onClick={() => navigate(`/employee/billing/${invoice.id}`)}
+                            >
+                              <ChevronRight strokeWidth={1.75} aria-hidden="true" />
+                            </Button>
+                          </div>
+                        </td>
+                      </tr>,
+                      expanded ? (
+                        <tr key={`${invoice.id}-detail`} className="bg-surface-2">
+                          <td colSpan={10} className="px-5 py-4">
+                            <p className="m-label mb-3 text-ink-muted">Desglose fiscal</p>
+                            <DescriptionList
+                              columns={3}
+                              items={[
+                                { label: "Base imponible", value: money(invoice.subtotal) },
+                                {
+                                  label: "IVA",
+                                  value: invoice.iva_aplicado
+                                    ? `${ivaDetail(invoice)} · ${money(invoice.iva_importe)}`
+                                    : "No aplicado",
+                                },
+                                { label: "Total factura", value: money(invoice.monto) },
+                                {
+                                  label: "IRPF",
+                                  value: invoice.irpf_aplicado
+                                    ? `${irpfDetail(invoice)} · ${money(invoice.irpf_importe)}`
+                                    : "No aplicado",
+                                },
+                                {
+                                  label: "Importe a pagar",
+                                  value: (
+                                    <span className="font-semibold tabular-nums text-brand-ink">
+                                      {money(invoice.importe_a_pagar ?? invoice.monto)}
+                                    </span>
+                                  ),
+                                },
+                                { label: "Vencimiento", value: formatDate(invoice.fecha_vencimiento) },
+                                {
+                                  label: "Pago registrado",
+                                  value: payment ? (
+                                    <span className="font-medium tabular-nums text-success">
+                                      {money(paymentEuros(payment))}
+                                    </span>
+                                  ) : (
+                                    "Sin pago exitoso"
+                                  ),
+                                },
+                              ]}
+                            />
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="tertiary"
+                              className="mt-4 -ml-2.5"
+                              onClick={() => navigate(`/employee/billing/${invoice.id}`)}
+                            >
+                              Abrir factura
+                              <ChevronRight strokeWidth={1.75} aria-hidden="true" />
+                            </Button>
+                          </td>
+                        </tr>
+                      ) : null,
+                    ];
+                  })}
+                </tbody>
+              </table>
+            </TableScroll>
+          )}
+        </Panel>
+      ) : null}
+
+      {view === "expenses" && canReadExpenses ? (
+        <Panel
+          title="Registro de gastos"
+          count={integer.format(filteredExpenses.length)}
+          description="Filtrados por la fecha del gasto y el mismo periodo seleccionado arriba. Los borradores, gastos pendientes de aprobación, rechazados y cancelados se muestran, pero no se incluyen en el resultado estimado."
+          toolbar={filterToolbar}
+          flush
+        >
+          {filteredExpenses.length === 0 ? (
+            <EmptyState
+              icon={WalletCards}
+              title="No hay gastos en este periodo"
+              description="Prueba otro periodo o revisa los filtros de empresa, proyecto o búsqueda."
+              action={
+                activeFiltersCount > 0 ? (
+                  <Button type="button" variant="tertiary" onClick={clearFilters}>
+                    <X strokeWidth={1.75} aria-hidden="true" />
+                    Limpiar filtros
+                  </Button>
+                ) : undefined
+              }
+            />
+          ) : (
+            <TableScroll label="Registro de gastos" minWidth={1050}>
+              <table className={tableClasses.table}>
+                <thead className={tableClasses.thead}>
+                  <tr className={tableClasses.headRow}>
+                    <th scope="col" className={tableClasses.th}>Fecha</th>
+                    <th scope="col" className={tableClasses.th}>N.º gasto / descripción</th>
+                    <th scope="col" className={tableClasses.th}>Proveedor / categoría</th>
+                    <th scope="col" className={tableClasses.th}>Proyecto</th>
+                    <th scope="col" className={cn(tableClasses.th, tableClasses.thNum)}>Base</th>
+                    <th scope="col" className={cn(tableClasses.th, tableClasses.thNum)}>Impuestos</th>
+                    <th scope="col" className={cn(tableClasses.th, tableClasses.thNum)}>Total</th>
+                    <th scope="col" className={tableClasses.th}>Estado</th>
+                  </tr>
+                </thead>
+                <tbody className={tableClasses.tbody}>
+                  {filteredExpenses.map((expense) => {
+                    const project = expense.project_id ? projectById.get(expense.project_id) : undefined;
+                    const supplier = supplierById.get(expense.supplier_id || "");
+                    const category = expenseCategoryById.get(expense.category_id || "");
+                    const included = isExpenseIncludedInResult(expense);
+                    return (
+                      <tr key={expense.id} className={tableClasses.row}>
+                        <td className={cn(tableClasses.td, tableClasses.tdDate)}>
+                          {formatDate(expense.expense_date || expense.created_at)}
+                        </td>
+                        <td className={cn(tableClasses.td, "max-w-[260px]")}>
+                          <span className="m-ref block text-ink">{expense.expense_number || "Sin número"}</span>
+                          <span className={cn(tableClasses.sub, "truncate")} title={expense.description || undefined}>
+                            {expense.description || "Sin descripción"}
+                          </span>
+                        </td>
+                        <td className={tableClasses.td}>
+                          <span className="block text-ink-2">{supplier || "Sin proveedor"}</span>
+                          <span className={tableClasses.sub}>{category || "Sin categoría"}</span>
+                        </td>
+                        <td className={cn(tableClasses.td, "text-ink-2")}>{project?.nombre || "Gasto interno"}</td>
+                        <td className={cn(tableClasses.td, tableClasses.tdNum, "font-normal text-ink-2")}>
+                          {money(expense.subtotal)}
+                        </td>
+                        <td className={cn(tableClasses.td, tableClasses.tdNum, "font-normal text-ink-2")}>
+                          {money(expense.total_tax)}
+                        </td>
+                        <td className={cn(tableClasses.td, tableClasses.tdNum, "font-semibold")}>
+                          {money(expense.total_amount)}
+                        </td>
+                        <td className={tableClasses.td}>
+                          <StatusBadge tone={included ? "success" : "neutral"}>
+                            {expenseStatusLabel(expense.status)}
+                          </StatusBadge>
+                          {!included ? <span className={tableClasses.sub}>Fuera del resultado</span> : null}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </TableScroll>
+          )}
+        </Panel>
+      ) : null}
+
+      <footer className="flex flex-wrap items-center gap-x-6 gap-y-2 border-t border-line-subtle pt-4 text-xs text-ink-muted">
+        <span>Total factura = base + IVA</span>
+        <span>IRPF reduce el importe efectivo a pagar</span>
+        <span className="ml-auto tabular-nums">
+          {integer.format(financialSummary.companyCount)} empresas ·{" "}
+          {integer.format(financialSummary.projectCount)} proyectos ·{" "}
+          {canReadExpenses
+            ? `${integer.format(financialSummary.expenseCount)} gastos`
+            : "gastos no disponibles para este usuario"}
+        </span>
+      </footer>
+    </Page>
   );
 }

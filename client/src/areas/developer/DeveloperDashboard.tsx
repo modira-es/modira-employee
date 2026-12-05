@@ -1,3 +1,31 @@
+import { InsightsGrid, SupportHealth } from "@/areas/shared/insights/DashboardInsights";
+import {
+  AttentionList,
+  DescriptionList,
+  EmptyState,
+  FilterSelect,
+  InlineAlert,
+  LoadingState,
+  Page,
+  PageHeader,
+  Panel,
+  RefreshButton,
+  SearchField,
+  StatCard,
+  StatGrid,
+  StatusBadge,
+  TableScroll,
+  ViewTabs,
+  splitClass,
+  splitMainClass,
+  splitSideClass,
+  statusLabel,
+  tableClasses as t,
+  toneForStatus,
+  type AttentionItem,
+  type Tone,
+} from "@/components/page";
+import { Button } from "@/components/ui/button";
 import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/lib/supabase";
 import { useLocation } from "wouter";
@@ -5,27 +33,14 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import type { ReactNode } from "react";
 import {
   Activity,
-  ArrowRight,
-  ArrowUpRight,
-  Bell,
   Bot,
-  CheckCircle2,
-  ChevronDown,
-  Clock3,
-  CalendarDays,
-  Code2,
-  ExternalLink,
+  ChevronRight,
   Flag,
   FolderKanban,
   GitBranch,
-  Loader2,
   ListTodo,
-  RefreshCw,
-  Search,
-  ServerCog,
   ShieldAlert,
   Ticket,
-  Wrench,
   XCircle,
   Zap,
 } from "lucide-react";
@@ -44,6 +59,7 @@ import {
   startOfYear,
 } from "date-fns";
 import { es } from "date-fns/locale";
+import { projectStatusLabel } from "@/areas/shared/projects/projectStatus";
 
 type DashboardPeriod =
   | "today"
@@ -69,9 +85,29 @@ type PermissionCode =
   | "ai.manage"
   | "support.read"
   | "support.update"
-  | "logs.read"
-  | "webhooks.read"
-  | "webhooks.manage";
+  | "system.error_logs.read"
+  | "system.webhooks.read"
+  | "system.webhooks.manage";
+
+const DASHBOARD_PERMISSION_CODES: PermissionCode[] = [
+  "projects.read",
+  "projects.create",
+  "projects.update",
+  "projects.delete",
+  "automations.read",
+  "automations.create",
+  "automations.update",
+  "automations.delete",
+  "automations.execute",
+  "ai.read",
+  "ai.use",
+  "ai.manage",
+  "support.read",
+  "support.update",
+  "system.error_logs.read",
+  "system.webhooks.read",
+  "system.webhooks.manage",
+];
 
 type ProjectRow = {
   id: string;
@@ -218,167 +254,107 @@ function isInside(date: string | null | undefined, start: Date, end: Date) {
   return !Number.isNaN(value.getTime()) && value >= start && value <= end;
 }
 
-function StatusPill({ status }: { status: string | null | undefined }) {
+/** Estados técnicos (ejecuciones, proyectos, automatizaciones) con el mapa de marca. */
+const DEV_STATUS_TONE: Record<string, Tone> = {
+  error: "danger",
+  exito: "success",
+  completado: "success",
+  activo: "success",
+  ejecutando: "warning",
+  en_curso: "brand",
+  pendiente: "warning",
+};
+
+const DEV_STATUS_LABEL: Record<string, string> = {
+  exito: "Éxito",
+  ejecutando: "Ejecutando",
+};
+
+function StatusPill({ status, label }: { status: string | null | undefined; label?: string }) {
   const value = normalizeStatus(status);
-  const config =
-    value === "error" || value === "cerrado" || value === "cancelado"
-      ? { label: value || "error", className: "bg-red-50 text-red-700 border-red-100" }
-      : value === "exito" || value === "completado" || value === "activo"
-        ? { label: value || "ok", className: "bg-emerald-50 text-emerald-700 border-emerald-100" }
-        : value === "ejecutando" || value === "en_curso" || value === "pendiente"
-          ? { label: value || "pendiente", className: "bg-amber-50 text-amber-700 border-amber-100" }
-          : { label: value || "—", className: "bg-slate-50 text-slate-600 border-slate-100" };
-
-  return (
-    <span className={`inline-flex items-center rounded-full border px-2.5 py-1 text-[11px] font-semibold capitalize ${config.className}`}>
-      {config.label.replaceAll("_", " ")}
-    </span>
-  );
+  if (!value) return <StatusBadge>—</StatusBadge>;
+  const tone = DEV_STATUS_TONE[value] ?? toneForStatus(value);
+  return <StatusBadge tone={tone}>{label ?? DEV_STATUS_LABEL[value] ?? statusLabel(value)}</StatusBadge>;
 }
 
-function KpiCard({
-  icon: Icon,
-  label,
-  value,
-  detail,
-  tone = "default",
-}: {
-  icon: typeof FolderKanban;
-  label: string;
-  value: string;
-  detail: string;
-  tone?: "default" | "danger" | "success" | "warning";
-}) {
-  const toneClasses = {
-    default: "bg-slate-50 text-slate-700",
-    danger: "bg-red-50 text-red-700",
-    success: "bg-emerald-50 text-emerald-700",
-    warning: "bg-amber-50 text-amber-700",
-  };
-
-  return (
-    <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-[0_10px_35px_rgba(15,23,42,0.04)]">
-      <div className="flex items-start justify-between gap-4">
-        <div>
-          <p className="text-xs font-semibold uppercase tracking-[0.12em] text-slate-400">{label}</p>
-          <p className="mt-2 text-2xl font-bold tracking-tight text-slate-900">{value}</p>
-          <p className="mt-1 text-sm text-slate-500">{detail}</p>
-        </div>
-        <div className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl ${toneClasses[tone]}`}>
-          <Icon className="h-5 w-5" />
-        </div>
-      </div>
-    </div>
-  );
+function relative(value: string | null | undefined) {
+  return value ? formatDistanceToNow(new Date(value), { addSuffix: true, locale: es }) : "—";
 }
-function MetricCard({
+
+/** Fila de lista tipo feed (Panel flush). */
+function ListRow({
   icon: Icon,
-  label,
-  value,
-  detail,
-  accent = "default",
+  title,
+  subtitle,
+  trailing,
   onClick,
 }: {
-  icon: typeof FolderKanban;
-  label: string;
-  value: string;
-  detail: string;
-  accent?: "default" | "success" | "danger" | "warning";
+  icon?: typeof Activity;
+  title: ReactNode;
+  subtitle?: ReactNode;
+  trailing?: ReactNode;
   onClick?: () => void;
 }) {
-  const accentClasses = {
-    default: "text-[#596577] bg-white",
-    success: "text-[#3D8B6D] bg-[#E9F8F1]",
-    danger: "text-[#B94A48] bg-[#FFF1EF]",
-    warning: "text-[#A87519] bg-[#FFF7E7]",
-  };
-
-  const content = (
+  const body = (
     <>
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <p className="text-[9px] font-semibold uppercase tracking-[0.13em] text-[#7F8998]">
-            {label}
-          </p>
-
-          <p className="mt-1 text-[22px] font-bold tracking-tight text-[#18212F]">
-            {value}
-          </p>
-
-          <p className="mt-0.5 text-[10px] text-[#697588]">
-            {detail}
-          </p>
-        </div>
-
-        <span
-          className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${
-            accentClasses[accent]
-          }`}
-        >
-          <Icon className="h-4 w-4" strokeWidth={1.8} />
-        </span>
-      </div>
+      {Icon ? <Icon className="mt-px h-4 w-4 shrink-0 text-ink-muted" strokeWidth={1.75} aria-hidden="true" /> : null}
+      <span className="min-w-0 flex-1">
+        <span className="block truncate text-[13px] font-semibold leading-[18px] text-ink">{title}</span>
+        {subtitle ? <span className="mt-0.5 block truncate text-xs text-ink-muted">{subtitle}</span> : null}
+      </span>
+      {trailing ? <span className="flex shrink-0 items-center gap-2 self-center">{trailing}</span> : null}
+      {onClick ? <ChevronRight className="h-4 w-4 shrink-0 self-center text-ink-muted" strokeWidth={1.75} aria-hidden="true" /> : null}
     </>
   );
-
-  if (onClick) {
-    return (
-      <button
-        type="button"
-        onClick={onClick}
-        className="w-full p-3 text-left transition hover:bg-white/70"
-      >
-        {content}
-      </button>
-    );
-  }
-
-  return <div className="p-3">{content}</div>;
-}
-
-function SectionHeader({
-  eyebrow,
-  title,
-  description,
-  action,
-}: {
-  eyebrow?: string;
-  title: string;
-  description?: string;
-  action?: ReactNode;
-}) {
   return (
-    <div className="mb-5 flex items-end justify-between gap-4">
-      <div>
-        {eyebrow && <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-slate-400">{eyebrow}</p>}
-        <h2 className="mt-1 text-lg font-bold tracking-tight text-slate-900">{title}</h2>
-        {description && <p className="mt-1 text-sm text-slate-500">{description}</p>}
-      </div>
-      {action}
-    </div>
+    <li>
+      {onClick ? (
+        <button type="button" onClick={onClick} className="flex w-full items-start gap-3 px-5 py-3 text-left hover:bg-surface-2">
+          {body}
+        </button>
+      ) : (
+        <div className="flex items-start gap-3 px-5 py-3">{body}</div>
+      )}
+    </li>
   );
 }
 
-function EmptyState({ icon: Icon, text }: { icon: typeof Activity; text: string }) {
+function ProgressBar({ value, label }: { value: number; label?: string }) {
+  const clamped = Math.max(0, Math.min(100, Number(value) || 0));
   return (
-    <div className="flex min-h-[150px] flex-col items-center justify-center rounded-xl border border-dashed border-slate-200 bg-slate-50/60 text-center">
-      <Icon className="h-6 w-6 text-slate-300" />
-      <p className="mt-3 text-sm text-slate-500">{text}</p>
+    <div className="flex items-center gap-2">
+      <div
+        className="h-1.5 flex-1 overflow-hidden rounded-sm bg-surface-3"
+        role="progressbar"
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-valuenow={Math.round(clamped)}
+        aria-label={label}
+      >
+        <div className="h-full rounded-sm bg-brand" style={{ width: `${clamped}%` }} />
+      </div>
+      <span className="w-10 text-right text-xs font-medium tabular-nums text-ink-2">{Math.round(clamped)}%</span>
     </div>
   );
 }
 
 export default function DeveloperDashboard() {
-  const { user } = useAuth();
+  const { user, hasPermission } = useAuth();
   const [, navigate] = useLocation();
   const [period, setPeriod] = useState<DashboardPeriod>("30d");
-  const [periodOpen, setPeriodOpen] = useState(false);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [warning, setWarning] = useState<string | null>(null);
   const [search, setSearch] = useState("");
   const [taskMode, setTaskMode] = useState<DashboardTaskMode>("internal");
-  const [permissions, setPermissions] = useState<Record<string, boolean>>({});
+  // Permisos efectivos cargados por AuthContext (get_current_worker_permissions).
+  const permissions = useMemo<Record<string, boolean>>(
+    () =>
+      Object.fromEntries(
+        DASHBOARD_PERMISSION_CODES.map((code) => [code, hasPermission(code)]),
+      ),
+    [hasPermission],
+  );
   const [data, setData] = useState({
     workerName: "Trabajador",
     projects: [] as ProjectRow[],
@@ -395,39 +371,6 @@ export default function DeveloperDashboard() {
 
   const range = useMemo(() => getPeriodRange(period), [period]);
 
-  const checkPermissions = useCallback(async () => {
-    const codes: PermissionCode[] = [
-      "projects.read",
-      "projects.create",
-      "projects.update",
-      "projects.delete",
-      "automations.read",
-      "automations.create",
-      "automations.update",
-      "automations.delete",
-      "automations.execute",
-      "ai.read",
-      "ai.use",
-      "ai.manage",
-      "support.read",
-      "support.update",
-      "logs.read",
-      "webhooks.read",
-      "webhooks.manage",
-    ];
-
-    const results = await Promise.all(
-      codes.map(async (code) => {
-        const { data: allowed } = await supabase.rpc("current_worker_has_permission", {
-          p_permission_code: code,
-        });
-        return [code, allowed === true] as const;
-      })
-    );
-
-    return Object.fromEntries(results);
-  }, []);
-
   const loadDashboard = useCallback(
     async (isRefresh = false) => {
       if (!user?.id) {
@@ -440,9 +383,6 @@ export default function DeveloperDashboard() {
       setWarning(null);
 
       try {
-        const permissionState = await checkPermissions();
-        setPermissions(permissionState);
-
         const [
           workerResult,
           projectsResult,
@@ -560,7 +500,7 @@ export default function DeveloperDashboard() {
         setRefreshing(false);
       }
     },
-    [checkPermissions, user?.id]
+    [user?.id]
   );
 
   useEffect(() => {
@@ -571,6 +511,7 @@ export default function DeveloperDashboard() {
     const statusCounts = {
       active: 0,
       paused: 0,
+      delivered: 0,
       completed: 0,
       other: 0,
     };
@@ -579,6 +520,7 @@ export default function DeveloperDashboard() {
       const status = normalizeStatus(project.estado);
       if (["activo", "en_curso", "active"].includes(status)) statusCounts.active += 1;
       else if (["pausado", "paused", "en_pausa"].includes(status)) statusCounts.paused += 1;
+      else if (["entregado", "aprobación pendiente", "aprobado", "en servicio"].includes(status)) statusCounts.delivered += 1;
       else if (["completado", "completed"].includes(status)) statusCounts.completed += 1;
       else statusCounts.other += 1;
     });
@@ -683,272 +625,477 @@ export default function DeveloperDashboard() {
       .slice(0, 5);
   }, [data.internalTasks, data.projectTasks, taskMode]);
 
- 
-
   if (loading) {
-    return (
-      <div className="min-h-screen bg-[#F7F8FA] px-5 py-8 text-slate-900">
-        <div className="mx-auto flex min-h-[70vh] max-w-[1540px] items-center justify-center">
-          <div className="flex items-center gap-3 text-sm text-[#7B8797]">
-            <Loader2 className="h-5 w-5 animate-spin" />
-            Cargando dashboard técnico…
-          </div>
-        </div>
-      </div>
-    );
+    return <LoadingState variant="page" label="Cargando dashboard técnico…" />;
   }
 
+  const taskRoute = (id?: string) =>
+    taskMode === "internal" ? `/employee/tasks${id ? `/${id}` : ""}` : `/employee/project-tasks${id ? `/${id}` : ""}`;
+
+  const attentionItems: AttentionItem[] = [
+    ...latestErrors.slice(0, 3).map<AttentionItem>((run) => ({
+      key: `error-${run.id}`,
+      tone: "danger",
+      icon: XCircle,
+      title: automationMap.get(run.automation_id || "")?.nombre || "Error de automatización",
+      description: run.error || "La ejecución terminó con error.",
+      onClick: () => permissions["system.error_logs.read"] && navigate("/employee/logs/errors"),
+    })),
+    ...metrics.urgentTickets.slice(0, 2).map<AttentionItem>((ticket) => ({
+      key: `ticket-${ticket.id}`,
+      tone: "warning",
+      icon: Ticket,
+      title: ticket.titulo || "Ticket",
+      description: `Soporte · prioridad ${statusLabel(ticket.prioridad || "alta").toLowerCase()} · Revisar`,
+      onClick: () => permissions["support.read"] && navigate(`/employee/support/${ticket.id}`),
+    })),
+    ...metrics.urgentTasks.slice(0, 2).map<AttentionItem>((task) => ({
+      key: `task-${task.id}`,
+      tone: "brand",
+      icon: ListTodo,
+      title: task.title || "Tarea",
+      description: `Tarea ${taskMode === "internal" ? "interna" : "de proyecto"} · prioridad ${statusLabel(task.priority || "alta").toLowerCase()} · Revisar`,
+      onClick: () => navigate(taskRoute(task.id)),
+    })),
+  ];
+
+  const accessItems = [
+    { label: "Proyectos", permission: "projects.read", route: "/employee/projects", Icon: FolderKanban },
+    { label: "Automatizaciones", permission: "automations.read", route: "/employee/automations", Icon: Zap },
+    { label: "Error Logs", permission: "system.error_logs.read", route: "/employee/logs/errors", Icon: ShieldAlert },
+    { label: "Webhooks", permission: "system.webhooks.read", route: "/employee/webhooks", Icon: GitBranch },
+    { label: "IA", permission: "ai.read", route: "/employee/ai", Icon: Bot },
+    { label: "Soporte", permission: "support.read", route: "/employee/support", Icon: Ticket },
+  ];
+
+  const hasAi = permissions["ai.read"] || permissions["ai.use"] || permissions["ai.manage"];
+  const pairGrid = "grid items-stretch gap-4 [grid-template-columns:repeat(auto-fit,minmax(min(380px,100%),1fr))]";
 
   return (
-    <div className="min-h-screen bg-[#F7F8FA] text-[#18212F]">
-      <div className="mx-auto max-w-[1540px] px-5 py-5 sm:px-8 lg:px-10">
-        <header className="flex items-center justify-between gap-4">
-          <div className="flex min-w-0 items-center gap-3">
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#18212F] text-white shadow-[0_1px_2px_rgba(16,24,40,0.08)]">
-              <Code2 className="h-4 w-4" strokeWidth={1.8} />
+    <Page>
+      <PageHeader
+        title="Centro técnico"
+        description="Proyectos, automatizaciones, ejecuciones, incidencias, soporte, IA y tareas asignadas a ti. Las métricas y la actividad se calculan para el periodo seleccionado."
+        actions={
+          <>
+            <FilterSelect
+              label="Periodo de análisis"
+              value={period}
+              onChange={(value) => setPeriod(value as DashboardPeriod)}
+              options={PERIODS}
+            />
+            <RefreshButton onClick={() => void loadDashboard(true)} loading={refreshing} />
+          </>
+        }
+      />
+
+      {warning ? <InlineAlert tone="warning">{warning}</InlineAlert> : null}
+
+      <StatGrid>
+        <StatCard
+          label="Proyectos"
+          value={integer.format(metrics.nonCompletedProjects.length)}
+          hint={`${integer.format(metrics.completedProjects.length)} completados en total`}
+          emphasis
+          onClick={() => navigate("/employee/projects")}
+        />
+        <StatCard
+          label="Automatizaciones"
+          value={integer.format(metrics.activeAutomations.length)}
+          hint={`${integer.format(metrics.totalAutomations)} configuradas`}
+          onClick={() => navigate("/employee/automations")}
+        />
+        <StatCard
+          label="Errores"
+          value={integer.format(metrics.runErrors.length)}
+          hint={`${integer.format(metrics.runsInPeriod.length)} ejecuciones en el periodo`}
+          tone={metrics.runErrors.length ? "danger" : "neutral"}
+          onClick={() => permissions["system.error_logs.read"] && navigate("/employee/logs/errors")}
+        />
+        <StatCard
+          label="Soporte abierto"
+          value={integer.format(metrics.openTickets.length)}
+          hint={`${integer.format(metrics.urgentTickets.length)} de prioridad alta`}
+          tone={metrics.urgentTickets.length ? "warning" : "neutral"}
+          onClick={() => permissions["support.read"] && navigate("/employee/support")}
+        />
+        <StatCard
+          label="Tareas pendientes"
+          value={integer.format(metrics.pendingTasks.length)}
+          hint={`${integer.format(metrics.urgentTasks.length)} de prioridad alta`}
+          tone={metrics.urgentTasks.length ? "warning" : "neutral"}
+          onClick={() => navigate(taskRoute())}
+        />
+      </StatGrid>
+
+      <div className={splitClass}>
+        <div className={`${splitMainClass} flex flex-col gap-4`}>
+          <Panel
+            title="Proyectos en curso"
+            description="Seguimiento operativo y progreso de los proyectos técnicos."
+            count={projectProgress.length}
+            flush
+            actions={
+              <Button type="button" variant="tertiary" size="sm" onClick={() => navigate("/employee/projects")}>
+                Ver todos
+              </Button>
+            }
+            toolbar={<SearchField value={search} onChange={setSearch} placeholder="Buscar proyecto…" label="Buscar proyecto" />}
+          >
+            {projectProgress.length ? (
+              <TableScroll label="Proyectos en curso" minWidth={640}>
+                <table className={t.table}>
+                  <thead className={t.thead}>
+                    <tr className={t.headRow}>
+                      <th scope="col" className={t.th}>Proyecto</th>
+                      <th scope="col" className={t.th}>Estado</th>
+                      <th scope="col" className={`${t.th} w-[200px]`}>Progreso</th>
+                      <th scope="col" className={t.th}><span className="sr-only">Abrir</span></th>
+                    </tr>
+                  </thead>
+                  <tbody className={t.tbody}>
+                    {projectProgress.map(({ project, progress }) => (
+                      <tr key={project.id} className={t.rowLink} onClick={() => navigate(`/employee/projects/${project.id}`)}>
+                        <td className={t.td}>
+                          <button
+                            type="button"
+                            onClick={(event) => {
+                              event.stopPropagation();
+                              navigate(`/employee/projects/${project.id}`);
+                            }}
+                            className="block max-w-[360px] truncate text-left font-semibold text-ink hover:text-brand-ink"
+                          >
+                            {project.nombre || "Proyecto sin nombre"}
+                          </button>
+                          <span className={`${t.sub} max-w-[360px] truncate`}>{project.descripcion || "Sin descripción"}</span>
+                        </td>
+                        <td className={t.td}><StatusPill status={project.estado} label={projectStatusLabel(project.estado)} /></td>
+                        <td className={t.td}><ProgressBar value={progress} label={`Progreso de ${project.nombre || "proyecto"}`} /></td>
+                        <td className={`${t.td} ${t.tdActions} text-ink-muted`}>
+                          <ChevronRight className="ml-auto h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </TableScroll>
+            ) : (
+              <EmptyState
+                compact
+                icon={FolderKanban}
+                title={search.trim() ? "Ningún proyecto coincide con la búsqueda" : "No hay proyectos pendientes que mostrar"}
+                action={
+                  search.trim() ? (
+                    <Button type="button" variant="secondary" onClick={() => setSearch("")}>
+                      Quitar filtros
+                    </Button>
+                  ) : null
+                }
+              />
+            )}
+          </Panel>
+
+          <Panel title="Actividad de ejecuciones" count={latestRuns.length} flush actions={
+            permissions["automations.read"] ? (
+              <Button type="button" variant="tertiary" size="sm" onClick={() => navigate("/employee/automations")}>
+                Ver detalle
+              </Button>
+            ) : null
+          }>
+            {latestRuns.length ? (
+              <TableScroll label="Actividad de ejecuciones" minWidth={560}>
+                <table className={t.table}>
+                  <thead className={t.thead}>
+                    <tr className={t.headRow}>
+                      <th scope="col" className={t.th}>Automatización</th>
+                      <th scope="col" className={t.th}>Cuándo</th>
+                      <th scope="col" className={t.th}>Estado</th>
+                      <th scope="col" className={`${t.th} ${t.thNum}`}>Duración</th>
+                    </tr>
+                  </thead>
+                  <tbody className={t.tbody}>
+                    {latestRuns.map((run) => {
+                      const automation = run.automation_id ? automationMap.get(run.automation_id) : null;
+                      const duration = Number(run.duracion_ms ?? 0);
+                      return (
+                        <tr key={run.id} className={t.row}>
+                          <td className={`${t.td} font-semibold text-ink`}>{automation?.nombre || "Automatización"}</td>
+                          <td className={`${t.td} ${t.tdDate}`}>{relative(run.created_at)}</td>
+                          <td className={t.td}><StatusPill status={run.estado} /></td>
+                          <td className={`${t.td} ${t.tdNum}`}>{duration ? `${Math.round(duration)} ms` : "—"}</td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </TableScroll>
+            ) : (
+              <EmptyState compact icon={Zap} title="Todavía no hay ejecuciones registradas." />
+            )}
+          </Panel>
+        </div>
+
+        <aside className={`${splitSideClass} flex flex-col gap-4`}>
+          <Panel title="Requieren atención" description="Elementos técnicos que pueden requerir revisión o seguimiento." count={attentionItems.length}>
+            <AttentionList
+              items={attentionItems}
+              sort={false}
+              empty={<p className="text-[13px] text-ink-muted">No hay elementos que requieran atención.</p>}
+            />
+          </Panel>
+
+          <Panel
+            title="Tareas"
+            description="Solo tareas asignadas al developer que ha iniciado sesión."
+            flush
+            actions={
+              <Button type="button" variant="tertiary" size="sm" onClick={() => navigate(taskRoute())}>
+                Ver todo
+              </Button>
+            }
+          >
+            <div className="px-5">
+              <ViewTabs<DashboardTaskMode>
+                label="Tipo de tarea"
+                value={taskMode}
+                onChange={setTaskMode}
+                items={[
+                  { value: "internal", label: "Tareas internas" },
+                  { value: "project", label: "Tareas de proyectos" },
+                ]}
+              />
             </div>
-            <div className="min-w-0">
-              <p className="text-[9px] font-semibold uppercase tracking-[0.16em] text-[#98A1AE]">Modira · Developer</p>
-              <h1 className="mt-0.5 truncate text-[18px] font-semibold tracking-[-0.025em] text-[#18212F]">Centro técnico</h1>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-2">
-            <button type="button" onClick={() => navigate("/employee/notifications")} className="flex h-8 w-8 items-center justify-center rounded-lg border border-[#E0E4E9] bg-white text-[#697588] hover:text-[#18212F]" aria-label="Notificaciones">
-              <Bell className="h-3.5 w-3.5" strokeWidth={1.8} />
-            </button>
-            <button type="button" onClick={() => void loadDashboard(true)} disabled={refreshing} className="flex h-8 items-center gap-1.5 rounded-lg border border-[#E0E4E9] bg-white px-2.5 text-[10px] font-semibold text-[#5F6C7E] hover:text-[#18212F] disabled:opacity-60">
-              <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? "animate-spin" : ""}`} strokeWidth={1.8} />
-              Actualizar
-            </button>
-            <div className="hidden h-8 items-center gap-2 rounded-lg border border-[#E0E4E9] bg-white px-2 sm:flex">
-              <div className="flex h-6 w-6 items-center justify-center rounded-full bg-[#18212F] text-[9px] font-bold text-white">{(data.workerName || "D").slice(0, 1).toUpperCase()}</div>
-              <span className="max-w-[130px] truncate text-[10px] font-semibold text-[#4D5A6D]">{data.workerName}</span>
-            </div>
-          </div>
-        </header>
-
-        <section className="mt-4 rounded-[10px] border border-[#E1E5EA] bg-white px-4 py-4 shadow-[0_1px_2px_rgba(16,24,40,0.02)] sm:px-5">
-          <div className="flex flex-col justify-between gap-4 lg:flex-row lg:items-center">
-            <div className="min-w-0">
-              <p className="text-[9px] font-semibold uppercase tracking-[0.16em] text-[#96A0AE]">Operaciones técnicas</p>
-              <h2 className="mt-1 text-[21px] font-semibold tracking-[-0.035em] text-[#18212F]">Todo lo técnico, en un solo lugar.</h2>
-              <p className="mt-1.5 max-w-3xl text-[11px] leading-5 text-[#7A8697]">Proyectos, automatizaciones, ejecuciones, incidencias, soporte, IA y tareas asignadas al developer que ha iniciado sesión.</p>
-            </div>
-            <div className="relative shrink-0">
-              <button type="button" onClick={() => setPeriodOpen((value) => !value)} className="inline-flex h-8 min-w-[160px] items-center justify-between gap-3 rounded-lg border border-[#E0E4E9] bg-white px-3 text-[10px] font-semibold text-[#4D5A6D] shadow-[0_1px_2px_rgba(16,24,40,0.02)]">
-                {PERIODS.find((item) => item.value === period)?.label}
-                <ChevronDown className="h-3.5 w-3.5 text-[#9099A7]" strokeWidth={1.8} />
-              </button>
-              {periodOpen ? (
-                <div className="absolute right-0 top-10 z-30 w-48 rounded-xl border border-[#E1E5EA] bg-white p-1.5 shadow-[0_12px_35px_rgba(20,28,40,0.12)]">
-                  {PERIODS.map((item) => (
-                    <button key={item.value} type="button" onClick={() => { setPeriod(item.value); setPeriodOpen(false); }} className={`flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-xs ${period === item.value ? "bg-[#F1F3F5] font-semibold text-[#18212F]" : "text-[#647084] hover:bg-[#F7F8FA]"}`}>
-                      {item.label}
-                      {period === item.value ? <CheckCircle2 className="h-3.5 w-3.5" strokeWidth={1.8} /> : null}
-                    </button>
-                  ))}
-                </div>
-              ) : null}
-            </div>
-          </div>
-        </section>
-
-        {warning ? (
-          <div className="mt-3 flex items-start gap-2 rounded-[10px] border border-[#F1D6A4] bg-[#FFF8E8] px-3 py-2.5 text-[10px] text-[#8A5A10]">
-            <ShieldAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-            <span>{warning}</span>
-          </div>
-        ) : null}
-
-        <section className="mt-3 grid gap-2" style={{ gridTemplateColumns: "repeat(5, minmax(0, 1fr))" }}>
-          <div className="overflow-hidden rounded-xl border border-[#D6EEE4] bg-[#E9F8F1]"><MetricCard icon={FolderKanban} label="Proyectos" value={integer.format(metrics.nonCompletedProjects.length)} detail={`${integer.format(metrics.completedProjects.length)} completados en total`} accent="success" onClick={() => navigate("/employee/projects")} /></div>
-          <div className="overflow-hidden rounded-xl border border-[#D6EEE4] bg-[#E9F8F1]"><MetricCard icon={Zap} label="Automatizaciones" value={integer.format(metrics.activeAutomations.length)} detail={`${integer.format(metrics.totalAutomations)} configuradas`} accent="success" onClick={() => navigate("/employee/automations")} /></div>
-          <div className={`overflow-hidden rounded-xl border ${metrics.runErrors.length ? "border-[#F3D0CC] bg-[#FFF1EF]" : "border-[#D6EEE4] bg-[#E9F8F1]"}`}><MetricCard icon={XCircle} label="Errores" value={integer.format(metrics.runErrors.length)} detail={`${integer.format(metrics.runsInPeriod.length)} ejecuciones en el periodo`} accent={metrics.runErrors.length ? "danger" : "success"} onClick={() => permissions["logs.read"] && navigate("/employee/logs")} /></div>
-          <div className="overflow-hidden rounded-xl border border-[#F4E5C5] bg-[#FFF7E7]"><MetricCard icon={Ticket} label="Soporte abierto" value={integer.format(metrics.openTickets.length)} detail={`${integer.format(metrics.urgentTickets.length)} de prioridad alta`} onClick={() => permissions["support.read"] && navigate("/employee/support")} /></div>
-          <div className="overflow-hidden rounded-xl border border-[#E1D9F5] bg-[#F1EDFF]"><MetricCard icon={ListTodo} label="Tareas pendientes" value={integer.format(metrics.pendingTasks.length)} detail={`${integer.format(metrics.urgentTasks.length)} de prioridad alta`} onClick={() => navigate(taskMode === "internal" ? "/employee/tasks" : "/employee/project-tasks")} /></div>
-        </section>
-
-        <section className="mt-3 grid items-stretch gap-2.5" style={{ gridTemplateColumns: "1.48fr 0.82fr 0.90fr" }}>
-          <div className="h-[350px] overflow-hidden rounded-[10px] border border-[#E1E5EA] bg-white p-3 shadow-[0_1px_2px_rgba(16,24,40,0.02)]">
-            <div className="flex items-end justify-between gap-3">
-              <div><p className="text-[9px] font-semibold uppercase tracking-[0.15em] text-[#96A0AE]">Automatización</p><h2 className="mt-1 text-[15px] font-semibold tracking-[-0.02em] text-[#18212F]">Actividad de ejecuciones</h2></div>
-              {permissions["automations.read"] ? <button onClick={() => navigate("/employee/automations/runs")} className="text-[10px] font-semibold text-[#4B8FE2] hover:text-[#2F76C7]">Ver detalle</button> : null}
-            </div>
-            <div className="mt-3 border-t border-[#EEF1F4]">
-              {latestRuns.length ? latestRuns.map((run) => {
-                const automation = run.automation_id ? automationMap.get(run.automation_id) : null;
-                const duration = Number(run.duracion_ms ?? 0);
-                return <div key={run.id} className="flex items-center gap-2 border-b border-[#EEF1F4] py-2.5 last:border-b-0">
-                  <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#F3F5F7]"><Zap className="h-3.5 w-3.5 text-[#697588]" strokeWidth={1.7} /></span>
-                  <div className="min-w-0 flex-1"><p className="truncate text-[10px] font-semibold text-[#354154]">{automation?.nombre || "Automatización"}</p><p className="mt-0.5 truncate text-[9px] text-[#9099A7]">{run.created_at ? formatDistanceToNow(new Date(run.created_at), { addSuffix: true, locale: es }) : "—"}</p></div>
-                  <span className="shrink-0 text-[9px] font-semibold text-[#697588]">{normalizeStatus(run.estado).replaceAll("_", " ") || "—"}</span>
-                  <span className="shrink-0 text-[9px] text-[#9099A7]">{duration ? `${Math.round(duration)} ms` : "—"}</span>
-                </div>;
-              }) : <div className="py-8 text-[10px] text-[#8B95A4]">Todavía no hay ejecuciones registradas.</div>}
-            </div>
-          </div>
-
-          <div className="h-[350px] overflow-hidden rounded-[10px] border border-[#E1E5EA] bg-white p-3 shadow-[0_1px_2px_rgba(16,24,40,0.02)]">
-            <div><p className="text-[9px] font-semibold uppercase tracking-[0.15em] text-[#96A0AE]">Proyectos</p><h2 className="mt-1 text-[15px] font-semibold tracking-[-0.02em] text-[#18212F]">Estado de proyectos</h2></div>
-            <div className="mt-4 space-y-3">
-              {[['En curso', metrics.statusCounts.active, 'bg-[#4B8FE2]'], ['Pausados', metrics.statusCounts.paused, 'bg-[#D7A33D]'], ['Otros pendientes', metrics.statusCounts.other, 'bg-[#9AA4B2]']].map(([label, value, bar]) => <div key={String(label)}><div className="flex items-center justify-between text-[10px]"><span className="font-semibold text-[#4D5A6D]">{label}</span><span className="font-bold text-[#18212F]">{value}</span></div><div className="mt-1 h-1.5 overflow-hidden rounded-full bg-[#EEF1F4]"><div className={`h-full rounded-full ${bar}`} style={{ width: `${metrics.nonCompletedProjects.length ? Math.min(100, Number(value) / metrics.nonCompletedProjects.length * 100) : 0}%` }} /></div></div>)}
-            </div>
-            <div className="mt-5 border-t border-[#EEF1F4] pt-4"><p className="text-[9px] font-semibold uppercase tracking-[0.15em] text-[#96A0AE]">Resumen</p><p className="mt-1 text-[11px] text-[#697588]">Total de proyectos no completados: <strong className="text-[#18212F]">{metrics.nonCompletedProjects.length}</strong></p><p className="mt-1 text-[10px] text-[#9099A7]">Completados: {metrics.completedProjects.length}</p></div>
-          </div>
-
-          <div className="h-[350px] overflow-hidden rounded-[10px] border border-[#E1E5EA] bg-white p-3 shadow-[0_1px_2px_rgba(16,24,40,0.02)]">
-            <div className="flex items-end justify-between gap-3"><div><p className="text-[9px] font-semibold uppercase tracking-[0.15em] text-[#96A0AE]">Trazabilidad</p><h2 className="mt-1 text-[15px] font-semibold tracking-[-0.02em] text-[#18212F]">Actividad reciente</h2></div><button onClick={() => navigate("/employee/activity")} className="text-[10px] font-semibold text-[#4B8FE2] hover:text-[#2F76C7]">Ver todo</button></div>
-            <div className="mt-3 border-t border-[#EEF1F4]">{data.activity.length ? data.activity.slice(0, 8).map((item) => <button key={item.id} type="button" onClick={() => navigate("/employee/activity")} className="flex w-full items-center gap-2 border-b border-[#EEF1F4] py-2 text-left last:border-b-0"><span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#F3F5F7]"><Activity className="h-3.5 w-3.5 text-[#697588]" strokeWidth={1.7} /></span><span className="min-w-0 flex-1"><span className="block truncate text-[10px] font-semibold text-[#354154]">{item.description || item.action || "Actividad"}</span><span className="mt-0.5 block truncate text-[9px] text-[#9099A7]">{item.resource_type || "recurso"} · {item.created_at ? formatDistanceToNow(new Date(item.created_at), { addSuffix: true, locale: es }) : "—"}</span></span></button>) : <div className="py-8 text-[10px] text-[#8B95A4]">No hay actividad reciente.</div>}</div>
-          </div>
-        </section>
-
-        <section className="mt-3 grid gap-2.5" style={{ gridTemplateColumns: "repeat(2, minmax(0, 1fr))" }}>
-          <div className="rounded-[10px] border border-[#E1E5EA] bg-white p-3 shadow-[0_1px_2px_rgba(16,24,40,0.02)]">
-            <SectionHeader eyebrow="Seguimiento técnico" title="Requiere atención" description="Elementos técnicos que pueden requerir revisión o seguimiento." />
-            <div className="mt-3 border-t border-[#EEF1F4]">
-              {latestErrors.length || metrics.urgentTickets.length || metrics.urgentTasks.length ? <>
-                {latestErrors.slice(0, 3).map((run) => <button key={`error-${run.id}`} type="button" onClick={() => permissions["logs.read"] && navigate(`/employee/logs?run=${run.id}`)} className="flex w-full items-center gap-2 border-b border-[#EEF1F4] py-2.5 text-left"><span className="flex h-7 w-7 items-center justify-center rounded-full bg-[#FFF0EE]"><XCircle className="h-3.5 w-3.5 text-[#B42318]" /></span><span className="min-w-0 flex-1"><span className="block truncate text-[10px] font-semibold text-[#354154]">{automationMap.get(run.automation_id || "")?.nombre || "Error de automatización"}</span><span className="block truncate text-[9px] text-[#B42318]">{run.error || "La ejecución terminó con error."}</span></span><span className="text-[9px] font-semibold text-[#B42318]">Error</span></button>)}
-                {metrics.urgentTickets.slice(0, 2).map((ticket) => <button key={`ticket-${ticket.id}`} type="button" onClick={() => permissions["support.read"] && navigate(`/employee/support/${ticket.id}`)} className="flex w-full items-center gap-2 border-b border-[#EEF1F4] py-2.5 text-left"><span className="flex h-7 w-7 items-center justify-center rounded-full bg-[#FFF7E7]"><Ticket className="h-3.5 w-3.5 text-[#A46B0A]" /></span><span className="min-w-0 flex-1"><span className="block truncate text-[10px] font-semibold text-[#354154]">{ticket.titulo || "Ticket"}</span><span className="block truncate text-[9px] text-[#9099A7]">Soporte · prioridad {ticket.prioridad || "alta"}</span></span><span className="text-[9px] font-semibold text-[#A46B0A]">Revisar</span></button>)}
-                {metrics.urgentTasks.slice(0, 2).map((task) => <button key={`task-${task.id}`} type="button" onClick={() => navigate(taskMode === "internal" ? `/employee/tasks/${task.id}` : `/employee/project-tasks/${task.id}`)} className="flex w-full items-center gap-2 border-b border-[#EEF1F4] py-2.5 text-left"><span className="flex h-7 w-7 items-center justify-center rounded-full bg-[#F1EDFF]"><ListTodo className="h-3.5 w-3.5 text-[#6E5BAA]" /></span><span className="min-w-0 flex-1"><span className="block truncate text-[10px] font-semibold text-[#354154]">{task.title || "Tarea"}</span><span className="block truncate text-[9px] text-[#9099A7]">Tarea {taskMode === "internal" ? "interna" : "de proyecto"} · prioridad {task.priority || "alta"}</span></span><span className="text-[9px] font-semibold text-[#6E5BAA]">Revisar</span></button>)}
-              </> : <div className="py-8 text-[10px] text-[#8B95A4]">No hay elementos que requieran atención.</div>}
-            </div>
-          </div>
-
-          <div className="rounded-[10px] border border-[#E1E5EA] bg-white p-3 shadow-[0_1px_2px_rgba(16,24,40,0.02)]">
-            <SectionHeader eyebrow="Trabajo pendiente" title="Tareas" description="Solo tareas asignadas al developer que ha iniciado sesión." />
-            <div className="mt-3 flex items-center justify-between gap-3 border-t border-[#EEF1F4] pt-3">
-              <div className="flex rounded-lg bg-[#F4F5F7] p-0.5">
-                <button type="button" onClick={() => setTaskMode("internal")} className={`rounded-md px-2.5 py-1.5 text-[10px] font-semibold ${taskMode === "internal" ? "bg-white text-[#354154] shadow-[0_1px_2px_rgba(16,24,40,0.06)]" : "text-[#8994A4]"}`}>Tareas internas</button>
-                <button type="button" onClick={() => setTaskMode("project")} className={`rounded-md px-2.5 py-1.5 text-[10px] font-semibold ${taskMode === "project" ? "bg-white text-[#354154] shadow-[0_1px_2px_rgba(16,24,40,0.06)]" : "text-[#8994A4]"}`}>Tareas de proyectos</button>
-              </div>
-              <button type="button" onClick={() => navigate(taskMode === "internal" ? "/employee/tasks" : "/employee/project-tasks")} className="text-[10px] font-semibold text-[#4B8FE2] hover:text-[#2F76C7]">Ver todo</button>
-            </div>
-            <div className="mt-1 border-t border-[#EEF1F4]">
-              {dashboardTasks.length ? dashboardTasks.map((task) => {
-                const due = task.due_at ? new Date(task.due_at) : null;
-                const validDue = due && !Number.isNaN(due.getTime()) ? due : null;
-                const overdue = Boolean(validDue && isBefore(validDue, startOfDay(new Date())));
-                const project = task.project_id ? data.projects.find((item) => item.id === task.project_id) : null;
-                const status = normalizeStatus(task.status);
-                const statusLabel = status === "pending_review" ? "Pendiente de revisión" : status === "in_progress" ? "En curso" : "Por hacer";
-                return <button key={task.id} type="button" onClick={() => navigate(taskMode === "internal" ? `/employee/tasks/${task.id}` : `/employee/project-tasks/${task.id}`)} className="group flex w-full items-center gap-3 border-b border-[#EEF1F4] py-3 text-left last:border-b-0">
-                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#F3F5F7]"><ListTodo className="h-4 w-4 text-[#657287]" strokeWidth={1.7} /></span>
-                  <span className="min-w-0 flex-1"><span className="block truncate text-xs font-semibold text-[#354154]">{task.title || "Tarea"}</span><span className="mt-0.5 block truncate text-[10px] text-[#9099A7]">{taskMode === "project" ? `${project?.nombre || "Proyecto"} · ` : ""}{statusLabel}{task.progress != null ? ` · ${Math.round(Number(task.progress))}%` : ""}</span></span>
-                  {validDue ? <span className={`shrink-0 text-[10px] font-semibold ${overdue ? "text-[#B42318]" : "text-[#697588]"}`}>{overdue ? "Vencida" : format(validDue, "d MMM", { locale: es })}</span> : null}
-                </button>;
-              }) : <div className="py-7 text-[10px] text-[#8B95A4]">No tienes tareas pendientes en esta categoría.</div>}
-            </div>
-          </div>
-
-          <div className="rounded-[10px] border border-[#E1E5EA] bg-white p-3 shadow-[0_1px_2px_rgba(16,24,40,0.02)]">
-            <SectionHeader eyebrow="Planificación" title="Próximos hitos" description="Elementos técnicos que requieren atención próximamente." />
-            <div className="mt-3 border-t border-[#EEF1F4]">{metrics.upcomingMilestones.length ? metrics.upcomingMilestones.slice(0, 6).map((milestone) => { const date = milestone.fecha_prevista ? new Date(milestone.fecha_prevista) : null; const project = data.projects.find((item) => item.id === milestone.project_id); return <button key={milestone.id} type="button" onClick={() => milestone.project_id && navigate(`/employee/projects/${milestone.project_id}`)} className="flex w-full items-center gap-3 border-b border-[#EEF1F4] py-3 text-left last:border-b-0"><span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#F3F5F7]"><Flag className="h-4 w-4 text-[#697588]" strokeWidth={1.7} /></span><span className="min-w-0 flex-1"><span className="block truncate text-xs font-semibold text-[#354154]">{milestone.nombre || "Hito"}</span><span className="mt-0.5 block truncate text-[10px] text-[#9099A7]">{project?.nombre || "Proyecto"}</span></span><span className="shrink-0 text-[10px] font-semibold text-[#697588]">{date && !Number.isNaN(date.getTime()) ? format(date, "d MMM", { locale: es }) : "—"}</span></button>; }) : <div className="py-7 text-[10px] text-[#8B95A4]">No hay hitos próximos.</div>}</div>
-          </div>
-
-          <div className="rounded-[10px] border border-[#E1E5EA] bg-white p-3 shadow-[0_1px_2px_rgba(16,24,40,0.02)]">
-            <SectionHeader eyebrow="Proyectos" title="Proyectos en curso" description="Seguimiento operativo y progreso de los proyectos técnicos." action={<button onClick={() => navigate("/employee/projects")} className="text-[10px] font-semibold text-[#4B8FE2] hover:text-[#2F76C7]">Ver todos</button>} />
-            <div className="mb-3 flex items-center gap-2 rounded-lg border border-[#E1E5EA] bg-[#F8F9FA] px-2.5 py-2"><Search className="h-3.5 w-3.5 text-[#9AA3B0]" /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Buscar proyecto…" className="w-full bg-transparent text-[10px] outline-none placeholder:text-[#A0A8B3]" /></div>
-            <div className="border-t border-[#EEF1F4]">{projectProgress.length ? projectProgress.map(({ project, progress }) => <button key={project.id} type="button" onClick={() => navigate(`/employee/projects/${project.id}`)} className="w-full border-b border-[#EEF1F4] py-3 text-left last:border-b-0"><div className="flex items-start justify-between gap-3"><div className="min-w-0"><p className="truncate text-[10px] font-semibold text-[#354154]">{project.nombre || "Proyecto sin nombre"}</p><p className="mt-0.5 line-clamp-1 text-[9px] text-[#9099A7]">{project.descripcion || "Sin descripción"}</p></div><StatusPill status={project.estado} /></div><div className="mt-2 flex items-center gap-2"><div className="h-1.5 flex-1 overflow-hidden rounded-full bg-[#EEF1F4]"><div className="h-full rounded-full bg-[#4B8FE2]" style={{ width: `${Math.max(0, Math.min(100, Number(progress) || 0))}%` }} /></div><span className="w-9 text-right text-[9px] font-bold text-[#697588]">{Math.round(Number(progress) || 0)}%</span></div></button>) : <div className="py-7 text-[10px] text-[#8B95A4]">No hay proyectos pendientes que mostrar.</div>}</div>
-          </div>
-        </section>
-
-        <section className="mt-3 grid gap-2.5" style={{ gridTemplateColumns: "1fr 0.9fr 0.9fr" }}>
-          <div className="rounded-[10px] border border-[#E1E5EA] bg-white p-3 shadow-[0_1px_2px_rgba(16,24,40,0.02)]">
-            <SectionHeader eyebrow="Automatizaciones" title="Workflows activos" description="Estado de las automatizaciones disponibles para el equipo técnico." />
-            <div className="grid gap-2 sm:grid-cols-2">{data.automations.length ? data.automations.slice(0, 8).map((automation) => <button key={automation.id} type="button" onClick={() => permissions["automations.read"] && navigate(`/employee/automations/${automation.id}`)} className="rounded-lg border border-[#EEF1F4] bg-[#FAFBFC] p-3 text-left hover:border-[#E0E4E9] hover:bg-white"><div className="flex items-center justify-between gap-2"><span className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#F3F5F7]"><Zap className="h-3.5 w-3.5 text-[#657287]" /></span><StatusPill status={automation.estado} /></div><p className="mt-2 truncate text-[10px] font-semibold text-[#354154]">{automation.nombre || "Automatización"}</p><p className="mt-0.5 line-clamp-2 text-[9px] leading-4 text-[#9099A7]">{automation.descripcion || "Sin descripción"}</p></button>) : <div className="py-7 text-[10px] text-[#8B95A4]">No hay automatizaciones disponibles.</div>}</div>
-          </div>
-
-          <div className="rounded-[10px] border border-[#E1E5EA] bg-white p-3 shadow-[0_1px_2px_rgba(16,24,40,0.02)]">
-            <SectionHeader eyebrow="IA" title="Uso técnico" description="Resumen seguro del uso de IA." />
-            {permissions["ai.read"] || permissions["ai.use"] || permissions["ai.manage"] ? <><div className="rounded-lg bg-[#18212F] p-4 text-white"><div className="flex items-center justify-between"><Bot className="h-4 w-4 text-[#C4CBD4]" /><span className="text-[9px] font-semibold text-[#9AA4B1]">Coste real acumulado</span></div><p className="mt-4 text-[22px] font-semibold tracking-[-0.04em]">{euro.format(aiCost)}</p><p className="mt-1 text-[9px] text-[#9AA4B1]">Según el panel seguro de IA</p></div><div className="mt-2 grid grid-cols-2 gap-2"><div className="rounded-lg bg-[#F6F7F8] p-3"><p className="text-[9px] text-[#8B95A4]">Reservas</p><p className="mt-1 text-[14px] font-semibold">{integer.format(aiSummary?.total_reservations ?? 0)}</p></div><div className="rounded-lg bg-[#F6F7F8] p-3"><p className="text-[9px] text-[#8B95A4]">Activas</p><p className="mt-1 text-[14px] font-semibold">{integer.format(aiSummary?.active_reservations ?? 0)}</p></div><div className="rounded-lg bg-[#F6F7F8] p-3"><p className="text-[9px] text-[#8B95A4]">Input</p><p className="mt-1 text-[14px] font-semibold">{integer.format(aiSummary?.total_input_tokens_real ?? 0)}</p></div><div className="rounded-lg bg-[#F6F7F8] p-3"><p className="text-[9px] text-[#8B95A4]">Output</p><p className="mt-1 text-[14px] font-semibold">{integer.format(aiSummary?.total_output_tokens_real ?? 0)}</p></div></div><button onClick={() => navigate("/employee/ai")} className="mt-2 flex w-full items-center justify-between rounded-lg border border-[#E0E4E9] px-3 py-2 text-[10px] font-semibold text-[#5F6C7E] hover:bg-[#F8F9FA]">Abrir panel de IA <ArrowUpRight className="h-3.5 w-3.5" /></button></> : <div className="py-7 text-[10px] text-[#8B95A4]">El rol no tiene acceso al panel de IA.</div>}
-          </div>
-
-          <div className="rounded-[10px] border border-[#E1E5EA] bg-white p-3 shadow-[0_1px_2px_rgba(16,24,40,0.02)]">
-            <SectionHeader eyebrow="Soporte" title="Tickets abiertos" description="Incidencias operativas visibles para el equipo técnico." />
-            <div className="border-t border-[#EEF1F4]">{metrics.openTickets.length ? metrics.openTickets.slice(0, 7).map((ticket) => <button key={ticket.id} type="button" onClick={() => permissions["support.read"] && navigate(`/employee/support/${ticket.id}`)} className="flex w-full items-center gap-2 border-b border-[#EEF1F4] py-2.5 text-left last:border-b-0"><span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[#F3F5F7]"><Ticket className="h-3.5 w-3.5 text-[#697588]" /></span><span className="min-w-0 flex-1"><span className="block truncate text-[10px] font-semibold text-[#354154]">{ticket.titulo || "Ticket"}</span><span className="mt-0.5 flex items-center gap-2"><StatusPill status={ticket.estado} /><span className="text-[9px] text-[#9099A7]">{ticket.prioridad || "normal"}</span></span></span></button>) : <div className="py-7 text-[10px] text-[#8B95A4]">No hay tickets abiertos.</div>}</div>
-          </div>
-        </section>
-
-        <section className="mt-3 grid gap-2.5" style={{ gridTemplateColumns: "1.15fr 0.85fr" }}>
-          <div className="rounded-[10px] border border-[#E1E5EA] bg-white p-3 shadow-[0_1px_2px_rgba(16,24,40,0.02)]">
-            <SectionHeader eyebrow="Sistema técnico" title="Accesos" description="Herramientas disponibles según los permisos efectivos del developer." />
-<div className="grid gap-2 sm:grid-cols-2">
-  {[
-    {
-      label: "Proyectos",
-      permission: "projects.read",
-      route: "/employee/projects",
-      Icon: FolderKanban,
-    },
-    {
-      label: "Automatizaciones",
-      permission: "automations.read",
-      route: "/employee/automations",
-      Icon: Zap,
-    },
-    {
-      label: "Error Logs",
-      permission: "logs.read",
-      route: "/employee/logs",
-      Icon: ShieldAlert,
-    },
-    {
-      label: "Webhooks",
-      permission: "webhooks.read",
-      route: "/employee/webhooks",
-      Icon: GitBranch,
-    },
-    {
-      label: "IA",
-      permission: "ai.read",
-      route: "/employee/ai",
-      Icon: Bot,
-    },
-    {
-      label: "Soporte",
-      permission: "support.read",
-      route: "/employee/support",
-      Icon: Ticket,
-    },
-  ].map((item) => {
-    const allowed = permissions[item.permission];
-    const Icon = item.Icon;
-
-    return (
-      <button
-        key={item.label}
-        type="button"
-        disabled={!allowed}
-        onClick={() => allowed && navigate(item.route)}
-        className={`flex items-center gap-3 rounded-xl border px-4 py-3 text-left transition ${
-          allowed
-            ? "border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50"
-            : "cursor-not-allowed border-slate-100 bg-slate-50 opacity-50"
-        }`}
-      >
-        <Icon className="h-4 w-4 shrink-0 text-slate-600" />
-        <span className="text-sm font-medium text-slate-800">
-          {item.label}
-        </span>
-      </button>
-    );
-  })}
-</div>
-            <div className="mt-3 rounded-lg border border-[#EEF1F4] bg-[#F8F9FA] p-3"><div className="flex items-start gap-2"><Wrench className="mt-0.5 h-3.5 w-3.5 text-[#697588]" /><div><p className="text-[10px] font-semibold text-[#4D5A6D]">Capacidades del rol</p><p className="mt-1 text-[9px] leading-4 text-[#8B95A4]">Las acciones se muestran según los permisos efectivos del developer. La autorización real continúa en RPC/RLS.</p></div></div></div>
-          </div>
-
-          <div className="rounded-[10px] border border-[#E1E5EA] bg-white p-3 shadow-[0_1px_2px_rgba(16,24,40,0.02)]">
-            <SectionHeader eyebrow="Resumen" title="Estado técnico" description="Indicadores del periodo seleccionado." />
-            <div className="grid grid-cols-2 gap-2"><div className="rounded-lg bg-[#F8F9FA] p-3"><p className="text-[9px] text-[#8B95A4]">Correctas</p><p className="mt-1 text-[17px] font-semibold">{metrics.automationSuccessRate}%</p><p className="text-[9px] text-[#9099A7]">del periodo</p></div><div className="rounded-lg bg-[#F8F9FA] p-3"><p className="text-[9px] text-[#8B95A4]">En ejecución</p><p className="mt-1 text-[17px] font-semibold">{integer.format(metrics.running)}</p><p className="text-[9px] text-[#9099A7]">ahora mismo</p></div><div className="rounded-lg bg-[#F8F9FA] p-3"><p className="text-[9px] text-[#8B95A4]">Pendientes</p><p className="mt-1 text-[17px] font-semibold">{integer.format(metrics.pendingRuns)}</p><p className="text-[9px] text-[#9099A7]">esperando ejecución</p></div><div className="rounded-lg bg-[#F8F9FA] p-3"><p className="text-[9px] text-[#8B95A4]">Hitos</p><p className="mt-1 text-[17px] font-semibold">{integer.format(metrics.upcomingMilestones.length)}</p><p className="text-[9px] text-[#9099A7]">próximos 14 días</p></div></div>
-          </div>
-        </section>
-
-        <footer className="mt-5 flex flex-col justify-between gap-2 border-t border-[#E1E5EA] px-1 pt-4 text-[9px] text-[#9AA3AE] sm:flex-row">
-          <span>Modira · Centro técnico</span>
-          <span>Actualizado {format(new Date(), "d MMM yyyy, HH:mm", { locale: es })}</span>
-        </footer>
+            {dashboardTasks.length ? (
+              <ul className="divide-y divide-divider">
+                {dashboardTasks.map((task) => {
+                  const due = task.due_at ? new Date(task.due_at) : null;
+                  const validDue = due && !Number.isNaN(due.getTime()) ? due : null;
+                  const overdue = Boolean(validDue && isBefore(validDue, startOfDay(new Date())));
+                  const project = task.project_id ? data.projects.find((item) => item.id === task.project_id) : null;
+                  const status = normalizeStatus(task.status);
+                  const taskStatusLabel = status === "pending_review" ? "Pendiente de revisión" : status === "in_progress" ? "En curso" : "Por hacer";
+                  return (
+                    <ListRow
+                      key={task.id}
+                      title={task.title || "Tarea"}
+                      subtitle={`${taskMode === "project" ? `${project?.nombre || "Proyecto"} · ` : ""}${taskStatusLabel}${task.progress != null ? ` · ${Math.round(Number(task.progress))}%` : ""}`}
+                      trailing={
+                        validDue ? (
+                          overdue ? (
+                            <StatusBadge tone="danger">Vencida</StatusBadge>
+                          ) : (
+                            <span className="text-xs tabular-nums text-ink-2">{format(validDue, "d MMM", { locale: es })}</span>
+                          )
+                        ) : null
+                      }
+                      onClick={() => navigate(taskRoute(task.id))}
+                    />
+                  );
+                })}
+              </ul>
+            ) : (
+              <EmptyState compact icon={ListTodo} title="No tienes tareas pendientes en esta categoría." />
+            )}
+          </Panel>
+        </aside>
       </div>
-    </div>
+
+      <div className={pairGrid}>
+        <Panel title="Estado de proyectos" description={`Total de proyectos no completados: ${metrics.nonCompletedProjects.length} · Completados: ${metrics.completedProjects.length}`}>
+          <ul className="flex flex-col gap-4">
+            {([
+              ["En curso", metrics.statusCounts.active, "bg-brand"],
+              ["Pausados", metrics.statusCounts.paused, "bg-warning-fill"],
+              ["Entregados y en servicio", metrics.statusCounts.delivered, "bg-success-fill"],
+              ["Otros pendientes", metrics.statusCounts.other, "bg-ink-faint"],
+            ] as const).map(([label, value, bar]) => (
+              <li key={label}>
+                <div className="flex items-center justify-between text-[13px]">
+                  <span className="text-ink-2">{label}</span>
+                  <span className="font-medium tabular-nums text-ink">{value}</span>
+                </div>
+                <div className="mt-1.5 h-1.5 overflow-hidden rounded-sm bg-surface-3" aria-hidden="true">
+                  <div
+                    className={`h-full rounded-sm ${bar}`}
+                    style={{ width: `${metrics.nonCompletedProjects.length ? Math.min(100, (Number(value) / metrics.nonCompletedProjects.length) * 100) : 0}%` }}
+                  />
+                </div>
+              </li>
+            ))}
+          </ul>
+        </Panel>
+
+        <Panel
+          title="Actividad reciente"
+          flush
+          actions={
+            <Button type="button" variant="tertiary" size="sm" onClick={() => navigate("/employee/notifications")}>
+              Ver todo
+            </Button>
+          }
+        >
+          {data.activity.length ? (
+            <ul className="divide-y divide-divider">
+              {data.activity.slice(0, 8).map((item) => (
+                <ListRow
+                  key={item.id}
+                  icon={Activity}
+                  title={item.description || item.action || "Actividad"}
+                  subtitle={`${item.resource_type || "recurso"} · ${relative(item.created_at)}`}
+                  onClick={() => navigate("/employee/notifications")}
+                />
+              ))}
+            </ul>
+          ) : (
+            <EmptyState compact icon={Activity} title="No hay actividad reciente." />
+          )}
+        </Panel>
+
+        <Panel title="Próximos hitos" description="Elementos técnicos que requieren atención próximamente." flush>
+          {metrics.upcomingMilestones.length ? (
+            <ul className="divide-y divide-divider">
+              {metrics.upcomingMilestones.slice(0, 6).map((milestone) => {
+                const date = milestone.fecha_prevista ? new Date(milestone.fecha_prevista) : null;
+                const project = data.projects.find((item) => item.id === milestone.project_id);
+                return (
+                  <ListRow
+                    key={milestone.id}
+                    icon={Flag}
+                    title={milestone.nombre || "Hito"}
+                    subtitle={project?.nombre || "Proyecto"}
+                    trailing={
+                      <span className="text-xs tabular-nums text-ink-2">
+                        {date && !Number.isNaN(date.getTime()) ? format(date, "d MMM", { locale: es }) : "—"}
+                      </span>
+                    }
+                    onClick={milestone.project_id ? () => navigate(`/employee/projects/${milestone.project_id}`) : undefined}
+                  />
+                );
+              })}
+            </ul>
+          ) : (
+            <EmptyState compact icon={Flag} title="No hay hitos próximos." />
+          )}
+        </Panel>
+
+        <Panel title="Tickets abiertos" description="Incidencias operativas visibles para el equipo técnico." count={metrics.openTickets.length} flush>
+          {metrics.openTickets.length ? (
+            <ul className="divide-y divide-divider">
+              {metrics.openTickets.slice(0, 7).map((ticket) => (
+                <ListRow
+                  key={ticket.id}
+                  icon={Ticket}
+                  title={ticket.titulo || "Ticket"}
+                  subtitle={`Prioridad ${statusLabel(ticket.prioridad || "normal").toLowerCase()}`}
+                  trailing={<StatusPill status={ticket.estado} />}
+                  onClick={() => permissions["support.read"] && navigate(`/employee/support/${ticket.id}`)}
+                />
+              ))}
+            </ul>
+          ) : (
+            <EmptyState compact icon={Ticket} title="No hay tickets abiertos." />
+          )}
+        </Panel>
+
+        <Panel title="Workflows activos" description="Estado de las automatizaciones disponibles para el equipo técnico." flush>
+          {data.automations.length ? (
+            <ul className="divide-y divide-divider">
+              {data.automations.slice(0, 8).map((automation) => (
+                <ListRow
+                  key={automation.id}
+                  icon={Zap}
+                  title={automation.nombre || "Automatización"}
+                  subtitle={automation.descripcion || "Sin descripción"}
+                  trailing={<StatusPill status={automation.estado} />}
+                  onClick={() => permissions["automations.read"] && navigate("/employee/automations")}
+                />
+              ))}
+            </ul>
+          ) : (
+            <EmptyState compact icon={Zap} title="No hay automatizaciones disponibles." />
+          )}
+        </Panel>
+
+        <Panel title="Uso técnico de IA" description="Resumen seguro del uso de IA.">
+          {hasAi ? (
+            <div className="flex flex-col gap-5">
+              <div>
+                <p className="m-label text-ink-muted">Coste real acumulado</p>
+                <p className="m-num-md mt-[7px] text-ink">{euro.format(aiCost)}</p>
+                <p className="mt-[5px] text-xs text-ink-muted">Según el panel seguro de IA</p>
+              </div>
+              <DescriptionList
+                items={[
+                  { label: "Reservas", value: <span className="tabular-nums">{integer.format(aiSummary?.total_reservations ?? 0)}</span> },
+                  { label: "Activas", value: <span className="tabular-nums">{integer.format(aiSummary?.active_reservations ?? 0)}</span> },
+                  { label: "Input", value: <span className="tabular-nums">{integer.format(aiSummary?.total_input_tokens_real ?? 0)}</span> },
+                  { label: "Output", value: <span className="tabular-nums">{integer.format(aiSummary?.total_output_tokens_real ?? 0)}</span> },
+                ]}
+              />
+              <Button type="button" variant="secondary" className="w-full" onClick={() => navigate("/employee/ai")}>
+                <Bot strokeWidth={1.75} aria-hidden="true" />
+                Abrir panel de IA
+              </Button>
+            </div>
+          ) : (
+            <EmptyState compact icon={Bot} title="El rol no tiene acceso al panel de IA." />
+          )}
+        </Panel>
+      </div>
+
+      <div className={splitClass}>
+        <div className={splitMainClass}>
+          <Panel title="Estado técnico" description="Indicadores del periodo seleccionado.">
+            <DescriptionList
+              columns={2}
+              items={[
+                { label: "Correctas", value: <span className="tabular-nums">{metrics.automationSuccessRate}% <span className="text-xs text-ink-muted">del periodo</span></span> },
+                { label: "En ejecución", value: <span className="tabular-nums">{integer.format(metrics.running)} <span className="text-xs text-ink-muted">ahora mismo</span></span> },
+                { label: "Pendientes", value: <span className="tabular-nums">{integer.format(metrics.pendingRuns)} <span className="text-xs text-ink-muted">esperando ejecución</span></span> },
+                { label: "Hitos", value: <span className="tabular-nums">{integer.format(metrics.upcomingMilestones.length)} <span className="text-xs text-ink-muted">próximos 14 días</span></span> },
+              ]}
+            />
+          </Panel>
+        </div>
+
+        <aside className={splitSideClass}>
+          <Panel title="Accesos" description="Herramientas disponibles según los permisos efectivos del developer.">
+            <div className="flex flex-col gap-2.5">
+              {accessItems.map((item) => {
+                const allowed = permissions[item.permission];
+                const Icon = item.Icon;
+                return (
+                  <Button
+                    key={item.label}
+                    type="button"
+                    variant="secondary"
+                    className="w-full justify-start"
+                    disabled={!allowed}
+                    onClick={() => allowed && navigate(item.route)}
+                  >
+                    <Icon strokeWidth={1.75} aria-hidden="true" />
+                    {item.label}
+                  </Button>
+                );
+              })}
+            </div>
+            <div className="mt-4">
+              <InlineAlert tone="brand" title="Capacidades del rol">
+                Las acciones se muestran según los permisos efectivos del developer. La autorización real continúa en RPC/RLS.
+              </InlineAlert>
+            </div>
+          </Panel>
+        </aside>
+      </div>
+
+      <InsightsGrid title="Incidencias técnicas">
+        <SupportHealth tickets={data.tickets} onOpen={() => navigate("/employee/support")} />
+      </InsightsGrid>
+
+      <footer className="flex flex-col justify-between gap-2 border-t border-line-subtle pt-4 text-xs text-ink-muted sm:flex-row">
+        <span>Modira · Centro técnico</span>
+        <span className="tabular-nums">Actualizado {format(new Date(), "d MMM yyyy, HH:mm", { locale: es })}</span>
+      </footer>
+    </Page>
   );
 }

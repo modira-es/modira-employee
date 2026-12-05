@@ -1,23 +1,19 @@
 import { useCallback, useEffect, useState } from "react";
+import { Button } from "@/components/ui/button";
 import { useLocation } from "wouter";
+import { Download, ExternalLink, FileCheck2, FileText, Loader2, Pencil, Trash2 } from "lucide-react";
 import {
-  AlertCircle,
-  ArrowLeft,
-  BriefcaseBusiness,
-  CalendarDays,
-  CheckCircle2,
-  CreditCard,
-  FileCheck2,
-  FileText,
-  Loader2,
-  Pencil,
-  ReceiptText,
-  Trash2,
-  UserRound,
-  Building2,
-  Calculator,
-  ShieldCheck,
-} from "lucide-react";
+  DescriptionList,
+  Page,
+  PageHeader,
+  Panel,
+  TableScroll,
+  splitClass,
+  splitMainClass,
+  splitSideClass,
+  tableClasses as t,
+} from "@/components/page";
+import { cn } from "@/lib/utils";
 import { supabase } from "@/lib/supabase";
 import { useAuth } from "@/contexts/AuthContext";
 import InvoiceEditor, { type QuotationOption } from "./InvoiceEditor";
@@ -41,24 +37,24 @@ import {
   BackendRules,
   DocumentBadge,
   ErrorMessage,
-  InfoBlock,
   InvoiceStatusBadge,
   Loading,
-  MetricCard,
-  Section,
   TotalRow,
-  fiscalIcons,
+  TotalsBlock,
 } from "./BillingUI";
 
 export default function InvoiceDetail({ invoiceId, basePath }: { invoiceId: string; basePath: string }) {
-  const { user } = useAuth();
+  const { user, hasPermission, loading: permissionsLoading } = useAuth();
   const [, setLocation] = useLocation();
 
-  const [permissionsLoading, setPermissionsLoading] = useState(true);
-  const [canRead, setCanRead] = useState(false);
-  const [canUpdate, setCanUpdate] = useState(false);
-  const [canDelete, setCanDelete] = useState(false);
-  const [canReadDocument, setCanReadDocument] = useState(false);
+  // Permisos efectivos (AuthContext). El PDF del bucket invoices se lee con
+  // invoices.read (policy RBAC de Storage); billing_documents.read no se
+  // aplica en BD.
+  const canRead = Boolean(user?.id) && hasPermission("invoices.read");
+  const canUpdate = Boolean(user?.id) && hasPermission("invoices.update");
+  const canDelete = Boolean(user?.id) && hasPermission("invoices.delete");
+  const canReadDocument = canRead;
+  const canReadWorkerNotes = Boolean(user?.id) && (hasPermission("invoices.create") || hasPermission("invoices.update"));
 
   const [invoice, setInvoice] = useState<Invoice | null>(null);
   const [companies, setCompanies] = useState<Company[]>([]);
@@ -85,40 +81,6 @@ const [form, setForm] = useState<InvoiceForm>(toForm({
   estado: "pendiente",
 } as Invoice));
 
-  const checkPermissions = useCallback(async () => {
-    if (!user?.id) {
-      setPermissionsLoading(false);
-      return;
-    }
-
-    try {
-      const codes = [
-        "invoices.read",
-        "invoices.update",
-        "invoices.delete",
-        "billing_documents.read",
-      ];
-
-      const entries = await Promise.all(
-        codes.map(async (code) => {
-          const { data, error } = await supabase.rpc("current_worker_has_permission", {
-            p_permission_code: code,
-          });
-          return [code, !error && data === true] as const;
-        }),
-      );
-
-      const result = Object.fromEntries(entries) as Record<string, boolean>;
-      setCanRead(!!result["invoices.read"]);
-      setCanUpdate(!!result["invoices.update"]);
-      setCanDelete(!!result["invoices.delete"]);
-      setCanReadDocument(!!result["billing_documents.read"]);
-    } catch (e) {
-      console.error("[InvoiceDetail] permission error", e);
-    } finally {
-      setPermissionsLoading(false);
-    }
-  }, [user?.id]);
 
   const load = useCallback(async () => {
     if (!canRead) {
@@ -179,16 +141,13 @@ const [form, setForm] = useState<InvoiceForm>(toForm({
   }, [invoiceId, canRead]);
 
   useEffect(() => {
-    checkPermissions();
-  }, [checkPermissions]);
-
-  useEffect(() => {
     if (!permissionsLoading) load();
   }, [permissionsLoading, load]);
   useEffect(()=>{
   const companyId=invoice?.company_id;
 
-  if(!companyId){
+  // get_company_worker_notes_for_invoice exige invoices.create o invoices.update.
+  if(!companyId||!canReadWorkerNotes){
     setWorkerNotes("");
     return;
   }
@@ -211,29 +170,25 @@ const [form, setForm] = useState<InvoiceForm>(toForm({
   };
 
   void loadWorkerNotes();
-},[invoice?.company_id]);
+},[invoice?.company_id,canReadWorkerNotes]);
 
   if (permissionsLoading || loading) {
-    return (
-      <div className="min-h-screen bg-[#F7F8FA] p-5 sm:p-6 lg:p-8">
-        <Loading text="Cargando factura…" />
-      </div>
-    );
+    return <Loading text="Cargando factura…" />;
   }
 
   if (!canRead) {
-    return (
-      <div className="min-h-screen bg-[#F7F8FA] p-5 sm:p-6 lg:p-8">
-        <AccessDenied />
-      </div>
-    );
+    return <AccessDenied />;
   }
 
   if (!invoice) {
     return (
-      <div className="min-h-screen bg-[#F7F8FA] p-5 sm:p-6 lg:p-8">
+      <Page>
+        <PageHeader
+          title="Factura"
+          back={{ label: "Volver a facturación", onClick: () => setLocation(basePath) }}
+        />
         <ErrorMessage message={error || "Factura no encontrada."} />
-      </div>
+      </Page>
     );
   }
 
@@ -426,369 +381,294 @@ const associatedQuotation = quotations.find(
   };
 
 
+  const status = normalizedStatus(invoice.estado);
+  const isEditableDraft = status === "borrador" && !invoice.document_path && !invoice.document_sha256;
+  const pastDue = (() => {
+    if (!invoice.fecha_vencimiento || status === "pagada" || status === "cancelada") return false;
+    const due = new Date(invoice.fecha_vencimiento);
+    if (Number.isNaN(due.getTime())) return false;
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    return due.getTime() < today.getTime();
+  })();
+  const companyName = getCompanyName(companies, invoice.company_id);
+  const projectName = getProjectName(projects, invoice.project_id);
+  const ivaLabel = invoice.iva_aplicado ? `IVA (${Number(invoice.iva_porcentaje || 0).toFixed(2)}%)` : "IVA";
+  const irpfLabel = invoice.irpf_aplicado ? `IRPF (${Number(invoice.irpf_porcentaje || 0).toFixed(2)}%)` : "IRPF";
+
   return (
-    <div className="min-h-screen bg-[#F7F8FA] text-[#172033]">
-      <div className="mx-auto w-full max-w-[1500px] space-y-6 p-5 sm:p-6 lg:p-8">
-        <button
-          type="button"
-          onClick={() => setLocation(basePath)}
-          className="inline-flex items-center gap-2 text-sm font-semibold text-gray-500 hover:text-gray-800"
-        >
-          <ArrowLeft className="h-4 w-4" />
-          Volver a facturación
-        </button>
-
-        <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
-          <div>
-            <div className="mb-2 flex flex-wrap items-center gap-2">
-              <InvoiceStatusBadge status={invoice.estado} />
-              <DocumentBadge attached={Boolean(invoice.document_path)} />
-            </div>
-            <p className="text-sm font-semibold text-[#1E3A8A]">{invoice.numero_factura}</p>
-            <h1 className="mt-1 text-2xl font-bold tracking-tight text-gray-900">
-              {parsed.title || "Factura"}
-            </h1>
-            <p className="mt-1 text-sm text-gray-500">
-              {getCompanyName(companies, invoice.company_id)} · {getProjectName(projects, invoice.project_id)}
-            </p>
-          </div>
-
-          <div className="flex flex-wrap gap-2">
+    <Page>
+      <PageHeader
+        back={{ label: "Volver a facturación", onClick: () => setLocation(basePath) }}
+        title={<span className="tabular-nums">{invoice.numero_factura || "Factura"}</span>}
+        meta={
+          <>
+            <InvoiceStatusBadge status={invoice.estado} />
+            <DocumentBadge attached={Boolean(invoice.document_path)} />
+          </>
+        }
+        description={[parsed.title || "Factura", companyName, projectName].join(" · ")}
+        actions={
+          <>
             {invoice.document_path && canReadDocument && (
               <>
-                <button
-                  type="button"
-                  onClick={() => viewPdf(false)}
-                  disabled={openingPdf}
-                  className="inline-flex items-center gap-2 rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm font-semibold text-gray-700 hover:bg-gray-50"
-                >
-                  {openingPdf ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileCheck2 className="h-4 w-4" />}
+                <Button type="button" variant="secondary" onClick={() => viewPdf(false)} disabled={openingPdf} aria-busy={openingPdf}>
+                  {openingPdf ? <Loader2 className="animate-spin" aria-hidden="true" /> : <ExternalLink strokeWidth={1.75} aria-hidden="true" />}
                   Ver PDF
-                </button>
-                <button
-                  type="button"
-                  onClick={() => viewPdf(true)}
-                  disabled={openingPdf}
-                  className="inline-flex items-center gap-2 rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm font-semibold text-gray-700 hover:bg-gray-50"
-                >
+                </Button>
+                <Button type="button" variant="secondary" onClick={() => viewPdf(true)} disabled={openingPdf}>
+                  <Download strokeWidth={1.75} aria-hidden="true" />
                   Descargar
-                </button>
+                </Button>
               </>
             )}
 
-
-            {canUpdate && normalizedStatus(invoice.estado) === "borrador" && !invoice.document_path && !invoice.document_sha256 && (
-              <button
+            {canUpdate && isEditableDraft && (
+              <Button
                 type="button"
                 onClick={() => {
                   setError("");
                   setEditing(true);
                 }}
-                className="inline-flex items-center gap-2 rounded-lg bg-[#1E3A8A] px-3 py-2 text-sm font-semibold text-white hover:bg-[#162D6B]"
               >
-                <Pencil className="h-4 w-4" />
+                <Pencil strokeWidth={1.75} aria-hidden="true" />
                 Editar
-              </button>
+              </Button>
             )}
-          </div>
-        </div>
+          </>
+        }
+      />
 
-        {error && <ErrorMessage message={error} />}
+      {error && <ErrorMessage message={error} />}
 
-        {editing && form ? (
-          <InvoiceEditor
-            form={form}
-            setForm={setForm}
-            companies={companies}
-            projects={projects}
-            rectifiableInvoices={rectifiableInvoices}
-            quotations={quotations}
-            quotationId={quotationId}
-            setQuotationId={setQuotationId}
-            currentInvoiceId={invoice.id}
-            saving={saving}
-            onCancel={() => {
-              setForm(toForm(invoice));
-              setEditing(false);
-              setError("");
-            }}
-            onSaveDraft={saveDraft}
-            onSendToClient={sendToClient}
-            creationMode={false}
-            workerNotes={workerNotes}
-          />
-        ) : (
-          <>
-            <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-              <MetricCard icon={fiscalIcons.base} label="Base imponible" value={money(subtotal, currency)} />
-              <MetricCard
-                icon={fiscalIcons.total}
-                label="IVA"
-                value={invoice.iva_aplicado ? money(ivaImporte, currency) : "No aplicado"}
-                helper={invoice.iva_aplicado ? `${Number(invoice.iva_porcentaje || 0).toFixed(2)}%` : undefined}
-              />
-              <MetricCard
-                icon={<ShieldCheck className="h-4 w-4" />}
-                label="IRPF"
-                value={invoice.irpf_aplicado ? money(irpfImporte, currency) : "No aplicado"}
-                helper={invoice.irpf_aplicado ? `${Number(invoice.irpf_porcentaje || 0).toFixed(2)}%` : undefined}
-              />
-              <MetricCard
-                icon={<CreditCard className="h-4 w-4" />}
-                label="A pagar"
-                value={money(payable, currency)}
-                emphasized
-              />
-            </div>
+      {editing && form ? (
+        <InvoiceEditor
+          form={form}
+          setForm={setForm}
+          companies={companies}
+          projects={projects}
+          rectifiableInvoices={rectifiableInvoices}
+          quotations={quotations}
+          quotationId={quotationId}
+          setQuotationId={setQuotationId}
+          currentInvoiceId={invoice.id}
+          saving={saving}
+          onCancel={() => {
+            setForm(toForm(invoice));
+            setEditing(false);
+            setError("");
+          }}
+          onSaveDraft={saveDraft}
+          onSendToClient={sendToClient}
+          creationMode={false}
+          workerNotes={workerNotes}
+        />
+      ) : (
+        <>
+          <div className={splitClass}>
+            <div className={cn(splitMainClass, "flex flex-col gap-4")}>
+              <Panel title="Datos de la factura">
+                <DescriptionList
+                  items={[
+                    { label: "Empresa", value: companyName },
+                    { label: "Proyecto", value: projectName },
+                    {
+                      label: "Cliente / usuario del proyecto",
+                      value: (
+                        <>
+                          {client?.nombre || client?.email || "Sin cliente"}
+                          {client?.email && <span className="mt-0.5 block text-xs text-ink-muted">{client.email}</span>}
+                        </>
+                      ),
+                    },
+                    {
+                      label: "Presupuesto asociado",
+                      value: (
+                        <>
+                          {associatedQuotation?.numero_presupuesto || (invoice as any).quotation_id
+                            ? associatedQuotation?.numero_presupuesto || "Presupuesto asociado"
+                            : "Sin presupuesto asociado"}
+                          {associatedQuotation?.titulo && (
+                            <span className="mt-0.5 block text-xs text-ink-muted">{associatedQuotation.titulo}</span>
+                          )}
+                        </>
+                      ),
+                    },
+                    { label: "Fecha de emisión", value: <span className="tabular-nums">{dateLabel(invoice.fecha_emision)}</span> },
+                    {
+                      label: "Fecha de vencimiento",
+                      value: (
+                        <span className={cn("tabular-nums", pastDue && "font-semibold text-danger")}>
+                          {dateLabel(invoice.fecha_vencimiento)}
+                        </span>
+                      ),
+                    },
+                    { label: "Fecha de pago", value: <span className="tabular-nums">{dateLabel(invoice.fecha_pago)}</span> },
+                  ]}
+                />
+              </Panel>
 
-            <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
-              <div className="space-y-6">
-                <Section title="Información de la factura" icon={<FileText className="h-4 w-4" />}>
-                  <div className="grid gap-5 sm:grid-cols-2">
-                    <InfoBlock
-                      icon={<Building2 className="h-4 w-4" />}
-                      label="Empresa"
-                      value={getCompanyName(companies, invoice.company_id)}
-                    />
-                    <InfoBlock
-                      icon={<BriefcaseBusiness className="h-4 w-4" />}
-                      label="Proyecto"
-                      value={getProjectName(projects, invoice.project_id)}
-                    />
-                    <InfoBlock
-                      icon={<UserRound className="h-4 w-4" />}
-                      label="Cliente / usuario del proyecto"
-                      value={client?.nombre || client?.email || "Sin cliente"}
-                      secondary={client?.email}
-                    />
-                    <InfoBlock
-                      icon={<CalendarDays className="h-4 w-4" />}
-                      label="Fecha de emisión"
-                      value={dateLabel(invoice.fecha_emision)}
-                    />
-                    <InfoBlock
-                      icon={<CalendarDays className="h-4 w-4" />}
-                      label="Fecha de vencimiento"
-                      value={dateLabel(invoice.fecha_vencimiento)}
-                    />
-                    <InfoBlock
-                      icon={<CheckCircle2 className="h-4 w-4" />}
-                      label="Fecha de pago"
-                      value={dateLabel(invoice.fecha_pago)}
-                    />
-                    <InfoBlock
-  icon={<FileText className="h-4 w-4" />}
-  label="Presupuesto asociado"
-  value={
-    associatedQuotation?.numero_presupuesto ||
-    (invoice as any).quotation_id
-      ? associatedQuotation?.numero_presupuesto ||
-        "Presupuesto asociado"
-      : "Sin presupuesto asociado"
-  }
-  secondary={associatedQuotation?.titulo || undefined}
-/>
-                  </div>
-                </Section>
-
-                {(invoice.issuer_legal_name || invoice.customer_legal_name || invoice.rectifies_invoice_id) && (
-                  <Section title="Datos fiscales y rectificación" icon={<Calculator className="h-4 w-4" />}>
-                    <div className="grid gap-6 sm:grid-cols-2">
-                      <div>
-                        <p className="text-xs font-semibold uppercase tracking-wide text-gray-500">Emisor</p>
-                        <p className="mt-2 text-sm font-semibold text-gray-800">
-                          {invoice.issuer_legal_name || "—"}
-                        </p>
-                        <p className="mt-1 text-sm text-gray-600">{invoice.issuer_tax_id || "—"}</p>
-                        <p className="mt-1 text-sm text-gray-600">
-                          {[invoice.issuer_address, invoice.issuer_postal_code, invoice.issuer_city, invoice.issuer_province]
-                            .filter(Boolean)
-                            .join(", ") || "—"}
-                        </p>
-                      </div>
-
-                      <div>
-                        <p className="text-xs font-semibold uppercase tracking-wide text-gray-500">Cliente</p>
-                        <p className="mt-2 text-sm font-semibold text-gray-800">
-                          {invoice.customer_legal_name || "—"}
-                        </p>
-                        <p className="mt-1 text-sm text-gray-600">{invoice.customer_tax_id || "—"}</p>
-                        <p className="mt-1 text-sm text-gray-600">
-                          {[invoice.customer_address, invoice.customer_postal_code, invoice.customer_city, invoice.customer_province]
-                            .filter(Boolean)
-                            .join(", ") || "—"}
-                        </p>
-                      </div>
-
-                      {invoice.rectifies_invoice_id && (
-  <div className="sm:col-span-2 rounded-lg border border-amber-200 bg-amber-50 p-4">
-    <p className="text-xs font-semibold uppercase tracking-wide text-amber-700">
-      Factura rectificativa
-    </p>
-
-    <p className="mt-1 text-sm font-semibold text-gray-800">
-      Rectifica {originalInvoice?.numero_factura || invoice.rectifies_invoice_id}
-    </p>
-
-    <p className="mt-1 whitespace-pre-wrap text-sm leading-6 text-gray-700">
-      {invoice.rectification_reason || "Sin motivo registrado."}
-    </p>
-
-    <p className="mt-2 text-xs text-gray-600">
-      Datos fiscales del destinatario:{" "}
-      {invoice.rectification_customer_data_source === "current_company"
-        ? "datos actuales del cliente"
-        : "datos de la factura original"}
-    </p>
-  </div>
-)}
-                    </div>
-                  </Section>
-                )}
-
-                <Section title="Concepto y servicios" icon={<ReceiptText className="h-4 w-4" />}>
-                  {parsed.descriptionDetail && (
-                    <div className="mb-5 bg-gray-50 p-4">
-                      <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-gray-500">
-                        Descripción
-                      </p>
-                      <p className="whitespace-pre-wrap text-sm leading-6 text-gray-700">
-                        {parsed.descriptionDetail}
+              {(invoice.issuer_legal_name || invoice.customer_legal_name || invoice.rectifies_invoice_id) && (
+                <Panel title="Datos fiscales y rectificación">
+                  <div className="grid grid-cols-1 gap-x-6 gap-y-4 sm:grid-cols-2">
+                    <div className="min-w-0">
+                      <p className="m-label text-ink-muted">Emisor</p>
+                      <p className="mt-1 text-sm font-semibold text-ink">{invoice.issuer_legal_name || "—"}</p>
+                      <p className="mt-0.5 text-[13px] text-ink-2 tabular-nums">{invoice.issuer_tax_id || "—"}</p>
+                      <p className="mt-0.5 break-words text-[13px] text-ink-2">
+                        {[invoice.issuer_address, invoice.issuer_postal_code, invoice.issuer_city, invoice.issuer_province]
+                          .filter(Boolean)
+                          .join(", ") || "—"}
                       </p>
                     </div>
-                  )}
 
-                  <div className="overflow-hidden rounded-lg border border-gray-200">
-                    <div className="grid grid-cols-[minmax(0,1fr)_90px_120px_130px] bg-gray-50 px-4 py-3 text-xs font-semibold uppercase tracking-wide text-gray-500">
-                      <span>Concepto</span>
-                      <span className="text-right">Cantidad</span>
-                      <span className="text-right">Precio</span>
-                      <span className="text-right">Importe</span>
+                    <div className="min-w-0">
+                      <p className="m-label text-ink-muted">Cliente</p>
+                      <p className="mt-1 text-sm font-semibold text-ink">{invoice.customer_legal_name || "—"}</p>
+                      <p className="mt-0.5 text-[13px] text-ink-2 tabular-nums">{invoice.customer_tax_id || "—"}</p>
+                      <p className="mt-0.5 break-words text-[13px] text-ink-2">
+                        {[invoice.customer_address, invoice.customer_postal_code, invoice.customer_city, invoice.customer_province]
+                          .filter(Boolean)
+                          .join(", ") || "—"}
+                      </p>
                     </div>
-                    <div className="divide-y divide-gray-100">
-                      {parsed.services.map((service, index) => (
-                        <div
-                          key={`${service.descripcion}-${index}`}
-                          className="grid grid-cols-[minmax(0,1fr)_90px_120px_130px] items-center px-4 py-3 text-sm"
-                        >
-                          <span>{service.descripcion || "Servicio"}</span>
-                          <span className="text-right text-gray-600">{Number(service.cantidad || 0)}</span>
-                          <span className="text-right text-gray-600">{money(service.precio, currency)}</span>
-                          <span className="text-right font-semibold">
-                            {money(Number(service.cantidad || 0) * Number(service.precio || 0), currency)}
-                          </span>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                </Section>
 
-                {parsed.notes && (
-                  <Section title="Notas" icon={<FileText className="h-4 w-4" />}>
-                    <p className="whitespace-pre-wrap text-sm leading-6 text-gray-700">{parsed.notes}</p>
-                  </Section>
-                )}
-
-                <Section title="Resumen fiscal" icon={<Calculator className="h-4 w-4" />}>
-                  <div className="space-y-3 text-sm">
-                    <TotalRow label="Base imponible" value={money(subtotal, currency)} />
-                    <TotalRow
-                      label={invoice.iva_aplicado ? `IVA (${Number(invoice.iva_porcentaje || 0).toFixed(2)}%)` : "IVA"}
-                      value={invoice.iva_aplicado ? money(ivaImporte, currency) : "No aplicado"}
-                    />
-                    <TotalRow
-                      label={invoice.irpf_aplicado ? `IRPF (${Number(invoice.irpf_porcentaje || 0).toFixed(2)}%)` : "IRPF"}
-                      value={invoice.irpf_aplicado ? `− ${money(irpfImporte, currency)}` : "No aplicado"}
-                    />
-                    <div className="border-t border-gray-200 pt-2">
-                      <TotalRow label="Importe a pagar" value={money(payable, currency)} strong emphasized />
-                    </div>
-                  </div>
-                </Section>
-              </div>
-
-              <aside className="space-y-6">
-                <div className="border border-gray-200 bg-white">
-                  <div className="border-b border-gray-100 p-4">
-                    <p className="text-sm font-semibold text-gray-900">Estado de cobro</p>
-                    <p className="mt-1 text-xs leading-5 text-gray-500">
-                      El estado y la fecha de pago quedan vinculados al flujo de facturación.
-                    </p>
-                  </div>
-                  <div className="space-y-4 p-4">
-                    <div className="flex items-center justify-between">
-                      <span className="text-sm text-gray-500">Estado</span>
-                      <InvoiceStatusBadge status={invoice.estado} />
-                    </div>
-                    <div className="flex items-center justify-between">
-                      <span className="text-sm text-gray-500">A pagar</span>
-                      <span className="font-semibold">{money(payable, currency)}</span>
-                    </div>
-                    <div className="flex items-center justify-between">
-                      <span className="text-sm text-gray-500">Pago registrado</span>
-                      <span className="text-sm font-medium">
-                        {invoice.fecha_pago ? dateLabel(invoice.fecha_pago) : "Pendiente"}
-                      </span>
-                    </div>
-                  </div>
-                </div>
-
-                <div className="border border-gray-200 bg-white">
-                  <div className="border-b border-gray-100 p-4">
-                    <p className="text-sm font-semibold text-gray-900">Documento fiscal</p>
-                    <p className="mt-1 text-xs leading-5 text-gray-500">
-                      El PDF oficial se genera en backend y se guarda en el bucket privado de facturas.
-                    </p>
-                  </div>
-                  <div className="p-4">
-                    {invoice.document_path ? (
-                      <div className="flex items-center gap-3 rounded-lg border border-green-100 bg-green-50 p-3">
-                        <FileCheck2 className="h-4 w-4 text-green-700" />
-                        <div className="min-w-0">
-                          <p className="truncate text-sm font-semibold">{invoice.numero_factura}.pdf</p>
-                          <p className="text-xs text-green-700">
-                            {invoice.document_sha256 ? "Documento finalizado y con huella SHA-256" : "Documento asociado, pendiente de huella"}
-                          </p>
-                        </div>
-                      </div>
-                    ) : (
-                      <div className="rounded-lg border border-dashed border-gray-300 p-4 text-center">
-                        <FileText className="mx-auto h-5 w-5 text-gray-400" />
-                        <p className="mt-2 text-sm font-medium">Sin PDF oficial</p>
-                        <p className="mt-1 text-xs text-gray-500">
-                          Puedes generarlo desde el botón superior si tu rol tiene acceso de creación o edición.
+                    {invoice.rectifies_invoice_id && (
+                      <div className="rounded-lg border border-warning-line bg-warning-bg p-4 sm:col-span-2">
+                        <p className="m-label text-warning">Factura rectificativa</p>
+                        <p className="mt-1 text-sm font-semibold text-ink">
+                          Rectifica {originalInvoice?.numero_factura || invoice.rectifies_invoice_id}
+                        </p>
+                        <p className="mt-1 whitespace-pre-wrap text-[13px] leading-5 text-ink-2">
+                          {invoice.rectification_reason || "Sin motivo registrado."}
+                        </p>
+                        <p className="mt-2 text-xs text-ink-2">
+                          Datos fiscales del destinatario:{" "}
+                          {invoice.rectification_customer_data_source === "current_company"
+                            ? "datos actuales del cliente"
+                            : "datos de la factura original"}
                         </p>
                       </div>
                     )}
                   </div>
-                </div>
+                </Panel>
+              )}
 
-                {canDelete && normalizedStatus(invoice.estado) === "borrador" && !invoice.document_path && !invoice.document_sha256 && (
-                  <div className="border border-red-200 bg-white">
-                    <div className="p-4">
-                      <p className="text-sm font-semibold text-red-700">Zona de eliminación</p>
-                      <p className="mt-1 text-xs leading-5 text-gray-500">
-                        La eliminación utiliza la operación segura del backend y gestiona el PDF asociado.
-                      </p>
-                      <button
-                        type="button"
-                        onClick={deleteInvoice}
-                        disabled={deleting}
-                        className="mt-4 inline-flex w-full items-center justify-center gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm font-semibold text-red-700 hover:bg-red-100 disabled:opacity-60"
-                      >
-                        {deleting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Trash2 className="h-4 w-4" />}
-                        Eliminar borrador
-                      </button>
-                    </div>
+              <Panel title="Conceptos" count={parsed.services.length} flush>
+                {parsed.descriptionDetail && (
+                  <div className="border-b border-line-subtle px-5 py-4">
+                    <p className="m-label text-ink-muted">Descripción</p>
+                    <p className="mt-1 whitespace-pre-wrap text-[13px] leading-5 text-ink-2">{parsed.descriptionDetail}</p>
                   </div>
                 )}
 
-                <BackendRules />
-              </aside>
+                <TableScroll label="Conceptos de la factura" minWidth={560} stickyFirst={false}>
+                  <table className={t.table}>
+                    <thead className={t.thead}>
+                      <tr className={t.headRow}>
+                        <th scope="col" className={t.th}>Concepto</th>
+                        <th scope="col" className={cn(t.th, t.thNum)}>Cantidad</th>
+                        <th scope="col" className={cn(t.th, t.thNum)}>Precio unitario</th>
+                        <th scope="col" className={cn(t.th, t.thNum)}>Importe</th>
+                      </tr>
+                    </thead>
+                    <tbody className={t.tbody}>
+                      {parsed.services.map((service, index) => (
+                        <tr key={`${service.descripcion}-${index}`} className={t.row}>
+                          <td className={cn(t.td, "break-words text-ink")}>{service.descripcion || "Servicio"}</td>
+                          <td className={cn(t.td, t.tdNum)}>{Number(service.cantidad || 0)}</td>
+                          <td className={cn(t.td, t.tdNum)}>{money(service.precio, currency)}</td>
+                          <td className={cn(t.td, t.tdNum)}>
+                            {money(Number(service.cantidad || 0) * Number(service.precio || 0), currency)}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </TableScroll>
+
+                <div className="border-t border-line-subtle px-5 py-4">
+                  <TotalsBlock total={<TotalRow label="Importe a pagar" value={money(payable, currency)} emphasized />}>
+                    <TotalRow label="Base imponible" value={money(subtotal, currency)} />
+                    <TotalRow label={ivaLabel} value={invoice.iva_aplicado ? money(ivaImporte, currency) : "No aplicado"} />
+                    <TotalRow
+                      label={irpfLabel}
+                      value={invoice.irpf_aplicado ? `− ${money(irpfImporte, currency)}` : "No aplicado"}
+                    />
+                  </TotalsBlock>
+                </div>
+              </Panel>
+
+              {parsed.notes && (
+                <Panel title="Notas">
+                  <p className="whitespace-pre-wrap text-[13px] leading-5 text-ink-2">{parsed.notes}</p>
+                </Panel>
+              )}
             </div>
-          </>
-        )}
-      </div>
-    </div>
+
+            <aside className={cn(splitSideClass, "flex flex-col gap-4")}>
+              <Panel
+                title="Estado de cobro"
+                description="El estado y la fecha de pago quedan vinculados al flujo de facturación."
+              >
+                <dl className="flex flex-col gap-3 text-[13px]">
+                  <div className="flex items-center justify-between gap-3">
+                    <dt className="text-ink-muted">Estado</dt>
+                    <dd><InvoiceStatusBadge status={invoice.estado} /></dd>
+                  </div>
+                  <div className="flex items-center justify-between gap-3">
+                    <dt className="text-ink-muted">A pagar</dt>
+                    <dd className="text-sm font-medium tabular-nums text-ink">{money(payable, currency)}</dd>
+                  </div>
+                  <div className="flex items-center justify-between gap-3">
+                    <dt className="text-ink-muted">Pago registrado</dt>
+                    <dd className="tabular-nums text-ink">{invoice.fecha_pago ? dateLabel(invoice.fecha_pago) : "Pendiente"}</dd>
+                  </div>
+                </dl>
+              </Panel>
+
+              <Panel
+                title="Documento fiscal"
+                description="El PDF oficial se genera automáticamente y se guarda en un almacenamiento privado."
+              >
+                {invoice.document_path ? (
+                  <div className="flex items-center gap-3 rounded-lg border border-success-line bg-success-bg p-3">
+                    <FileCheck2 className="h-4 w-4 shrink-0 text-success" strokeWidth={1.75} aria-hidden="true" />
+                    <div className="min-w-0">
+                      <p className="truncate text-[13px] font-semibold text-ink">{invoice.numero_factura}.pdf</p>
+                      <p className="text-xs text-success">
+                        {invoice.document_sha256 ? "Documento finalizado y con huella SHA-256" : "Documento asociado, pendiente de huella"}
+                      </p>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="rounded-lg border border-dashed border-line bg-surface-2 p-4 text-center">
+                    <FileText className="mx-auto h-[18px] w-[18px] text-ink-muted" strokeWidth={1.75} aria-hidden="true" />
+                    <p className="mt-2 text-[13px] font-semibold text-ink">Sin PDF oficial</p>
+                    <p className="mt-1 text-xs text-ink-muted">
+                      Puedes generarlo desde el botón superior si tu rol tiene acceso de creación o edición.
+                    </p>
+                  </div>
+                )}
+              </Panel>
+
+              <BackendRules />
+            </aside>
+          </div>
+
+          {canDelete && isEditableDraft && (
+            <div className="flex flex-wrap items-center justify-end gap-x-4 gap-y-2.5">
+              <p className="text-xs text-ink-muted">
+                La eliminación utiliza la operación segura del backend y gestiona el PDF asociado.
+              </p>
+              <Button type="button" variant="destructiveSoft" onClick={deleteInvoice} disabled={deleting} aria-busy={deleting}>
+                {deleting ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Trash2 strokeWidth={1.75} aria-hidden="true" />}
+                Eliminar borrador
+              </Button>
+            </div>
+          )}
+        </>
+      )}
+    </Page>
   );
 }

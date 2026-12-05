@@ -1,12 +1,38 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { Button } from "@/components/ui/button";
 import { useLocation } from "wouter";
-import {
-  Activity, ArrowLeft, BarChart3, CalendarDays, CheckCircle2,
-  CircleDollarSign, ExternalLink, Loader2, Plus, RefreshCw,
-  Target, TrendingUp, Users, X,
-} from "lucide-react";
+import { Loader2, Plus, Target } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import { useAuth } from "@/contexts/AuthContext";
+import { cn } from "@/lib/utils";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import {
+  EmptyState,
+  Field,
+  InlineAlert,
+  LoadingState,
+  Page,
+  PageHeader,
+  Panel,
+  RefreshButton,
+  StatCard,
+  StatGrid,
+  StatusBadge,
+  TableScroll,
+  formGridClass,
+  inputClass,
+  selectClass,
+  tableClasses,
+  textareaClass,
+} from "@/components/page";
+import MarketingManagement from "./MarketingManagement";
 
 type CampaignSummary = {
   campaign_uuid: string;
@@ -58,20 +84,6 @@ const statusLabels: Record<string, string> = {
   draft: "Borrador", active: "Activa", paused: "Pausada", completed: "Finalizada", archived: "Archivada",
 };
 
-function MetricCard({ icon: Icon, label, value, helper }: {
-  icon: typeof Activity; label: string; value: string; helper: string;
-}) {
-  return (
-    <div className="rounded-2xl border border-[#E6EAF0] bg-white p-5 shadow-sm shadow-slate-900/[0.02]">
-      <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.12em] text-[#778397]">
-        <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#F1F4F8] text-[#52627A]"><Icon className="h-4 w-4" /></span>
-        {label}
-      </div>
-      <p className="mt-5 text-2xl font-semibold tracking-tight text-[#17243B]">{value}</p>
-      <p className="mt-1 text-xs text-[#8994A5]">{helper}</p>
-    </div>
-  );
-}
 
 export default function MarketingDashboard() {
   const [, navigate] = useLocation();
@@ -168,72 +180,137 @@ export default function MarketingDashboard() {
   };
 
   return (
-    <div className="min-h-screen bg-[#F7F8FA] text-[#17243B]">
-      <main className="mx-auto max-w-[1540px] px-5 py-7 sm:px-8 lg:px-10">
-        <header className="flex flex-wrap items-center justify-between gap-4">
-          <div className="flex items-center gap-3">
-            <button onClick={() => navigate("/")} className="flex h-10 w-10 items-center justify-center rounded-xl border border-[#E0E5EC] bg-white text-[#66758A] hover:bg-[#F4F6F9]" aria-label="Volver al inicio"><ArrowLeft className="h-4 w-4" /></button>
-            <div>
-              <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-[#8A96A8]">Modira · Growth</p>
-              <h1 className="mt-1 text-2xl font-semibold tracking-tight">Marketing & adquisición</h1>
-              <p className="mt-1 text-sm text-[#7E899A]">Del gasto publicitario a los clientes, presupuestos y cobros.</p>
+    <Page>
+      <PageHeader
+        back={{ label: "Inicio", onClick: () => navigate("/") }}
+        title="Marketing & adquisición"
+        description="Del gasto publicitario a los clientes, presupuestos y cobros."
+        actions={
+          <>
+            <label className="flex items-center gap-2 text-xs text-ink-muted">
+              Desde
+              <input aria-label="Fecha desde" type="date" value={fromDate} max={toDate} onChange={e => setFromDate(e.target.value)} className={cn(inputClass, "w-auto tabular-nums")} />
+            </label>
+            <label className="flex items-center gap-2 text-xs text-ink-muted">
+              Hasta
+              <input aria-label="Fecha hasta" type="date" value={toDate} min={fromDate} onChange={e => setToDate(e.target.value)} className={cn(inputClass, "w-auto tabular-nums")} />
+            </label>
+            <RefreshButton onClick={() => void loadData(true)} loading={refreshing} />
+            {canManage && (
+              <Button type="button" onClick={() => setShowCreate(true)}>
+                <Plus strokeWidth={1.75} aria-hidden="true" /> Nueva campaña
+              </Button>
+            )}
+          </>
+        }
+      />
+
+      {error && (
+        <InlineAlert tone="danger" title={error}>
+          Comprueba que las migraciones 177 y 178 se ejecutaron correctamente y que tu usuario tiene el permiso marketing.dashboard.read.
+        </InlineAlert>
+      )}
+
+      <StatGrid label="Adquisición y conversión">
+        <StatCard label="Coste de marketing" value={currency(totals.cost)} hint={`${currency(totals.spend)} en anuncios · ${currency(totals.extra)} en costes adicionales`} loading={loading} emphasis />
+        <StatCard label="Leads atribuidos" value={integer(totals.leads)} hint={`${integer(totals.qualified)} cualificados · ${integer(totals.customers)} nuevos clientes`} loading={loading} />
+        <StatCard label="Presupuestos" value={integer(totals.quotations)} hint={`${integer(totals.accepted)} aceptados`} loading={loading} />
+        <StatCard label="Ingresos facturados" value={currency(totals.invoiced)} hint={`${currency(totals.collected)} cobrados`} loading={loading} />
+      </StatGrid>
+
+      <StatGrid label="Tráfico y retorno">
+        <StatCard label="Impresiones" value={integer(totals.impressions)} hint="Según los datos importados o manuales" loading={loading} />
+        <StatCard label="Clics" value={integer(totals.clicks)} hint={`${integer(totals.views)} visitas a landing page`} loading={loading} />
+        <StatCard label="ROAS estimado" value={weightedRoas === null ? "—" : `${weightedRoas.toLocaleString("es-ES", { maximumFractionDigits: 2 })}×`} hint="Ingresos facturados / coste de marketing" loading={loading} />
+        <StatCard label="ROI facturado" value={roi === null ? "—" : `${roi.toLocaleString("es-ES", { maximumFractionDigits: 1 })}%`} tone={roi !== null && roi < 0 ? "danger" : "neutral"} hint="Solo compara importes en EUR" loading={loading} />
+      </StatGrid>
+
+      <Panel title="Campañas" description="Rendimiento atribuido al periodo seleccionado." count={loading ? undefined : `${campaigns.length} campañas`} flush>
+        {loading ? <LoadingState label="Cargando analítica…" />
+        : campaigns.length === 0 ? (
+          <EmptyState
+            icon={Target}
+            title="Todavía no hay campañas"
+            description="Crea una campaña para empezar a registrar métricas y atribuir conversiones."
+            action={canManage ? (
+              <Button type="button" onClick={() => setShowCreate(true)}>
+                <Plus strokeWidth={1.75} aria-hidden="true" /> Crear primera campaña
+              </Button>
+            ) : undefined}
+          />
+        ) : (
+          <TableScroll label="Campañas" minWidth={880}>
+            <table className={tableClasses.table}>
+              <thead className={tableClasses.thead}>
+                <tr className={tableClasses.headRow}>
+                  <th scope="col" className={tableClasses.th}>Campaña</th>
+                  <th scope="col" className={tableClasses.th}>Plataforma</th>
+                  <th scope="col" className={tableClasses.th}>Estado</th>
+                  <th scope="col" className={cn(tableClasses.th, tableClasses.thNum)}>Presupuesto</th>
+                  <th scope="col" className={cn(tableClasses.th, tableClasses.thNum)}>Gasto</th>
+                  <th scope="col" className={cn(tableClasses.th, tableClasses.thNum)}>Leads</th>
+                  <th scope="col" className={cn(tableClasses.th, tableClasses.thNum)}>Facturado</th>
+                </tr>
+              </thead>
+              <tbody className={tableClasses.tbody}>
+                {campaigns.map(c => {
+                  const row = summary.find(s => s.campaign_uuid === c.id);
+                  return (
+                    <tr key={c.id} className={tableClasses.row}>
+                      <td className={tableClasses.td}>
+                        <span className="block font-semibold text-ink">{c.name}</span>
+                        <span className={tableClasses.sub}>{c.utm_campaign || c.channel.replaceAll("_", " ")}</span>
+                      </td>
+                      <td className={cn(tableClasses.td, "text-ink-2")}>{platformLabels[c.platform] || c.platform}</td>
+                      <td className={tableClasses.td}>
+                        <StatusBadge tone={c.status === "active" ? "success" : "neutral"}>{statusLabels[c.status] || c.status}</StatusBadge>
+                      </td>
+                      <td className={cn(tableClasses.td, tableClasses.tdNum, "font-normal text-ink-2")}>{c.planned_budget == null ? "—" : currency(c.planned_budget, c.currency)}</td>
+                      <td className={cn(tableClasses.td, tableClasses.tdNum)}>{currency(row?.total_marketing_cost ?? 0, row?.campaign_currency || c.currency)}</td>
+                      <td className={cn(tableClasses.td, tableClasses.tdNum, "font-normal")}>{integer(row?.attributed_leads ?? 0)}</td>
+                      <td className={cn(tableClasses.td, tableClasses.tdNum)}>{currency(row?.invoiced_revenue_eur ?? 0)}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </TableScroll>
+        )}
+      </Panel>
+
+      <MarketingManagement onChanged={() => loadData(true)} />
+
+      <Dialog open={showCreate} onOpenChange={(open) => { if (!open && saving) return; setShowCreate(open); }}>
+        <DialogContent className="sm:max-w-[640px]">
+          <DialogHeader>
+            <DialogTitle>Nueva campaña</DialogTitle>
+            <DialogDescription>Configura la campaña y sus parámetros UTM.</DialogDescription>
+          </DialogHeader>
+          <form onSubmit={createCampaign} className="flex flex-col gap-5">
+            <div className={formGridClass}>
+              <Field label="Nombre" htmlFor="mk-name" required className="sm:col-span-full"><input id="mk-name" required maxLength={200} value={form.name} onChange={e => setForm({...form, name:e.target.value})} className={inputClass} /></Field>
+              <Field label="Canal" htmlFor="mk-channel"><select id="mk-channel" value={form.channel} onChange={e => setForm({...form, channel:e.target.value})} className={selectClass}><option value="paid_social">Publicidad en redes</option><option value="paid_search">Publicidad en buscadores</option><option value="organic_social">Redes orgánicas</option><option value="organic_search">SEO</option><option value="email">Email</option><option value="referral">Referidos</option><option value="partner">Partners</option><option value="other">Otro</option></select></Field>
+              <Field label="Plataforma" htmlFor="mk-platform"><select id="mk-platform" value={form.platform} onChange={e => setForm({...form, platform:e.target.value})} className={selectClass}><option value="meta_ads">Meta Ads</option><option value="google_ads">Google Ads</option><option value="linkedin_ads">LinkedIn Ads</option><option value="tiktok_ads">TikTok Ads</option><option value="manual">Manual / sin plataforma</option><option value="other">Otra</option></select></Field>
+              <Field label="Objetivo" htmlFor="mk-objective"><select id="mk-objective" value={form.objective} onChange={e => setForm({...form, objective:e.target.value})} className={selectClass}><option value="lead_generation">Generar leads</option><option value="traffic">Tráfico</option><option value="brand_awareness">Reconocimiento</option><option value="sales">Ventas</option><option value="retargeting">Remarketing</option><option value="other">Otro</option></select></Field>
+              <Field label="Estado" htmlFor="mk-status"><select id="mk-status" value={form.status} onChange={e => setForm({...form, status:e.target.value})} className={selectClass}><option value="draft">Borrador</option><option value="active">Activa</option><option value="paused">Pausada</option></select></Field>
+              <Field label="Presupuesto previsto" htmlFor="mk-budget"><input id="mk-budget" type="number" min="0" step="0.01" value={form.planned_budget} onChange={e => setForm({...form, planned_budget:e.target.value})} className={cn(inputClass, "tabular-nums")} /></Field>
+              <Field label="Moneda" htmlFor="mk-currency"><select id="mk-currency" value={form.currency} onChange={e => setForm({...form, currency:e.target.value})} className={selectClass}><option value="EUR">EUR (€)</option><option value="USD">USD ($)</option><option value="GBP">GBP (£)</option></select></Field>
+              <Field label="Fecha de inicio" htmlFor="mk-start"><input id="mk-start" type="date" value={form.starts_on} onChange={e => setForm({...form, starts_on:e.target.value})} className={inputClass} /></Field>
+              <Field label="Fecha de fin" htmlFor="mk-end"><input id="mk-end" type="date" min={form.starts_on || undefined} value={form.ends_on} onChange={e => setForm({...form, ends_on:e.target.value})} className={inputClass} /></Field>
+              <Field label="URL de landing page" htmlFor="mk-landing" className="sm:col-span-full"><input id="mk-landing" type="url" value={form.landing_page_url} onChange={e => setForm({...form, landing_page_url:e.target.value})} placeholder="https://…" className={inputClass} /></Field>
+              <Field label="UTM source" htmlFor="mk-us"><input id="mk-us" value={form.utm_source} onChange={e => setForm({...form, utm_source:e.target.value})} placeholder="meta, google…" className={inputClass} /></Field>
+              <Field label="UTM medium" htmlFor="mk-um"><input id="mk-um" value={form.utm_medium} onChange={e => setForm({...form, utm_medium:e.target.value})} className={inputClass} /></Field>
+              <Field label="UTM campaign" htmlFor="mk-uc" className="sm:col-span-full"><input id="mk-uc" value={form.utm_campaign} onChange={e => setForm({...form, utm_campaign:e.target.value})} className={inputClass} /></Field>
+              <Field label="Descripción" htmlFor="mk-desc" className="sm:col-span-full"><textarea id="mk-desc" rows={2} value={form.description} onChange={e => setForm({...form, description:e.target.value})} className={textareaClass} /></Field>
             </div>
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <label className="flex items-center gap-2 rounded-xl border border-[#E0E5EC] bg-white px-3 py-2 text-xs text-[#6D7A8D]"><CalendarDays className="h-4 w-4" /><input aria-label="Fecha desde" type="date" value={fromDate} max={toDate} onChange={e => setFromDate(e.target.value)} className="bg-transparent text-[#334155] outline-none" /></label>
-            <label className="flex items-center gap-2 rounded-xl border border-[#E0E5EC] bg-white px-3 py-2 text-xs text-[#6D7A8D]">Hasta <input aria-label="Fecha hasta" type="date" value={toDate} min={fromDate} onChange={e => setToDate(e.target.value)} className="bg-transparent text-[#334155] outline-none" /></label>
-            <button onClick={() => void loadData(true)} disabled={refreshing} className="flex h-10 w-10 items-center justify-center rounded-xl border border-[#E0E5EC] bg-white text-[#6D7A8D] hover:bg-[#F4F6F9] disabled:opacity-50" title="Actualizar"><RefreshCw className={`h-4 w-4 ${refreshing ? "animate-spin" : ""}`} /></button>
-            {canManage && <button onClick={() => setShowCreate(true)} className="inline-flex h-10 items-center gap-2 rounded-xl bg-[#102A66] px-4 text-sm font-semibold text-white hover:bg-[#193B85]"><Plus className="h-4 w-4" /> Nueva campaña</button>}
-          </div>
-        </header>
-
-        {error && <div role="alert" className="mt-6 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">{error}<p className="mt-1 text-xs text-red-600">Comprueba que las migraciones 177 y 178 se ejecutaron correctamente y que tu usuario tiene el permiso marketing.dashboard.read.</p></div>}
-
-        <section className="mt-7 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-          <MetricCard icon={CircleDollarSign} label="Coste de marketing" value={currency(totals.cost)} helper={`${currency(totals.spend)} en anuncios · ${currency(totals.extra)} en costes adicionales`} />
-          <MetricCard icon={Users} label="Leads atribuidos" value={integer(totals.leads)} helper={`${integer(totals.qualified)} cualificados · ${integer(totals.customers)} nuevos clientes`} />
-          <MetricCard icon={Target} label="Presupuestos" value={integer(totals.quotations)} helper={`${integer(totals.accepted)} aceptados`} />
-          <MetricCard icon={TrendingUp} label="Ingresos facturados" value={currency(totals.invoiced)} helper={`${currency(totals.collected)} cobrados`} />
-        </section>
-
-        <section className="mt-4 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-          <MetricCard icon={BarChart3} label="Impresiones" value={integer(totals.impressions)} helper="Según los datos importados o manuales" />
-          <MetricCard icon={ExternalLink} label="Clics" value={integer(totals.clicks)} helper={`${integer(totals.views)} visitas a landing page`} />
-          <MetricCard icon={Activity} label="ROAS estimado" value={weightedRoas === null ? "—" : `${weightedRoas.toLocaleString("es-ES", { maximumFractionDigits: 2 })}×`} helper="Ingresos facturados / coste de marketing" />
-          <MetricCard icon={CheckCircle2} label="ROI facturado" value={roi === null ? "—" : `${roi.toLocaleString("es-ES", { maximumFractionDigits: 1 })}%`} helper="Solo compara importes en EUR" />
-        </section>
-
-        <section className="mt-7 overflow-hidden rounded-2xl border border-[#E5E9EF] bg-white">
-          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#EDF0F4] px-5 py-4">
-            <div><h2 className="font-semibold">Campañas</h2><p className="mt-1 text-xs text-[#8792A3]">Rendimiento atribuido al periodo seleccionado.</p></div>
-            <span className="rounded-lg bg-[#F2F5F9] px-2.5 py-1 text-xs font-semibold text-[#637187]">{campaigns.length} campañas</span>
-          </div>
-          {loading ? <div className="flex items-center justify-center gap-2 px-5 py-14 text-sm text-[#7A8799]"><Loader2 className="h-4 w-4 animate-spin" /> Cargando analítica…</div>
-          : campaigns.length === 0 ? <div className="px-5 py-14 text-center"><div className="mx-auto flex h-11 w-11 items-center justify-center rounded-2xl bg-[#F1F4F8] text-[#6E7D92]"><Target className="h-5 w-5" /></div><h3 className="mt-3 font-semibold">Todavía no hay campañas</h3><p className="mt-1 text-sm text-[#8490A1]">Crea una campaña para empezar a registrar métricas y atribuir conversiones.</p>{canManage && <button onClick={() => setShowCreate(true)} className="mt-4 rounded-xl bg-[#102A66] px-4 py-2 text-sm font-semibold text-white">Crear primera campaña</button>}</div>
-          : <div className="overflow-x-auto"><table className="w-full min-w-[850px] text-left text-sm"><thead className="bg-[#FAFBFC] text-[10px] uppercase tracking-[0.12em] text-[#8792A3]"><tr><th className="px-5 py-3 font-semibold">Campaña</th><th className="px-4 py-3 font-semibold">Plataforma</th><th className="px-4 py-3 font-semibold">Estado</th><th className="px-4 py-3 text-right font-semibold">Presupuesto</th><th className="px-4 py-3 text-right font-semibold">Gasto</th><th className="px-4 py-3 text-right font-semibold">Leads</th><th className="px-5 py-3 text-right font-semibold">Facturado</th></tr></thead><tbody className="divide-y divide-[#F0F2F5]">{campaigns.map(c => { const row = summary.find(s => s.campaign_uuid === c.id); return <tr key={c.id} className="hover:bg-[#FBFCFD]"><td className="px-5 py-4"><p className="font-semibold text-[#263449]">{c.name}</p><p className="mt-1 text-xs text-[#8B96A6]">{c.utm_campaign || c.channel.replaceAll("_", " ")}</p></td><td className="px-4 py-4 text-[#5F6D81]">{platformLabels[c.platform] || c.platform}</td><td className="px-4 py-4"><span className={`rounded-lg px-2 py-1 text-xs font-medium ${c.status === "active" ? "bg-emerald-50 text-emerald-700" : "bg-slate-100 text-slate-600"}`}>{statusLabels[c.status] || c.status}</span></td><td className="px-4 py-4 text-right text-[#59677A]">{c.planned_budget == null ? "—" : currency(c.planned_budget, c.currency)}</td><td className="px-4 py-4 text-right font-medium">{currency(row?.total_marketing_cost ?? 0, row?.campaign_currency || c.currency)}</td><td className="px-4 py-4 text-right">{integer(row?.attributed_leads ?? 0)}</td><td className="px-5 py-4 text-right font-medium">{currency(row?.invoiced_revenue_eur ?? 0)}</td></tr>; })}</tbody></table></div>}
-        </section>
-
-        {showCreate && <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-[#111827]/45 p-4" role="presentation" onMouseDown={e => { if (e.target === e.currentTarget) setShowCreate(false); }}><div role="dialog" aria-modal="true" aria-labelledby="create-campaign-title" className="my-6 w-full max-w-2xl rounded-2xl bg-white p-6 shadow-2xl"><div className="flex items-start justify-between gap-4"><div><h2 id="create-campaign-title" className="text-lg font-semibold">Nueva campaña</h2><p className="mt-1 text-sm text-[#7D899A]">Configura la campaña y sus parámetros UTM.</p></div><button onClick={() => setShowCreate(false)} className="rounded-lg p-2 text-[#78869A] hover:bg-[#F2F4F7]" aria-label="Cerrar"><X className="h-4 w-4" /></button></div>
-          <form onSubmit={createCampaign} className="mt-5 grid gap-4 sm:grid-cols-2">
-            <label className="sm:col-span-2 text-xs font-semibold text-[#5F6D81]">Nombre *<input required maxLength={200} value={form.name} onChange={e => setForm({...form, name:e.target.value})} className="mt-1.5 w-full rounded-xl border border-[#DDE3EB] px-3 py-2.5 text-sm font-normal outline-none focus:border-[#5576B8]" /></label>
-            <label className="text-xs font-semibold text-[#5F6D81]">Canal<select value={form.channel} onChange={e => setForm({...form, channel:e.target.value})} className="mt-1.5 w-full rounded-xl border border-[#DDE3EB] bg-white px-3 py-2.5 text-sm font-normal"><option value="paid_social">Publicidad en redes</option><option value="paid_search">Publicidad en buscadores</option><option value="organic_social">Redes orgánicas</option><option value="organic_search">SEO</option><option value="email">Email</option><option value="referral">Referidos</option><option value="partner">Partners</option><option value="other">Otro</option></select></label>
-            <label className="text-xs font-semibold text-[#5F6D81]">Plataforma<select value={form.platform} onChange={e => setForm({...form, platform:e.target.value})} className="mt-1.5 w-full rounded-xl border border-[#DDE3EB] bg-white px-3 py-2.5 text-sm font-normal"><option value="meta_ads">Meta Ads</option><option value="google_ads">Google Ads</option><option value="linkedin_ads">LinkedIn Ads</option><option value="tiktok_ads">TikTok Ads</option><option value="manual">Manual / sin plataforma</option><option value="other">Otra</option></select></label>
-            <label className="text-xs font-semibold text-[#5F6D81]">Objetivo<select value={form.objective} onChange={e => setForm({...form, objective:e.target.value})} className="mt-1.5 w-full rounded-xl border border-[#DDE3EB] bg-white px-3 py-2.5 text-sm font-normal"><option value="lead_generation">Generar leads</option><option value="traffic">Tráfico</option><option value="brand_awareness">Reconocimiento</option><option value="sales">Ventas</option><option value="retargeting">Remarketing</option><option value="other">Otro</option></select></label>
-            <label className="text-xs font-semibold text-[#5F6D81]">Estado<select value={form.status} onChange={e => setForm({...form, status:e.target.value})} className="mt-1.5 w-full rounded-xl border border-[#DDE3EB] bg-white px-3 py-2.5 text-sm font-normal"><option value="draft">Borrador</option><option value="active">Activa</option><option value="paused">Pausada</option></select></label>
-            <label className="text-xs font-semibold text-[#5F6D81]">Presupuesto previsto<input type="number" min="0" step="0.01" value={form.planned_budget} onChange={e => setForm({...form, planned_budget:e.target.value})} className="mt-1.5 w-full rounded-xl border border-[#DDE3EB] px-3 py-2.5 text-sm font-normal" /></label>
-            <label className="text-xs font-semibold text-[#5F6D81]">Moneda<select value={form.currency} onChange={e => setForm({...form, currency:e.target.value})} className="mt-1.5 w-full rounded-xl border border-[#DDE3EB] bg-white px-3 py-2.5 text-sm font-normal"><option value="EUR">EUR (€)</option><option value="USD">USD ($)</option><option value="GBP">GBP (£)</option></select></label>
-            <label className="text-xs font-semibold text-[#5F6D81]">Fecha de inicio<input type="date" value={form.starts_on} onChange={e => setForm({...form, starts_on:e.target.value})} className="mt-1.5 w-full rounded-xl border border-[#DDE3EB] px-3 py-2.5 text-sm font-normal" /></label>
-            <label className="text-xs font-semibold text-[#5F6D81]">Fecha de fin<input type="date" min={form.starts_on || undefined} value={form.ends_on} onChange={e => setForm({...form, ends_on:e.target.value})} className="mt-1.5 w-full rounded-xl border border-[#DDE3EB] px-3 py-2.5 text-sm font-normal" /></label>
-            <label className="sm:col-span-2 text-xs font-semibold text-[#5F6D81]">URL de landing page<input type="url" value={form.landing_page_url} onChange={e => setForm({...form, landing_page_url:e.target.value})} placeholder="https://…" className="mt-1.5 w-full rounded-xl border border-[#DDE3EB] px-3 py-2.5 text-sm font-normal" /></label>
-            <label className="text-xs font-semibold text-[#5F6D81]">UTM source<input value={form.utm_source} onChange={e => setForm({...form, utm_source:e.target.value})} placeholder="meta, google…" className="mt-1.5 w-full rounded-xl border border-[#DDE3EB] px-3 py-2.5 text-sm font-normal" /></label>
-            <label className="text-xs font-semibold text-[#5F6D81]">UTM medium<input value={form.utm_medium} onChange={e => setForm({...form, utm_medium:e.target.value})} className="mt-1.5 w-full rounded-xl border border-[#DDE3EB] px-3 py-2.5 text-sm font-normal" /></label>
-            <label className="sm:col-span-2 text-xs font-semibold text-[#5F6D81]">UTM campaign<input value={form.utm_campaign} onChange={e => setForm({...form, utm_campaign:e.target.value})} className="mt-1.5 w-full rounded-xl border border-[#DDE3EB] px-3 py-2.5 text-sm font-normal" /></label>
-            <label className="sm:col-span-2 text-xs font-semibold text-[#5F6D81]">Descripción<textarea rows={2} value={form.description} onChange={e => setForm({...form, description:e.target.value})} className="mt-1.5 w-full rounded-xl border border-[#DDE3EB] px-3 py-2.5 text-sm font-normal" /></label>
-            {formError && <p role="alert" className="sm:col-span-2 rounded-lg bg-red-50 p-3 text-sm text-red-700">{formError}</p>}
-            <div className="sm:col-span-2 flex justify-end gap-2 border-t border-[#EDF0F4] pt-4"><button type="button" onClick={() => setShowCreate(false)} className="rounded-xl border border-[#DDE3EB] px-4 py-2.5 text-sm font-semibold text-[#657287]">Cancelar</button><button type="submit" disabled={saving} className="inline-flex items-center gap-2 rounded-xl bg-[#102A66] px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-60">{saving && <Loader2 className="h-4 w-4 animate-spin" />}{saving ? "Guardando…" : "Crear campaña"}</button></div>
+            {formError && <InlineAlert tone="danger">{formError}</InlineAlert>}
+            <DialogFooter className="border-t border-divider pt-4">
+              <Button type="button" variant="secondary" onClick={() => setShowCreate(false)}>Cancelar</Button>
+              <Button type="submit" disabled={saving} aria-busy={saving}>{saving ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Plus strokeWidth={1.75} aria-hidden="true" />}{saving ? "Guardando…" : "Crear campaña"}</Button>
+            </DialogFooter>
           </form>
-        </div></div>}
-      </main>
-    </div>
+        </DialogContent>
+      </Dialog>
+    </Page>
   );
 }

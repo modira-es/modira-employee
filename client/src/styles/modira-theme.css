@@ -1,0 +1,420 @@
+/* ==========================================================================
+   MODIRA · TEMA COMPARTIDO (Employee + Client)
+   Fuente: identidad visual Modira / 01-BRAND/design-tokens.json (dirección A · Señalética).
+   Modo oscuro: pasos nuevos de las mismas rampas (tono 213–220°), contrastes
+   verificados con WCAG 2.2 (ver informe). No es una inversión de la paleta.
+   Este archivo es idéntico en modira-employee y modira-client.
+   ========================================================================== */
+
+@font-face {
+  font-family: "Modira Wordmark";
+  src: url("/Fonts/Highwaygothicplus30-Modira.otf") format("opentype");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+:root {
+  color-scheme: light;
+  --m-canvas: #F4F6FA;
+  --m-surface: #FFFFFF;
+  --m-surface-2: #F7F9FC;
+  --m-surface-3: #EFF2F7;
+  --m-elevated: #FFFFFF;
+  --m-line: #D6DEE9;
+  --m-line-subtle: #E6EBF2;
+  --m-divider: #EDF1F6;
+  --m-line-strong: #C3CEDD;
+  --m-ink: #0E1B2E;
+  --m-ink-2: #48596F;
+  --m-ink-muted: #5F7087;
+  --m-ink-faint: #A5B0BF;
+  --m-brand: #0B45A0;
+  --m-brand-hover: #093A88;
+  --m-brand-active: #07306E;
+  --m-brand-ink: #0B45A0;
+  --m-brand-soft: #E6EDFA;
+  --m-brand-soft-2: #D7E3F7;
+  --m-brand-line: #C4D4F0;
+  --m-accent: #2E7CF6;
+  --m-navy: #06214B;
+  --m-navy-2: #0E3570;
+  --m-navy-line: #103158;
+  --m-on-navy: #FFFFFF;
+  --m-on-navy-2: #C3CFE2;
+  --m-on-navy-3: #A8BBD6;
+  --m-on-navy-4: #7E95BB;
+  --m-success: #0D7355;
+  --m-success-bg: #E3F3EE;
+  --m-success-line: #C9E5DC;
+  --m-success-fill: #0D7355;
+  --m-warning: #9E5605;
+  --m-warning-bg: #FBEFE0;
+  --m-warning-line: #EFDCC2;
+  --m-warning-fill: #9E5605;
+  --m-danger: #B5342B;
+  --m-danger-bg: #FBEAE8;
+  --m-danger-line: #F0D4D1;
+  --m-danger-fill: #B5342B;
+  --m-danger-fill-hover: #9A2C24;
+  --m-plum: #7A3D97;
+  --m-plum-bg: #F3EAF8;
+  --m-plum-line: #E3D0EE;
+  --m-aqua: #0B6B63;
+  --m-aqua-bg: #E1F3F0;
+  --m-aqua-line: #C3E6E0;
+  --m-scrim: rgba(6, 33, 75, 0.45);
+  --m-nav-hover: rgba(255, 255, 255, 0.06);
+
+  --m-chart-1: #2E7CF6;
+  --m-chart-2: #12A594;
+  --m-chart-3: #A855C9;
+  --m-chart-4: #D96A4A;
+  --m-chart-emphasis: #0B45A0;
+  --m-chart-grid: #EDF1F6;
+  --m-chart-axis: #D6DEE9;
+
+  --m-shadow-sm: 0 1px 2px rgba(12, 24, 46, 0.06), 0 1px 3px rgba(12, 24, 46, 0.04);
+  --m-shadow-md: 0 4px 12px rgba(12, 24, 46, 0.10), 0 1px 3px rgba(12, 24, 46, 0.06);
+  --m-shadow-lg: 0 12px 32px rgba(12, 24, 46, 0.14), 0 2px 8px rgba(12, 24, 46, 0.06);
+  --m-focus: 0 0 0 3px rgba(46, 124, 246, 0.40);
+
+  --font-ui: "Archivo", "Helvetica Neue", Arial, sans-serif;
+  --font-wordmark: "Modira Wordmark", "Archivo", sans-serif;
+
+  --m-duration-fast: 120ms;
+  --m-duration-base: 160ms;
+  --m-duration-slow: 240ms;
+  --m-ease: cubic-bezier(0.2, 0, 0, 1);
+  --m-ease-enter: cubic-bezier(0, 0, 0.2, 1);
+  --m-ease-exit: cubic-bezier(0.4, 0, 1, 1);
+
+  /* shadcn/ui: alias a los tokens de Modira */
+  --radius: 0.625rem;
+  --background: var(--m-canvas);
+  --foreground: var(--m-ink);
+  --card: var(--m-surface);
+  --card-foreground: var(--m-ink);
+  --popover: var(--m-elevated);
+  --popover-foreground: var(--m-ink);
+  --primary: var(--m-brand);
+  --primary-foreground: #FFFFFF;
+  --secondary: var(--m-surface-2);
+  --secondary-foreground: var(--m-ink);
+  --muted: var(--m-surface-3);
+  --muted-foreground: var(--m-ink-muted);
+  --accent: var(--m-brand-soft);
+  --accent-foreground: var(--m-brand-ink);
+  --destructive: var(--m-danger-fill);
+  --destructive-foreground: #FFFFFF;
+  --border: var(--m-line-subtle);
+  --input: var(--m-line);
+  --ring: var(--m-accent);
+  --chart-1: var(--m-chart-1);
+  --chart-2: var(--m-chart-2);
+  --chart-3: var(--m-chart-3);
+  --chart-4: var(--m-chart-4);
+  --chart-5: var(--m-chart-emphasis);
+  --sidebar: var(--m-navy);
+  --sidebar-foreground: var(--m-on-navy-3);
+  --sidebar-primary: var(--m-brand);
+  --sidebar-primary-foreground: #FFFFFF;
+  --sidebar-accent: var(--m-navy-2);
+  --sidebar-accent-foreground: #FFFFFF;
+  --sidebar-border: var(--m-navy-line);
+  --sidebar-ring: var(--m-accent);
+}
+
+:root.dark {
+  color-scheme: dark;
+  --m-canvas: #0A111D;
+  --m-surface: #101A2A;
+  --m-surface-2: #142033;
+  --m-surface-3: #1A2840;
+  --m-elevated: #17243A;
+  --m-line: #2C3D58;
+  --m-line-subtle: #212F47;
+  --m-divider: #1C2940;
+  --m-line-strong: #3B4F70;
+  --m-ink: #E7EDF6;
+  --m-ink-2: #B3C0D3;
+  --m-ink-muted: #8F9FB7;
+  --m-ink-faint: #56667F;
+  --m-brand: #2563C9;
+  --m-brand-hover: #2F70DB;
+  --m-brand-active: #1E55B0;
+  --m-brand-ink: #8DB4F5;
+  --m-brand-soft: #14294B;
+  --m-brand-soft-2: #1B3660;
+  --m-brand-line: #2A4775;
+  --m-accent: #5B9BFF;
+  --m-navy: #0C1830;
+  --m-navy-2: #172B4F;
+  --m-navy-line: #1C3052;
+  --m-on-navy: #FFFFFF;
+  --m-on-navy-2: #C3CFE2;
+  --m-on-navy-3: #A8BBD6;
+  --m-on-navy-4: #8197BC;
+  --m-success: #4FC79B;
+  --m-success-bg: #0F2C25;
+  --m-success-line: #1D4A3E;
+  --m-success-fill: #12805F;
+  --m-warning: #EFA651;
+  --m-warning-bg: #2F2110;
+  --m-warning-line: #56391A;
+  --m-warning-fill: #A55F0E;
+  --m-danger: #F2857B;
+  --m-danger-bg: #351716;
+  --m-danger-line: #5E2824;
+  --m-danger-fill: #C2453B;
+  --m-danger-fill-hover: #A93A31;
+  --m-plum: #D3A2EA;
+  --m-plum-bg: #2A1A36;
+  --m-plum-line: #47305A;
+  --m-aqua: #5DCFC0;
+  --m-aqua-bg: #0E2A2A;
+  --m-aqua-line: #1B4845;
+  --m-scrim: rgba(2, 6, 14, 0.66);
+  --m-nav-hover: rgba(255, 255, 255, 0.06);
+
+  --m-chart-1: #4C8DF8;
+  --m-chart-2: #22B8A6;
+  --m-chart-3: #BC74DC;
+  --m-chart-4: #E27F61;
+  --m-chart-emphasis: #8DB4F5;
+  --m-chart-grid: #1C2940;
+  --m-chart-axis: #2C3D58;
+
+  --m-shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.30);
+  --m-shadow-md: 0 6px 16px rgba(0, 0, 0, 0.40), 0 1px 3px rgba(0, 0, 0, 0.30);
+  --m-shadow-lg: 0 16px 40px rgba(0, 0, 0, 0.55), 0 2px 8px rgba(0, 0, 0, 0.35);
+  --m-focus: 0 0 0 3px rgba(91, 155, 255, 0.55);
+}
+
+@theme inline {
+  --color-canvas: var(--m-canvas);
+  --color-surface: var(--m-surface);
+  --color-surface-2: var(--m-surface-2);
+  --color-surface-3: var(--m-surface-3);
+  --color-elevated: var(--m-elevated);
+  --color-line: var(--m-line);
+  --color-line-subtle: var(--m-line-subtle);
+  --color-line-strong: var(--m-line-strong);
+  --color-divider: var(--m-divider);
+  --color-ink: var(--m-ink);
+  --color-ink-2: var(--m-ink-2);
+  --color-ink-muted: var(--m-ink-muted);
+  --color-ink-faint: var(--m-ink-faint);
+  --color-brand: var(--m-brand);
+  --color-brand-hover: var(--m-brand-hover);
+  --color-brand-active: var(--m-brand-active);
+  --color-brand-ink: var(--m-brand-ink);
+  --color-brand-soft: var(--m-brand-soft);
+  --color-brand-soft-2: var(--m-brand-soft-2);
+  --color-brand-line: var(--m-brand-line);
+  --color-focus: var(--m-accent);
+  --color-navy: var(--m-navy);
+  --color-navy-2: var(--m-navy-2);
+  --color-navy-line: var(--m-navy-line);
+  --color-on-navy: var(--m-on-navy);
+  --color-on-navy-2: var(--m-on-navy-2);
+  --color-on-navy-3: var(--m-on-navy-3);
+  --color-on-navy-4: var(--m-on-navy-4);
+  --color-success: var(--m-success);
+  --color-success-bg: var(--m-success-bg);
+  --color-success-line: var(--m-success-line);
+  --color-success-fill: var(--m-success-fill);
+  --color-warning: var(--m-warning);
+  --color-warning-bg: var(--m-warning-bg);
+  --color-warning-line: var(--m-warning-line);
+  --color-warning-fill: var(--m-warning-fill);
+  --color-danger: var(--m-danger);
+  --color-danger-bg: var(--m-danger-bg);
+  --color-danger-line: var(--m-danger-line);
+  --color-danger-fill: var(--m-danger-fill);
+  --color-danger-fill-hover: var(--m-danger-fill-hover);
+  --color-plum: var(--m-plum);
+  --color-plum-bg: var(--m-plum-bg);
+  --color-plum-line: var(--m-plum-line);
+  --color-aqua: var(--m-aqua);
+  --color-aqua-bg: var(--m-aqua-bg);
+  --color-aqua-line: var(--m-aqua-line);
+  --color-scrim: var(--m-scrim);
+  --color-chart-1: var(--m-chart-1);
+  --color-chart-2: var(--m-chart-2);
+  --color-chart-3: var(--m-chart-3);
+  --color-chart-4: var(--m-chart-4);
+  --color-chart-emphasis: var(--m-chart-emphasis);
+  --color-chart-grid: var(--m-chart-grid);
+
+  /* shadcn/ui */
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+
+  /* Tipografía: Archivo, pesos 400/500/600. 700+ no se usa en interfaz. */
+  --font-sans: var(--font-ui);
+  --font-wordmark: var(--font-wordmark);
+  --font-weight-bold: 600;
+  --font-weight-extrabold: 600;
+  --font-weight-black: 600;
+
+  /* Radios de la marca: nada por encima de 14px salvo lo literalmente redondo */
+  --radius-xs: 3px;
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 8px;
+  --radius-xl: 10px;
+  --radius-2xl: 10px;
+  --radius-3xl: 14px;
+  --radius-4xl: 14px;
+
+  /* Elevación: tres niveles reales */
+  --shadow-xs: var(--m-shadow-sm);
+  --shadow-sm: var(--m-shadow-sm);
+  --shadow: var(--m-shadow-sm);
+  --shadow-md: var(--m-shadow-md);
+  --shadow-lg: var(--m-shadow-md);
+  --shadow-xl: var(--m-shadow-lg);
+  --shadow-2xl: var(--m-shadow-lg);
+
+  --ease-standard: var(--m-ease);
+}
+
+/* ==========================================================================
+   Base
+   ========================================================================== */
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+  }
+
+  body {
+    margin: 0;
+    font-family: var(--font-ui);
+    font-size: 14px;
+    line-height: 20px;
+    color: var(--m-ink);
+    background: var(--m-canvas);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    font-feature-settings: "ss01" 0;
+  }
+
+  h1, h2, h3, h4, h5, h6 {
+    font-family: var(--font-ui);
+    font-weight: 600;
+    text-wrap: pretty;
+    color: inherit;
+  }
+
+  ::selection {
+    background: var(--m-brand-soft-2);
+    color: var(--m-ink);
+  }
+
+  /* Cifras tabulares en toda tabla: importes, fechas y referencias no bailan */
+  table td, table th, time, .tnum {
+    font-variant-numeric: tabular-nums;
+  }
+
+  input::placeholder,
+  textarea::placeholder {
+    color: var(--m-ink-muted);
+    opacity: 1;
+  }
+
+  /* Un único tratamiento de foco en todo el sistema, solo con teclado */
+  :focus-visible {
+    outline: 3px solid color-mix(in srgb, var(--m-accent) 55%, transparent);
+    outline-offset: 1px;
+  }
+
+  input:focus-visible,
+  textarea:focus-visible,
+  select:focus-visible {
+    outline: none;
+    border-color: var(--m-brand);
+    box-shadow: var(--m-focus);
+  }
+
+  /* Barras de desplazamiento coherentes con el tema */
+  * {
+    scrollbar-color: var(--m-line-strong) transparent;
+  }
+}
+
+/* Al cambiar de tema se anulan transiciones un instante: sin destellos */
+.theme-switching *,
+.theme-switching *::before,
+.theme-switching *::after {
+  transition: none !important;
+}
+
+/* Logotipo: Highway Gothic SOLO en el nombre MODIRA */
+.modira-font,
+.modira-wordmark {
+  font-family: var(--font-wordmark) !important;
+  font-weight: 400 !important;
+  letter-spacing: 0.01em;
+}
+
+/* Utilidades tipográficas de la escala Modira */
+.m-display { font-size: 32px; line-height: 38px; font-weight: 600; letter-spacing: -0.02em; }
+.m-h1 { font-size: 24px; line-height: 30px; font-weight: 600; letter-spacing: -0.015em; }
+.m-h2 { font-size: 20px; line-height: 26px; font-weight: 600; letter-spacing: -0.01em; }
+.m-h3 { font-size: 16px; line-height: 22px; font-weight: 600; letter-spacing: -0.005em; }
+.m-label { font-size: 12px; line-height: 16px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; }
+.m-overline { font-size: 12px; line-height: 16px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; }
+.m-num-md { font-size: 28px; line-height: 32px; font-weight: 600; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.m-num-lg { font-size: 22px; line-height: 28px; font-weight: 600; letter-spacing: -0.015em; font-variant-numeric: tabular-nums; }
+.m-ref { font-size: 13px; line-height: 18px; font-weight: 500; letter-spacing: 0.02em; font-variant-numeric: tabular-nums; }
+
+/* Esqueleto de carga */
+@keyframes m-shimmer {
+  0% { background-position: 100% 0; }
+  100% { background-position: -100% 0; }
+}
+.m-skeleton {
+  background: linear-gradient(90deg, var(--m-divider) 25%, var(--m-surface-2) 50%, var(--m-divider) 75%);
+  background-size: 200% 100%;
+  animation: m-shimmer 1.4s ease-in-out infinite;
+  border-radius: 4px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+@media print {
+  :root.dark { color-scheme: light; }
+}

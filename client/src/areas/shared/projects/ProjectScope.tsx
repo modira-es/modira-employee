@@ -3,27 +3,34 @@ import {
   useEffect,
   useMemo,
   useState,
-  type ReactNode,
 } from "react";
 import { supabase } from "@/lib/supabase";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import {
-  AlertCircle,
-  CheckCircle2,
+  EmptyState,
+  Field,
+  InlineAlert,
+  LoadingState,
+  Panel,
+  StatusBadge,
+  formGridClass,
+  type Tone,
+} from "@/components/page";
+import {
   Download,
   FileCheck2,
-  FileText,
   History,
   Loader2,
+  MessageSquareDiff,
   Pencil,
   Plus,
   RefreshCw,
+  Search,
   Send,
   ShieldCheck,
+  X,
 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -116,12 +123,12 @@ const versionStatusLabel: Record<ScopeVersionStatus, string> = {
   superseded: "Histórica",
 };
 
-const versionStatusClass: Record<ScopeVersionStatus, string> = {
-  draft: "border-slate-200 bg-slate-50 text-slate-700",
-  pending_client: "border-amber-200 bg-amber-50 text-amber-700",
-  changes_requested: "border-orange-200 bg-orange-50 text-orange-700",
-  accepted: "border-emerald-200 bg-emerald-50 text-emerald-700",
-  superseded: "border-slate-200 bg-slate-50 text-slate-500",
+const versionStatusTone: Record<ScopeVersionStatus, Tone> = {
+  draft: "brand",
+  pending_client: "warning",
+  changes_requested: "warning",
+  accepted: "success",
+  superseded: "neutral",
 };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -437,7 +444,7 @@ export default function ProjectScope({
         throw new Error(
           isRecord(data) && typeof data.error === "string"
             ? data.error
-            : "La Edge Function no ha confirmado la publicación.",
+            : "El servidor no ha confirmado la publicación. Inténtalo de nuevo.",
         );
       }
 
@@ -503,130 +510,88 @@ export default function ProjectScope({
     }
   };
 
+
   if (loading) {
     return (
-      <Card className="flex min-h-[320px] items-center justify-center border border-slate-200 bg-white shadow-none">
-        <Loader2 className="h-6 w-6 animate-spin text-[#1E3A8A]" />
-      </Card>
+      <Panel title="Alcance del proyecto" flush>
+        <LoadingState rows={4} label="Cargando el alcance…" />
+      </Panel>
     );
   }
 
   if (integrationError) {
     return (
-      <Card className="border border-amber-200 bg-amber-50 p-5 shadow-none">
-        <div className="flex gap-3">
-          <AlertCircle className="h-5 w-5 shrink-0 text-amber-700" />
-          <div>
-            <p className="font-semibold text-amber-900">
-              El flujo de alcance no está disponible
-            </p>
-            <p className="mt-1 text-sm leading-6 text-amber-800">
-              {integrationError}
-            </p>
-            <p className="mt-2 text-xs leading-5 text-amber-700">
-              Comprueba que la migración 163 y la Edge Function
-              <code className="mx-1">generate-project-scope-document</code>
-              estén desplegadas antes de crear un alcance.
-            </p>
-          </div>
-        </div>
-      </Card>
+      <InlineAlert tone="warning" title="El flujo de alcance no está disponible">
+        <p>{integrationError}</p>
+        <p className="mt-1.5">
+          Comprueba que la migración 163 y la Edge Function
+          <code className="mx-1 font-mono">generate-project-scope-document</code>
+          estén desplegadas antes de crear un alcance.
+        </p>
+      </InlineAlert>
     );
   }
 
   return (
-    <div className="space-y-6">
-      <Card className="border border-slate-200 bg-white shadow-none">
-        <div className="flex flex-col gap-4 p-5 sm:flex-row sm:items-start sm:justify-between lg:p-6">
-          <div className="flex gap-3">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-[#1E3A8A]">
-              <ShieldCheck className="h-5 w-5" />
-            </div>
-            <div>
-              <h2 className="font-semibold text-slate-800">
-                Estado del alcance
-              </h2>
-              {currentVersion ? (
-                <div className="mt-2 flex flex-wrap items-center gap-2">
-                  <Badge
-                    variant="outline"
-                    className={versionStatusClass[currentVersion.status]}
-                  >
-                    V{currentVersion.version_number} ·{" "}
-                    {versionStatusLabel[currentVersion.status]}
-                  </Badge>
-                  {currentVersion.published_at && (
-                    <span className="text-xs text-slate-500">
-                      Publicada {formatDateTime(currentVersion.published_at)}
-                    </span>
-                  )}
-                </div>
-              ) : (
-                <p className="mt-1 text-sm text-slate-500">
-                  Todavía no existe un alcance para este proyecto.
-                </p>
-              )}
-            </div>
-          </div>
-
-          <div className="flex flex-wrap gap-2">
+    <div className="flex flex-col gap-4">
+      <Panel
+        icon={ShieldCheck}
+        title="Estado del alcance"
+        actions={
+          <>
             <Button
-              variant="outline"
+              variant="secondary"
               size="sm"
               onClick={() => void load(true)}
               disabled={refreshing}
-              className="border-slate-200"
+              aria-busy={refreshing}
             >
-              {refreshing ? (
-                <Loader2 className="h-4 w-4 animate-spin" />
-              ) : (
-                <RefreshCw className="h-4 w-4" />
-              )}
-              <span className="ml-2">Actualizar</span>
+              <RefreshCw className={refreshing ? "animate-spin" : undefined} strokeWidth={1.75} aria-hidden="true" />
+              Actualizar
             </Button>
             {canCreateDraft && (
-              <Button
-                size="sm"
-                onClick={() => void createDraft()}
-                disabled={saving}
-                className="bg-[#1E3A8A] hover:bg-[#162D6B]"
-              >
-                <Plus className="mr-2 h-4 w-4" />
+              <Button size="sm" onClick={() => void createDraft()} disabled={saving} aria-busy={saving}>
+                {saving ? (
+                  <Loader2 className="animate-spin" aria-hidden="true" />
+                ) : (
+                  <Plus strokeWidth={1.75} aria-hidden="true" />
+                )}
                 {currentVersion ? "Nueva versión" : "Crear borrador"}
               </Button>
             )}
-          </div>
-        </div>
+          </>
+        }
+      >
+        <div className="flex flex-col gap-4">
+          {currentVersion ? (
+            <div className="flex flex-wrap items-center gap-2">
+              <StatusBadge tone={versionStatusTone[currentVersion.status]}>
+                V{currentVersion.version_number} · {versionStatusLabel[currentVersion.status]}
+              </StatusBadge>
+              {currentVersion.published_at && (
+                <span className="text-xs text-ink-muted tabular-nums">
+                  Publicada {formatDateTime(currentVersion.published_at)}
+                </span>
+              )}
+            </div>
+          ) : (
+            <p className="text-sm text-ink-muted">
+              Todavía no existe un alcance para este proyecto.
+            </p>
+          )}
 
-        <div className="border-t border-slate-100 px-5 py-4 lg:px-6">
           {currentAcceptance ? (
-            <div className="flex items-start gap-3 text-sm text-emerald-800">
-              <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0" />
-              <div>
-                <p className="font-medium">La versión vigente está aceptada.</p>
-                <p className="mt-1 text-xs text-emerald-700">
-                  Aceptación registrada el{" "}
-                  {formatDateTime(currentAcceptance.accepted_at)}. El proyecto
-                  ya puede activarse; PostgreSQL lo vuelve a comprobar.
-                </p>
-              </div>
-            </div>
+            <InlineAlert tone="success" title="La versión vigente está aceptada.">
+              Aceptación registrada el {formatDateTime(currentAcceptance.accepted_at)}. El proyecto
+              ya puede activarse; PostgreSQL lo vuelve a comprobar.
+            </InlineAlert>
           ) : currentVersion ? (
-            <div className="flex items-start gap-3 text-sm text-amber-800">
-              <AlertCircle className="mt-0.5 h-5 w-5 shrink-0" />
-              <div>
-                <p className="font-medium">
-                  El proyecto no puede activarse todavía.
-                </p>
-                <p className="mt-1 text-xs text-amber-700">
-                  Solo una aceptación registrada para la versión vigente permite
-                  activar el proyecto.
-                </p>
-              </div>
-            </div>
+            <InlineAlert tone="warning" title="El proyecto no puede activarse todavía.">
+              Solo una aceptación registrada para la versión vigente permite activar el proyecto.
+            </InlineAlert>
           ) : null}
         </div>
-      </Card>
+      </Panel>
 
       {draft && canManage && (
         <ScopeEditor
@@ -641,32 +606,26 @@ export default function ProjectScope({
       )}
 
       {!draft && currentVersion?.document_path && (
-        <Card className="border border-slate-200 bg-white shadow-none">
-          <PanelHeading
-            icon={<FileCheck2 className="h-5 w-5" />}
-            title="Documento oficial vigente"
-            action={
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={() => void openPdf(currentVersion)}
-                className="border-slate-200"
-              >
-                <Download className="mr-2 h-4 w-4" />
-                Ver o descargar PDF
-              </Button>
-            }
-          />
-          <div className="space-y-2 p-5 text-sm text-slate-600">
-            <p>
+        <Panel
+          icon={FileCheck2}
+          title="Documento oficial vigente"
+          actions={
+            <Button size="sm" variant="secondary" onClick={() => void openPdf(currentVersion)}>
+              <Download strokeWidth={1.75} aria-hidden="true" />
+              Ver o descargar PDF
+            </Button>
+          }
+        >
+          <div className="flex flex-col gap-1.5 text-sm text-ink-2">
+            <p className="tabular-nums">
               V{currentVersion.version_number} · publicada{" "}
               {formatDateTime(currentVersion.published_at)}
             </p>
-            <p className="break-all font-mono text-xs text-slate-400">
+            <p className="font-mono text-xs text-ink-muted [overflow-wrap:anywhere]">
               SHA-256: {currentVersion.document_sha256}
             </p>
           </div>
-        </Card>
+        </Panel>
       )}
 
       <ChangeRequests
@@ -679,48 +638,37 @@ export default function ProjectScope({
         onReview={reviewRequest}
       />
 
-      <Card className="border border-slate-200 bg-white shadow-none">
-        <PanelHeading
-          icon={<History className="h-5 w-5" />}
-          title="Historial de versiones"
-          description="Las versiones publicadas, sus documentos y sus aceptaciones se conservan como historial."
-        />
+      <Panel
+        icon={History}
+        title="Historial de versiones"
+        description="Las versiones publicadas, sus documentos y sus aceptaciones se conservan como historial."
+        count={versions.length}
+        flush
+      >
         {versions.length === 0 ? (
-          <div className="p-6 text-sm text-slate-500">
-            No hay versiones de alcance.
-          </div>
+          <EmptyState compact icon={History} title="No hay versiones de alcance" />
         ) : (
-          <div className="divide-y divide-slate-100">
+          <ul className="divide-y divide-divider">
             {versions.map((version) => {
               const acceptance = acceptances.find(
                 (item) => item.scope_version_id === version.id,
               );
               return (
-                <div
+                <li
                   key={version.id}
-                  className="flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between"
+                  className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-5 py-3"
                 >
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
-                      <p className="font-semibold text-slate-800">
+                      <p className="text-sm font-semibold text-ink tabular-nums">
                         Versión {version.version_number}
                       </p>
-                      <Badge
-                        variant="outline"
-                        className={versionStatusClass[version.status]}
-                      >
+                      <StatusBadge tone={versionStatusTone[version.status]}>
                         {versionStatusLabel[version.status]}
-                      </Badge>
-                      {version.is_current && (
-                        <Badge
-                          variant="outline"
-                          className="border-blue-200 bg-blue-50 text-blue-700"
-                        >
-                          Vigente
-                        </Badge>
-                      )}
+                      </StatusBadge>
+                      {version.is_current && <StatusBadge tone="brand">Vigente</StatusBadge>}
                     </div>
-                    <p className="mt-1 text-xs text-slate-500">
+                    <p className="mt-0.5 text-xs text-ink-muted tabular-nums">
                       Creada {formatDateTime(version.created_at)}
                       {version.published_at
                         ? ` · Publicada ${formatDateTime(version.published_at)}`
@@ -733,23 +681,23 @@ export default function ProjectScope({
                   {version.document_path && (
                     <Button
                       size="sm"
-                      variant="outline"
+                      variant="secondary"
                       onClick={() => void openPdf(version)}
-                      className="border-slate-200"
+                      aria-label={`Abrir PDF de la versión ${version.version_number}`}
                     >
-                      <FileText className="mr-2 h-4 w-4" />
+                      <Download strokeWidth={1.75} aria-hidden="true" />
                       PDF
                     </Button>
                   )}
-                </div>
+                </li>
               );
             })}
-          </div>
+          </ul>
         )}
-      </Card>
+      </Panel>
 
       {canManage && !draft && currentVersion && !canCreateDraft && (
-        <p className="text-xs leading-5 text-slate-500">
+        <p className="text-xs leading-5 text-ink-muted">
           {currentVersion.status === "pending_client"
             ? "El cliente debe aceptar el alcance o solicitar cambios antes de crear otra versión."
             : currentVersion.status === "changes_requested"
@@ -796,47 +744,38 @@ function ScopeEditor({
   const setItems = (key: "fases" | "entregables", value: ScopeItem[]) =>
     onChange({ ...snapshot, [key]: value });
 
-  return (
-    <Card className="border border-slate-200 bg-white shadow-none">
-      <PanelHeading
-        icon={<Pencil className="h-5 w-5" />}
-        title={`Borrador de alcance · V${version.version_number}`}
-        description="El contenido se guarda como snapshot. Al publicar, se vuelve inmutable y no podrá editarse."
-        action={
-          <div className="flex flex-wrap gap-2">
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={onSave}
-              disabled={disabled}
-              className="border-slate-200"
-            >
-              {saving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-              Guardar borrador
-            </Button>
-            <Button
-              size="sm"
-              onClick={onPublish}
-              disabled={disabled}
-              className="bg-[#1E3A8A] hover:bg-[#162D6B]"
-            >
-              {publishing ? (
-                <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-              ) : (
-                <Send className="mr-2 h-4 w-4" />
-              )}
-              Generar PDF y publicar
-            </Button>
-          </div>
-        }
-      />
+  const actions = (
+    <>
+      <Button variant="secondary" size="sm" onClick={onSave} disabled={disabled} aria-busy={saving}>
+        {saving && <Loader2 className="animate-spin" aria-hidden="true" />}
+        Guardar borrador
+      </Button>
+      <Button size="sm" onClick={onPublish} disabled={disabled} aria-busy={publishing}>
+        {publishing ? (
+          <Loader2 className="animate-spin" aria-hidden="true" />
+        ) : (
+          <Send strokeWidth={1.75} aria-hidden="true" />
+        )}
+        Generar PDF y publicar
+      </Button>
+    </>
+  );
 
-      <div className="space-y-7 p-5 lg:p-6">
+  return (
+    <Panel
+      icon={Pencil}
+      title={`Borrador de alcance · V${version.version_number}`}
+      description="El contenido se guarda como snapshot. Al publicar, se vuelve inmutable y no podrá editarse."
+      footer={<div className="ml-auto flex flex-wrap gap-2.5">{actions}</div>}
+    >
+      <div className="flex flex-col gap-6">
         <Field
           label="Resumen del alcance"
+          htmlFor="scope-resumen"
           hint="Descripción general de lo acordado."
         >
           <Textarea
+            id="scope-resumen"
             value={snapshot.resumen}
             onChange={(event) => setText("resumen", event.target.value)}
             disabled={disabled}
@@ -845,7 +784,7 @@ function ScopeEditor({
           />
         </Field>
 
-        <div className="grid gap-6 xl:grid-cols-2">
+        <div className={formGridClass}>
           <TextListEditor
             label="Objetivos"
             value={snapshot.objetivos}
@@ -891,7 +830,7 @@ function ScopeEditor({
           itemName="Entregable"
         />
 
-        <div className="grid gap-6 xl:grid-cols-2">
+        <div className={formGridClass}>
           <TextListEditor
             label="Dependencias"
             value={snapshot.dependencias}
@@ -922,8 +861,9 @@ function ScopeEditor({
           />
         </div>
 
-        <Field label="Notas adicionales">
+        <Field label="Notas adicionales" htmlFor="scope-notas">
           <Textarea
+            id="scope-notas"
             value={snapshot.notas}
             onChange={(event) => setText("notas", event.target.value)}
             disabled={disabled}
@@ -932,7 +872,7 @@ function ScopeEditor({
           />
         </Field>
       </div>
-    </Card>
+    </Panel>
   );
 }
 
@@ -953,87 +893,87 @@ function ChangeRequests({
   ) => void;
 }) {
   return (
-    <Card className="border border-slate-200 bg-white shadow-none">
-      <PanelHeading
-        icon={<AlertCircle className="h-5 w-5" />}
-        title="Solicitudes de cambio del alcance"
-        description="Son independientes de las solicitudes generales del proyecto y siempre se vinculan a una versión concreta."
-      />
+    <Panel
+      icon={MessageSquareDiff}
+      title="Solicitudes de cambio del alcance"
+      description="Son independientes de las solicitudes generales del proyecto y siempre se vinculan a una versión concreta."
+      count={requests.length}
+      flush
+    >
       {requests.length === 0 ? (
-        <div className="p-6 text-sm text-slate-500">
-          No hay solicitudes de cambio del alcance.
-        </div>
+        <EmptyState compact icon={MessageSquareDiff} title="No hay solicitudes de cambio del alcance" />
       ) : (
-        <div className="divide-y divide-slate-100">
+        <ul className="divide-y divide-divider">
           {requests.map((request) => {
             const actionable =
               canManage && ["pending", "in_review"].includes(request.status);
             return (
-              <div key={request.id} className="p-5">
-                <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-                  <div>
+              <li key={request.id} className="px-5 py-4">
+                <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
+                  <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
-                      <p className="font-semibold text-slate-800">
+                      <p className="text-sm font-semibold text-ink">
                         Solicitud sobre una versión del alcance
                       </p>
                       <ChangeStatusBadge status={request.status} />
                     </div>
-                    <p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-slate-600">
+                    <p className="mt-2 whitespace-pre-wrap break-words text-[13px] leading-5 text-ink-2">
                       {request.comments}
                     </p>
                   </div>
-                  <p className="shrink-0 text-xs text-slate-400">
+                  <p className="shrink-0 text-xs text-ink-muted tabular-nums">
                     {formatDateTime(request.created_at)}
                   </p>
                 </div>
                 {request.review_notes && (
-                  <div className="mt-4 rounded-lg bg-slate-50 p-3 text-sm text-slate-600">
-                    <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">
-                      Notas de revisión
-                    </p>
-                    <p className="mt-1 whitespace-pre-wrap">
+                  <div className="mt-3 rounded-lg border border-line-subtle bg-surface-2 px-3 py-2.5 text-[13px] leading-5 text-ink-2">
+                    <p className="m-label text-ink-muted">Notas de revisión</p>
+                    <p className="mt-1 whitespace-pre-wrap break-words">
                       {request.review_notes}
                     </p>
                   </div>
                 )}
                 {actionable && (
-                  <div className="mt-4 space-y-3 border-t border-slate-100 pt-4">
-                    <Textarea
-                      value={reviewNotes[request.id] || ""}
-                      onChange={(event) =>
-                        onNotes(request.id, event.target.value)
-                      }
-                      rows={3}
-                      maxLength={5000}
-                      placeholder="Notas internas o respuesta para el cliente (opcional al poner en revisión)."
-                      className="resize-y"
-                    />
-                    <div className="flex flex-wrap gap-2">
+                  <div className="mt-4 flex flex-col gap-3 border-t border-divider pt-4">
+                    <Field label="Notas de revisión" htmlFor={`scope-request-${request.id}-notes`}>
+                      <Textarea
+                        id={`scope-request-${request.id}-notes`}
+                        value={reviewNotes[request.id] || ""}
+                        onChange={(event) =>
+                          onNotes(request.id, event.target.value)
+                        }
+                        rows={3}
+                        maxLength={5000}
+                        placeholder="Notas internas o respuesta para el cliente (opcional al poner en revisión)."
+                        className="resize-y"
+                      />
+                    </Field>
+                    <div className="flex flex-wrap justify-end gap-2">
                       <Button
                         size="sm"
-                        variant="outline"
+                        variant="secondary"
                         onClick={() => onReview(request, "in_review")}
-                        className="border-slate-200"
                       >
+                        <Search strokeWidth={1.75} aria-hidden="true" />
                         Marcar en revisión
                       </Button>
                       <Button
+                        variant="destructiveSoft"
                         size="sm"
-                        variant="outline"
                         onClick={() => onReview(request, "rejected")}
-                        className="border-red-200 text-red-700 hover:bg-red-50 hover:text-red-800"
                       >
+                        <X strokeWidth={1.75} aria-hidden="true" />
                         Rechazar solicitud
                       </Button>
                     </div>
                   </div>
                 )}
-              </div>
+              </li>
             );
           })}
-        </div>
+        </ul>
       )}
-    </Card>
+    </Panel>
   );
 }
 
@@ -1044,68 +984,13 @@ function ChangeStatusBadge({ status }: { status: ScopeChangeStatus }) {
     rejected: "Rechazada",
     addressed: "Atendida",
   };
-  const classes: Record<ScopeChangeStatus, string> = {
-    pending: "border-amber-200 bg-amber-50 text-amber-700",
-    in_review: "border-blue-200 bg-blue-50 text-blue-700",
-    rejected: "border-red-200 bg-red-50 text-red-700",
-    addressed: "border-emerald-200 bg-emerald-50 text-emerald-700",
+  const tones: Record<ScopeChangeStatus, Tone> = {
+    pending: "warning",
+    in_review: "brand",
+    rejected: "danger",
+    addressed: "success",
   };
-  return (
-    <Badge variant="outline" className={classes[status]}>
-      {labels[status]}
-    </Badge>
-  );
-}
-
-function PanelHeading({
-  icon,
-  title,
-  description,
-  action,
-}: {
-  icon: ReactNode;
-  title: string;
-  description?: string;
-  action?: ReactNode;
-}) {
-  return (
-    <div className="flex flex-col gap-3 border-b border-slate-100 p-5 sm:flex-row sm:items-start sm:justify-between lg:p-6">
-      <div className="flex gap-3">
-        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-[#1E3A8A]">
-          {icon}
-        </div>
-        <div>
-          <h2 className="font-semibold text-slate-800">{title}</h2>
-          {description && (
-            <p className="mt-1 max-w-3xl text-xs leading-5 text-slate-500">
-              {description}
-            </p>
-          )}
-        </div>
-      </div>
-      {action && <div className="shrink-0">{action}</div>}
-    </div>
-  );
-}
-
-function Field({
-  label,
-  hint,
-  children,
-}: {
-  label: string;
-  hint?: string;
-  children: ReactNode;
-}) {
-  return (
-    <label className="block">
-      <span className="block text-sm font-medium text-slate-700">{label}</span>
-      {hint && (
-        <span className="mt-1 block text-xs text-slate-400">{hint}</span>
-      )}
-      <div className="mt-2">{children}</div>
-    </label>
-  );
+  return <StatusBadge tone={tones[status]}>{labels[status]}</StatusBadge>;
 }
 
 function TextListEditor({
@@ -1128,26 +1013,27 @@ function TextListEditor({
   };
 
   return (
-    <div>
-      <p className="text-sm font-medium text-slate-700">{label}</p>
-      <div className="mt-2 space-y-2">
+    <fieldset className="flex min-w-0 flex-col gap-1.5">
+      <legend className="m-label mb-1.5 text-ink-muted">{label}</legend>
+      <div className="flex flex-col gap-2">
         {value.map((item, index) => (
-          <div key={`${label}-${index}`} className="flex gap-2">
+          <div key={`${label}-${index}`} className="flex items-center gap-2">
             <Input
               value={item}
               onChange={(event) => update(index, event.target.value)}
               disabled={disabled}
               placeholder={placeholder}
+              aria-label={`${label} ${index + 1}`}
             />
             <Button
               type="button"
-              variant="outline"
+              variant="secondary"
               size="sm"
               disabled={disabled}
               onClick={() =>
                 onChange(value.filter((_, itemIndex) => itemIndex !== index))
               }
-              className="border-slate-200 text-slate-500"
+              aria-label={`Quitar ${label.toLowerCase()} ${index + 1}`}
             >
               Quitar
             </Button>
@@ -1156,15 +1042,16 @@ function TextListEditor({
         <Button
           type="button"
           size="sm"
-          variant="outline"
+          variant="tertiary"
           disabled={disabled}
           onClick={() => onChange([...value, ""])}
-          className="border-dashed border-slate-300 text-[#1E3A8A]"
+          className="w-fit"
         >
-          <Plus className="mr-2 h-3.5 w-3.5" /> Añadir
+          <Plus strokeWidth={1.75} aria-hidden="true" />
+          Añadir
         </Button>
       </div>
-    </div>
+    </fieldset>
   );
 }
 
@@ -1188,15 +1075,15 @@ function ItemListEditor({
   };
 
   return (
-    <div>
-      <p className="text-sm font-medium text-slate-700">{label}</p>
-      <div className="mt-2 space-y-3">
+    <fieldset className="flex min-w-0 flex-col gap-1.5">
+      <legend className="m-label mb-1.5 text-ink-muted">{label}</legend>
+      <div className="flex flex-col gap-3">
         {value.map((item, index) => (
           <div
             key={`${label}-${index}`}
-            className="rounded-xl border border-slate-200 p-3"
+            className="rounded-lg border border-line-subtle bg-surface-2 p-3"
           >
-            <div className="flex gap-2">
+            <div className="flex items-center gap-2">
               <Input
                 value={item.nombre}
                 onChange={(event) =>
@@ -1204,16 +1091,17 @@ function ItemListEditor({
                 }
                 disabled={disabled}
                 placeholder={`Nombre de la ${itemName.toLowerCase()}`}
+                aria-label={`Nombre de la ${itemName.toLowerCase()} ${index + 1}`}
               />
               <Button
                 type="button"
-                variant="outline"
+                variant="secondary"
                 size="sm"
                 disabled={disabled}
                 onClick={() =>
                   onChange(value.filter((_, itemIndex) => itemIndex !== index))
                 }
-                className="border-slate-200 text-slate-500"
+                aria-label={`Quitar ${itemName.toLowerCase()} ${index + 1}`}
               >
                 Quitar
               </Button>
@@ -1225,6 +1113,7 @@ function ItemListEditor({
               }
               disabled={disabled}
               placeholder={`Descripción de la ${itemName.toLowerCase()}`}
+              aria-label={`Descripción de la ${itemName.toLowerCase()} ${index + 1}`}
               rows={3}
               className="mt-2 resize-y"
             />
@@ -1233,14 +1122,15 @@ function ItemListEditor({
         <Button
           type="button"
           size="sm"
-          variant="outline"
+          variant="tertiary"
           disabled={disabled}
           onClick={() => onChange([...value, { nombre: "", descripcion: "" }])}
-          className="border-dashed border-slate-300 text-[#1E3A8A]"
+          className="w-fit"
         >
-          <Plus className="mr-2 h-3.5 w-3.5" /> Añadir {itemName.toLowerCase()}
+          <Plus strokeWidth={1.75} aria-hidden="true" />
+          Añadir {itemName.toLowerCase()}
         </Button>
       </div>
-    </div>
+    </fieldset>
   );
 }

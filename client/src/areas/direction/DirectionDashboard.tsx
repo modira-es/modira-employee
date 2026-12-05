@@ -1,31 +1,43 @@
+import { BilledVsCollected, InsightsGrid, QuotationFunnel, ReceivablesAging, SupportHealth, TopClients } from "@/areas/shared/insights/DashboardInsights";
+import {
+  ACTIVITY_PERMISSION,
+  ActivityRestricted,
+  AttentionList,
+  EmptyState,
+  FilterSelect,
+  InlineAlert,
+  LoadingState,
+  Page,
+  PageHeader,
+  Panel,
+  StatCard,
+  StatGrid,
+  splitClass,
+  splitMainClass,
+  splitSideClass,
+  type AttentionItem,
+} from "@/components/page";
+import { Button } from "@/components/ui/button";
 import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/lib/supabase";
 import { useLocation } from "wouter";
+import DirectionProjectDecisions from "./DirectionProjectDecisions";
+import DirectionHostingPanel from "./DirectionHostingPanel";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   Activity,
   AlertCircle,
-  ArrowDownRight,
-  ArrowRight,
-  ArrowUpRight,
   BarChart3,
-  Bell,
   Building2,
-  CalendarDays,
+  Calendar,
   CheckCircle2,
-  ChevronDown,
-  CircleDollarSign,
-  Clock3,
   CreditCard,
   FileText,
   Flag,
   FolderKanban,
-  LifeBuoy,
   ListTodo,
-  Loader2,
-  RefreshCw,
+  Plus,
   Settings2,
-  ShieldAlert,
   Ticket,
   Users,
   Wrench,
@@ -205,7 +217,7 @@ type CustomProposalRow = {
   id: string;
   company_id?: string | null;
   status?: string | null;
-  title?: string | null;
+  titulo?: string | null;
   created_at?: string | null;
 };
 
@@ -252,6 +264,7 @@ type AlertItem = {
   value: string;
   tone: "danger" | "warning" | "neutral";
   icon: typeof AlertCircle;
+  count: number;
   route: string;
 };
 
@@ -357,142 +370,11 @@ function shortText(value: string | null | undefined, fallback: string) {
   return clean || fallback;
 }
 
-function MetricCard({
-  icon: Icon,
-  label,
-  value,
-  detail,
-  onClick,
-  accent = "default",
-}: {
-  icon: typeof CircleDollarSign;
-  label: string;
-  value: string;
-  detail: string;
-  onClick?: () => void;
-  accent?: "default" | "danger" | "success";
-}) {
-  const valueClass =
-    accent === "danger"
-      ? "text-[#B42318]"
-      : accent === "success"
-        ? "text-[#157A5A]"
-        : "text-[#18212F]";
-
-  const content = (
-    <>
-      <div className="flex items-center justify-between gap-3">
-        <div className="flex items-center gap-2.5">
-          <Icon className="h-3.5 w-3.5 text-[#788496]" strokeWidth={1.8} />
-          <span className="text-[10px] font-semibold uppercase tracking-[0.09em] text-[#697588]">
-            {label}
-          </span>
-        </div>
-        {onClick ? (
-          <ArrowRight className="h-3 w-3 text-[#A7AFBA]" strokeWidth={1.8} />
-        ) : null}
-      </div>
-      <p className={`mt-3 text-[25px] font-semibold leading-none tracking-[-0.045em] ${valueClass}`}>
-        {value}
-      </p>
-      <p className="mt-1.5 truncate text-[10px] leading-4 text-[#8A95A5]">{detail}</p>
-    </>
-  );
-
-  if (!onClick) {
-    return <div className="px-4 py-4">{content}</div>;
-  }
-
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      className="w-full px-4 py-4 text-left transition-colors hover:bg-[#FBFCFD]"
-    >
-      {content}
-    </button>
-  );
-}
-
-function SmallStat({
-  icon: Icon,
-  label,
-  value,
-  detail,
-  onClick,
-}: {
-  icon: typeof Users;
-  label: string;
-  value: string;
-  detail: string;
-  onClick?: () => void;
-}) {
-  const content = (
-    <>
-      <div className="flex items-center gap-2 text-xs font-medium text-[#687487]">
-        <Icon className="h-4 w-4 text-[#8994A4]" strokeWidth={1.7} />
-        {label}
-      </div>
-      <p className="mt-2 text-xl font-semibold tracking-[-0.025em] text-[#263044]">
-        {value}
-      </p>
-      <p className="mt-0.5 truncate text-xs text-[#929BA9]">{detail}</p>
-    </>
-  );
-
-  if (!onClick) return <div className="px-5 py-4">{content}</div>;
-
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      className="px-5 py-4 text-left transition-colors hover:bg-[#FBFCFD]"
-    >
-      {content}
-    </button>
-  );
-}
-
-function SectionHeader({
-  eyebrow,
-  title,
-  description,
-  action,
-  onAction,
-}: {
-  eyebrow?: string;
-  title: string;
-  description?: string;
-  action?: string;
-  onAction?: () => void;
-}) {
-  return (
-    <div className="flex items-end justify-between gap-4">
-      <div>
-        {eyebrow ? (
-          <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[#9AA3B0]">
-            {eyebrow}
-          </p>
-        ) : null}
-        <h2 className="mt-0.5 text-[15px] font-semibold tracking-[-0.015em] text-[#18212F]">
-          {title}
-        </h2>
-        {description ? (
-          <p className="mt-0.5 text-[11px] leading-4 text-[#8994A4]">{description}</p>
-        ) : null}
-      </div>
-      {action && onAction ? (
-        <button
-          type="button"
-          onClick={onAction}
-          className="inline-flex h-7 shrink-0 items-center rounded-md border border-[#D7E8F8] bg-[#EAF5FF] px-2.5 text-[10px] font-semibold text-[#4B8FE2] transition-colors hover:bg-[#DFF0FF] hover:text-[#2F76C7]"
-        >
-          {action}
-        </button>
-      ) : null}
-    </div>
-  );
-}
+/** Fila de lista tipo feed dentro de un Panel flush (separadores 1 px). */
+const listRowClass =
+  "flex w-full min-w-0 items-center gap-3 px-5 py-3 text-left hover:bg-surface-2 focus-visible:bg-surface-2";
+const listTitleClass = "block truncate text-[13px] font-semibold leading-[18px] text-ink";
+const listMetaClass = "mt-0.5 block truncate text-xs leading-4 text-ink-muted";
 
 function RevenueChart({
   buckets,
@@ -506,7 +388,7 @@ function RevenueChart({
     ...buckets.flatMap((item) => [item.income, item.expenses]),
   );
   const width = 860;
-  const height = 380;
+  const height = 300;
   const left = 42;
   const right = 12;
   const top = 12;
@@ -554,23 +436,25 @@ function RevenueChart({
       : "";
 
   return (
-    <div className="mt-3 flex h-[425px] min-h-0 flex-col overflow-hidden">
-      <div className="mb-1 flex items-center justify-end gap-4 text-[9px] text-[#7F8A9A]">
+    <div className="flex min-w-0 flex-col gap-2">
+      <div className="flex items-center justify-end gap-4 text-xs text-ink-2" aria-hidden="true">
         <span className="inline-flex items-center gap-1.5">
-          <span className="h-1.5 w-1.5 rounded-full bg-[#65B894]" />
+          <span className="h-2.5 w-2.5 rounded-sm bg-chart-1" />
           Ingresos
         </span>
         <span className="inline-flex items-center gap-1.5">
-          <span className="h-1.5 w-1.5 rounded-full bg-[#D38A8A]" />
+          <span className="h-2.5 w-2.5 rounded-sm bg-chart-4" />
           Gastos
         </span>
       </div>
 
       <svg
         viewBox={`0 0 ${width} ${height}`}
-        className="min-h-0 w-full flex-1"
+        className="h-auto w-full"
         role="img"
-        aria-label="Evolución de ingresos y gastos"
+        aria-label={`Evolución de ingresos y gastos: ${buckets
+          .map((item) => `${item.label} ingresos ${euro.format(item.income)}, gastos ${euro.format(item.expenses)}`)
+          .join("; ")}`}
       >
         {[0, 0.25, 0.5, 0.75, 1].map((ratio) => {
           const y = top + chartHeight - ratio * chartHeight;
@@ -581,14 +465,16 @@ function RevenueChart({
                 x2={width - right}
                 y1={y}
                 y2={y}
-                stroke="#EEF1F4"
+                stroke="var(--m-chart-grid)"
                 strokeWidth="1"
               />
               <text
                 x={left - 8}
                 y={y + 4}
                 textAnchor="end"
-                className="fill-[#A0A8B4] text-[9px]"
+                fill="var(--m-ink-muted)"
+                fontSize="12"
+                className="tabular-nums"
               >
                 {max <= 1
                   ? (ratio === 0 ? "0" : "")
@@ -600,19 +486,28 @@ function RevenueChart({
           );
         })}
 
+        <line
+          x1={left}
+          x2={width - right}
+          y1={top + chartHeight}
+          y2={top + chartHeight}
+          stroke="var(--m-chart-axis)"
+          strokeWidth="1"
+        />
+
         {incomeArea ? (
-          <path d={incomeArea} fill="#65B894" fillOpacity="0.08" />
+          <path d={incomeArea} fill="var(--m-chart-1)" fillOpacity="0.08" />
         ) : null}
 
         {expenseArea ? (
-          <path d={expenseArea} fill="#D38A8A" fillOpacity="0.07" />
+          <path d={expenseArea} fill="var(--m-chart-4)" fillOpacity="0.07" />
         ) : null}
 
         {incomePath ? (
           <path
             d={incomePath}
             fill="none"
-            stroke="#65B894"
+            stroke="var(--m-chart-1)"
             strokeWidth="2.4"
             strokeLinecap="round"
             strokeLinejoin="round"
@@ -623,7 +518,7 @@ function RevenueChart({
           <path
             d={expensePath}
             fill="none"
-            stroke="#D38A8A"
+            stroke="var(--m-chart-4)"
             strokeWidth="2.2"
             strokeLinecap="round"
             strokeLinejoin="round"
@@ -636,8 +531,8 @@ function RevenueChart({
             cx={point.x}
             cy={point.y}
             r="2.5"
-            fill="white"
-            stroke="#65B894"
+            fill="var(--m-surface)"
+            stroke="var(--m-chart-1)"
             strokeWidth="2"
           />
         ))}
@@ -648,8 +543,8 @@ function RevenueChart({
             cx={point.x}
             cy={point.y}
             r="2.5"
-            fill="white"
-            stroke="#D38A8A"
+            fill="var(--m-surface)"
+            stroke="var(--m-chart-4)"
             strokeWidth="2"
           />
         ))}
@@ -679,7 +574,8 @@ function RevenueChart({
                 x={x}
                 y={height - 10}
                 textAnchor="middle"
-                className="fill-[#98A2AF] text-[9px]"
+                fill="var(--m-ink-muted)"
+                fontSize="12"
               >
                 {label}
               </text>
@@ -690,85 +586,17 @@ function RevenueChart({
   );
 }
 
-function ProjectStatusChart({
+/** Anillo de reparto (estado de proyectos, planes contratados) con leyenda en texto. */
+function DonutChart({
   counts,
-}: {
-  counts: Array<{
-    key: string;
-    label: string;
-    value: number;
-    color: string;
-  }>;
-}) {
-  const total = counts.reduce((sum, item) => sum + item.value, 0);
-  const radius = 42;
-  const circumference = 2 * Math.PI * radius;
-  let offset = 0;
-
-  return (
-    <div className="mt-3 flex items-center gap-3">
-      <div className="relative h-[108px] w-[108px] shrink-0">
-        <svg viewBox="0 0 140 140" className="h-full w-full -rotate-90">
-          <circle
-            cx="70"
-            cy="70"
-            r={radius}
-            fill="none"
-            stroke="#F0F2F4"
-            strokeWidth="17"
-          />
-          {counts.map((item) => {
-            const length =
-              total > 0 ? (item.value / total) * circumference : 0;
-            const currentOffset = offset;
-            offset += length;
-            return (
-              <circle
-                key={item.key}
-                cx="70"
-                cy="70"
-                r={radius}
-                fill="none"
-                stroke={item.color}
-                strokeWidth="17"
-                strokeDasharray={`${length} ${circumference - length}`}
-                strokeDashoffset={-currentOffset}
-              />
-            );
-          })}
-        </svg>
-        <div className="absolute inset-0 flex flex-col items-center justify-center">
-          <span className="text-[9px] text-[#8A95A5]">Total</span>
-          <span className="text-[22px] font-semibold tracking-[-0.04em] text-[#18212F]">
-            {number.format(total)}
-          </span>
-        </div>
-      </div>
-
-      <div className="min-w-0 flex-1 space-y-2">
-        {counts.map((item) => (
-          <div key={item.key} className="flex items-center justify-between gap-2 text-[10px]">
-            <span className="flex min-w-0 items-center gap-2 text-[#596579]">
-              <span
-                className="h-2 w-2 shrink-0 rounded-full"
-                style={{ backgroundColor: item.color }}
-              />
-              <span className="truncate">{item.label}</span>
-            </span>
-            <span className="font-semibold text-[#465368]">
-              {number.format(item.value)}
-            </span>
-          </div>
-        ))}
-      </div>
-    </div>
-  );
-}
-
-function MaintenancePlanChart({
-  counts,
+  centerLabel,
+  label,
+  emptyText,
 }: {
   counts: Array<{ key: string; label: string; value: number; color: string }>;
+  centerLabel: string;
+  label: string;
+  emptyText?: string;
 }) {
   const total = counts.reduce((sum, item) => sum + item.value, 0);
   const radius = 42;
@@ -776,10 +604,15 @@ function MaintenancePlanChart({
   let offset = 0;
 
   return (
-    <div className="mt-3 flex items-center gap-3">
+    <div className="flex items-center gap-4">
       <div className="relative h-[108px] w-[108px] shrink-0">
-        <svg viewBox="0 0 140 140" className="h-full w-full -rotate-90">
-          <circle cx="70" cy="70" r={radius} fill="none" stroke="#F0F2F4" strokeWidth="17" />
+        <svg
+          viewBox="0 0 140 140"
+          className="h-full w-full -rotate-90"
+          role="img"
+          aria-label={`${label}: ${counts.map((item) => `${item.label} ${number.format(item.value)}`).join(", ") || "sin datos"}`}
+        >
+          <circle cx="70" cy="70" r={radius} fill="none" stroke="var(--m-chart-grid)" strokeWidth="17" />
           {counts.map((item) => {
             const length = total > 0 ? (item.value / total) * circumference : 0;
             const currentOffset = offset;
@@ -799,125 +632,61 @@ function MaintenancePlanChart({
             );
           })}
         </svg>
-        <div className="absolute inset-0 flex flex-col items-center justify-center">
-          <span className="text-[9px] text-[#8A95A5]">Activos</span>
-          <span className="text-[22px] font-semibold tracking-[-0.04em] text-[#18212F]">
+        <div className="absolute inset-0 flex flex-col items-center justify-center" aria-hidden="true">
+          <span className="text-xs text-ink-muted">{centerLabel}</span>
+          <span className="text-xl font-semibold leading-6 tabular-nums text-ink">
             {number.format(total)}
           </span>
         </div>
       </div>
 
-      <div className="min-w-0 flex-1 space-y-1.5">
-        {counts.length === 0 ? (
-          <p className="text-[11px] text-[#8A95A5]">No hay contratos activos.</p>
+      <ul className="min-w-0 flex-1 space-y-2">
+        {counts.length === 0 && emptyText ? (
+          <li className="text-xs text-ink-muted">{emptyText}</li>
         ) : (
           counts.map((item) => (
-            <div key={item.key} className="flex items-center justify-between gap-2 text-[11px]">
-              <span className="flex min-w-0 items-center gap-2 text-[#596579]">
-                <span className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: item.color }} />
+            <li key={item.key} className="flex items-center justify-between gap-2 text-xs">
+              <span className="flex min-w-0 items-center gap-2 text-ink-2">
+                <span
+                  className="h-2.5 w-2.5 shrink-0 rounded-sm"
+                  style={{ backgroundColor: item.color }}
+                  aria-hidden="true"
+                />
                 <span className="truncate">{item.label}</span>
               </span>
-              <span className="font-semibold text-[#465368]">{number.format(item.value)}</span>
-            </div>
+              <span className="font-semibold tabular-nums text-ink">
+                {number.format(item.value)}
+              </span>
+            </li>
           ))
         )}
-      </div>
+      </ul>
     </div>
   );
 }
 
-function getActivityVisual(item: ActivityRow) {
+/** Icono por tipo de recurso (feed: 16 px, color muted). */
+function getActivityIcon(item: ActivityRow) {
   const resource = normalize(item.resource_type);
   const action = normalize(item.action);
 
-  if (resource.includes("project") || resource.includes("milestone")) {
-    return { icon: FolderKanban, bg: "bg-[#EEF5FF]", text: "text-[#4B8FE2]" };
-  }
-  if (resource.includes("quotation") || resource.includes("budget")) {
-    return { icon: FileText, bg: "bg-[#FFF7E7]", text: "text-[#C48720]" };
-  }
-  if (resource.includes("invoice") || resource.includes("payment")) {
-    return { icon: CreditCard, bg: "bg-[#F1EDFF]", text: "text-[#7656B5]" };
-  }
-  if (resource.includes("maintenance") || resource.includes("contract")) {
-    return { icon: Wrench, bg: "bg-[#EAF8F3]", text: "text-[#3C9A78]" };
-  }
-  if (resource.includes("company") || resource.includes("fiscal")) {
-    return { icon: Building2, bg: "bg-[#EEF5FF]", text: "text-[#4B8FE2]" };
-  }
-  if (resource.includes("client") || resource.includes("profile") || resource.includes("user")) {
-    return { icon: Users, bg: "bg-[#F3F5F7]", text: "text-[#596579]" };
-  }
-  if (resource.includes("ticket") || resource.includes("support")) {
-    return { icon: Ticket, bg: "bg-[#FFF3F0]", text: "text-[#C66D4A]" };
-  }
-  if (resource.includes("automation") || action.includes("automation")) {
-    return { icon: Zap, bg: "bg-[#FFF8E8]", text: "text-[#B17B20]" };
-  }
-  if (action.includes("delete") || action.includes("reject") || action.includes("error")) {
-    return { icon: AlertCircle, bg: "bg-[#FEF3F2]", text: "text-[#B42318]" };
-  }
-  if (action.includes("complete") || action.includes("accept") || action.includes("approve")) {
-    return { icon: CheckCircle2, bg: "bg-[#EAF8F3]", text: "text-[#3C9A78]" };
-  }
-  return { icon: Activity, bg: "bg-[#EEF5FF]", text: "text-[#4B8FE2]" };
-}
-
-function AlertRow({
-  item,
-  onClick,
-}: {
-  item: AlertItem;
-  onClick: () => void;
-}) {
-  const Icon = item.icon;
-  const tone =
-    item.tone === "danger"
-      ? "text-[#B42318] bg-[#FEF3F2]"
-      : item.tone === "warning"
-        ? "text-[#9A6B18] bg-[#FFF8E8]"
-        : "text-[#596579] bg-[#F3F5F7]";
-
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      className="group flex w-full items-center gap-2.5 border-b border-[#EEF1F4] py-2.5 text-left last:border-b-0"
-    >
-      <span className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg ${tone}`}>
-        <Icon className="h-3.5 w-3.5" strokeWidth={1.7} />
-      </span>
-      <span className="min-w-0 flex-1">
-        <span className="block truncate text-xs font-semibold text-[#303B4D] group-hover:text-[#18212F]">
-          {item.title}
-        </span>
-        <span className="mt-0.5 block truncate text-[10px] text-[#8C97A6]">
-          {item.description}
-        </span>
-      </span>
-      <span className="shrink-0 text-[10px] font-semibold text-[#39465A]">
-        {item.value}
-      </span>
-      <ArrowRight className="h-3.5 w-3.5 shrink-0 text-[#A3ACB8]" strokeWidth={1.7} />
-    </button>
-  );
-}
-
-function LoadingPanel() {
-  return (
-    <div className="animate-pulse space-y-3">
-      <div className="h-4 w-28 rounded bg-[#EEF1F4]" />
-      <div className="h-8 w-44 rounded bg-[#EEF1F4]" />
-      <div className="h-3 w-64 rounded bg-[#EEF1F4]" />
-    </div>
-  );
+  if (resource.includes("project") || resource.includes("milestone")) return FolderKanban;
+  if (resource.includes("quotation") || resource.includes("budget")) return FileText;
+  if (resource.includes("invoice") || resource.includes("payment")) return CreditCard;
+  if (resource.includes("maintenance") || resource.includes("contract")) return Wrench;
+  if (resource.includes("company") || resource.includes("fiscal")) return Building2;
+  if (resource.includes("client") || resource.includes("profile") || resource.includes("user")) return Users;
+  if (resource.includes("ticket") || resource.includes("support")) return Ticket;
+  if (resource.includes("automation") || action.includes("automation")) return Zap;
+  if (action.includes("delete") || action.includes("reject") || action.includes("error")) return AlertCircle;
+  if (action.includes("complete") || action.includes("accept") || action.includes("approve")) return CheckCircle2;
+  return Activity;
 }
 
 export default function DirectionDashboard() {
-  const { user } = useAuth();
+  const { user, hasPermission } = useAuth();
   const [, setLocation] = useLocation();
   const [period, setPeriod] = useState<DashboardPeriod>("30d");
-  const [periodOpen, setPeriodOpen] = useState(false);
   const [unreadNotificationsCount, setUnreadNotificationsCount] = useState(0);
   const [data, setData] = useState<DashboardData>({
     workerName: "",
@@ -940,11 +709,15 @@ export default function DirectionDashboard() {
     internalTasks: [],
     projectTasks: [],
   });
-  const [permissions, setPermissions] = useState<Record<PermissionCode, boolean>>({
-    "projects.create": false,
-    "quotations.create": false,
-    "invoices.create": false,
-  });
+  // Permisos efectivos cargados por AuthContext (get_current_worker_permissions).
+  const permissions = useMemo<Record<PermissionCode, boolean>>(
+    () => ({
+      "projects.create": hasPermission("projects.create"),
+      "quotations.create": hasPermission("quotations.create"),
+      "invoices.create": hasPermission("invoices.create"),
+    }),
+    [hasPermission],
+  );
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [errors, setErrors] = useState<string[]>([]);
@@ -1044,11 +817,13 @@ export default function DirectionDashboard() {
           supabase
             .from("maintenance_contracts")
             .select("id, company_id, plan_id, nombre_plan, precio, periodicidad, estado, fecha_fin")
+            .eq("contract_kind", "maintenance") // 242: el hosting va en su panel
             .order("fecha_fin", { ascending: true }),
 
           supabase
             .from("maintenance_plans")
             .select("id, nombre, code")
+            .eq("plan_kind", "maintenance")
             .order("precio", { ascending: true, nullsFirst: false }),
 
           supabase.rpc("get_worker_project_change_requests"),
@@ -1074,7 +849,7 @@ export default function DirectionDashboard() {
 
           supabase
             .from("maintenance_custom_proposals")
-            .select("id, company_id, status, title, created_at")
+            .select("id, company_id, status, titulo, created_at")
             .order("created_at", { ascending: false })
             .limit(100),
         ]);
@@ -1136,7 +911,7 @@ export default function DirectionDashboard() {
           const [internalTasksResult, projectTasksResult] = await Promise.all([
             supabase.rpc("get_internal_tasks", {
               p_status: null,
-              p_limit: 200,
+              p_limit: 100, // get_internal_tasks rechaza p_limit > 100 (migración 131)
               p_offset: 0,
             }),
             supabase.rpc("get_project_tasks", {
@@ -1161,22 +936,6 @@ export default function DirectionDashboard() {
           }));
         }
 
-        const permissionCodes: PermissionCode[] = [
-          "projects.create",
-          "quotations.create",
-          "invoices.create",
-        ];
-
-        const permissionEntries = await Promise.all(
-          permissionCodes.map(async (code) => {
-            const result = await supabase.rpc("current_worker_has_permission", {
-              p_permission_code: code,
-            });
-            return [code, result.error ? false : result.data === true] as const;
-          }),
-        );
-
-        setPermissions(Object.fromEntries(permissionEntries) as Record<PermissionCode, boolean>);
         setErrors(failed);
       } catch (error) {
         console.error("[DirectionDashboard] Error loading dashboard", error);
@@ -1399,10 +1158,11 @@ useEffect(() => {
     ).length;
 
     const projectStatusCounts = [
-      { key: "activo", label: "Activo", value: data.projects.filter((project) => normalize(project.estado) === "activo").length, color: "#4FB48B" },
-      { key: "pendiente", label: "Pendiente", value: data.projects.filter((project) => normalize(project.estado) === "pendiente").length, color: "#8A95A5" },
-      { key: "pausado", label: "Pausado", value: data.projects.filter((project) => normalize(project.estado) === "pausado").length, color: "#E7A63C" },
-      { key: "entregado", label: "Entregado", value: data.projects.filter((project) => normalize(project.estado) === "entregado").length, color: "#4A90E2" },
+      { key: "activo", label: "En curso", value: data.projects.filter((project) => normalize(project.estado) === "activo").length, color: "var(--m-chart-1)" },
+      { key: "pendiente", label: "Pendiente", value: data.projects.filter((project) => normalize(project.estado) === "pendiente").length, color: "var(--m-chart-3)" },
+      { key: "pausado", label: "Pausado", value: data.projects.filter((project) => normalize(project.estado) === "pausado").length, color: "var(--m-chart-4)" },
+      // 236: entregados, pendientes de aceptación, aprobados y en servicio.
+      { key: "entregado", label: "Entregados y en servicio", value: data.projects.filter((project) => ["entregado", "aprobación pendiente", "aprobado", "en servicio"].includes(normalize(project.estado))).length, color: "var(--m-chart-2)" },
     ];
 
     const activeMaintenanceContracts = data.contracts.filter(
@@ -1428,7 +1188,7 @@ useEffect(() => {
       key: item.key,
       label: item.label,
       value: item.value,
-      color: ["#7B61B8", "#D68B42", "#3C9A78", "#C75B69"][index % 4],
+      color: ["var(--m-chart-1)", "var(--m-chart-2)", "var(--m-chart-3)", "var(--m-chart-4)"][index % 4],
     }));
 
     return {
@@ -1545,6 +1305,7 @@ useEffect(() => {
         tone: "danger",
         icon: CreditCard,
         route: "/employee/billing",
+        count: metrics.overdueInvoices.length,
       },
       {
         id: "milestones",
@@ -1554,6 +1315,7 @@ useEffect(() => {
         tone: "warning",
         icon: Flag,
         route: "/employee/projects",
+        count: metrics.overdueMilestones.length,
       },
       {
         id: "company-changes",
@@ -1563,6 +1325,7 @@ useEffect(() => {
         tone: "warning",
         icon: Building2,
         route: "/employee/company-changes",
+        count: metrics.pendingChanges,
       },
       {
         id: "automation-errors",
@@ -1571,7 +1334,8 @@ useEffect(() => {
         value: number.format(metrics.automationErrors),
         tone: "danger",
         icon: Zap,
-        route: "/employee/automation-runs",
+        route: "/employee/automations",
+        count: metrics.automationErrors,
       },
       {
         id: "support",
@@ -1581,6 +1345,7 @@ useEffect(() => {
         tone: "neutral",
         icon: Ticket,
         route: "/employee/support",
+        count: metrics.highPriorityTickets,
       },
     ];
   }, [metrics]);
@@ -1744,337 +1509,194 @@ useEffect(() => {
     return clean ? clean.split(/\s+/)[0] : "Dirección";
   }, [data.workerName]);
 
+  const hasRevenueData = useMemo(
+    () => revenueBuckets.some((bucket) => bucket.income > 0 || bucket.expenses > 0),
+    [revenueBuckets],
+  );
+
+  // Un aviso a cero no es un problema: se muestra neutro y se ordena al final.
+  const attentionItems = useMemo<AttentionItem[]>(
+    () =>
+      alerts.map((item) => ({
+        key: item.id,
+        tone: item.count > 0 ? item.tone : "neutral",
+        title: item.title,
+        description: item.description,
+        value: item.value,
+        icon: item.icon,
+        href: item.route,
+      })),
+    [alerts],
+  );
+
+  const periodOptions = useMemo(
+    () =>
+      (Object.keys(periodLabels) as DashboardPeriod[]).map((option) => ({
+        value: option,
+        label: periodLabels[option],
+      })),
+    [],
+  );
+
+  const canReadActivity = hasPermission(ACTIVITY_PERMISSION);
+
   return (
-    <div className="min-h-screen bg-[#F7F8FA] text-[#18212F]">
-      <main className="mx-auto w-full max-w-[1240px] px-5 pb-10 pt-6 sm:px-6">
-        <header className="relative flex min-h-[42px] items-center justify-between gap-4">
-          <div className="pointer-events-none absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 text-center">
-            <h1 className="text-[21px] font-semibold leading-tight tracking-[-0.04em] text-[#18212F]">
-              Resumen global
-            </h1>
-            <p className="mt-0.5 text-[11px] text-[#7F8A9A]">
-              Visión completa de actividad de Modira
-            </p>
-          </div>
+    <Page>
+      <PageHeader
+        title="Resumen global"
+        description={`Visión completa de actividad de Modira · ${periodLabels[period]} · datos a ${format(now, "d MMM yyyy, HH:mm", { locale: es })}`}
+        actions={
+          <FilterSelect
+            label="Periodo del resumen"
+            value={period}
+            onChange={(value) => setPeriod(value as DashboardPeriod)}
+            options={periodOptions}
+          />
+        }
+      />
 
-          <div className="ml-auto flex items-center gap-3">
-           <button
-  type="button"
-  onClick={() => navigate("/employee/notifications")}
-  className="relative mr-1 flex h-8 w-8 items-center justify-center rounded-full text-[#5E6B7D] transition hover:bg-white"
-  aria-label={
-    unreadNotificationsCount > 0
-      ? `Notificaciones: ${unreadNotificationsCount} sin leer`
-      : "Notificaciones"
-  }
-  title="Notificaciones"
->
-  <Bell className="h-4 w-4" strokeWidth={1.7} />
+      {errors.length > 0 ? (
+        <InlineAlert tone="warning" title="Parte del resumen no se ha podido cargar">
+          {`Sin datos de: ${errors.join(", ")}. El resto de bloques se muestra con lo disponible.`}
+        </InlineAlert>
+      ) : null}
 
-  {unreadNotificationsCount > 0 ? (
-    <span className="absolute right-1.5 top-1.5 h-1.5 w-1.5 rounded-full bg-[#D95C65]" />
-  ) : null}
-</button>
+      <StatGrid label="Indicadores del periodo">
+        <StatCard
+          label="Clientes"
+          value={number.format(metrics.periodClients)}
+          hint={`${number.format(metrics.activeClients)} activos actualmente`}
+          href="/employee/clients"
+          loading={loading}
+        />
+        <StatCard
+          label="Proyectos"
+          value={number.format(metrics.dashboardProjects)}
+          hint={`${number.format(metrics.pendingProjects)} pendientes`}
+          href="/employee/projects"
+          loading={loading}
+        />
+        <StatCard
+          label="Presupuestos"
+          value={number.format(metrics.periodQuotations.length)}
+          hint={`${number.format(metrics.periodPendingQuotations)} pendientes`}
+          href="/employee/quotations"
+          loading={loading}
+        />
+        <StatCard
+          label="Facturas"
+          value={number.format(metrics.periodInvoices.length)}
+          hint={`${number.format(metrics.periodPaidInvoices)} pagadas`}
+          href="/employee/billing"
+          loading={loading}
+        />
+        <StatCard
+          label="Ingresos"
+          value={euro.format(metrics.collected)}
+          hint={`${periodLabels[period]} · cobros confirmados`}
+          href="/employee/billing"
+          loading={loading}
+        />
+      </StatGrid>
 
-            <div className="flex items-center gap-2.5">
-              <span className="flex h-8 w-8 items-center justify-center rounded-full bg-[#1F356D] text-[11px] font-bold text-white">
-                {firstName.slice(0, 1).toUpperCase()}
-              </span>
-              <div className="leading-tight">
-                <p className="text-[11px] font-semibold text-[#354154]">
-                  {data.workerName || "Dirección"}
-                </p>
-                <p className="mt-0.5 text-[10px] text-[#8A95A5]">Dirección</p>
-              </div>
-            </div>
-          </div>
-        </header>
+      <DirectionProjectDecisions />
 
-        <div className="mt-3 flex justify-end">
-          <div className="relative shrink-0">
-            <button
-              type="button"
-              onClick={() => setPeriodOpen((value) => !value)}
-              className="inline-flex h-8 items-center gap-2 rounded-lg border border-[#E0E4E9] bg-white px-3 text-[10px] font-semibold text-[#4D5A6D] shadow-[0_1px_2px_rgba(16,24,40,0.02)]"
-            >
-              {periodLabels[period]}
-              <ChevronDown className="h-3.5 w-3.5 text-[#9099A7]" strokeWidth={1.8} />
-            </button>
+      <DirectionHostingPanel />
 
-            {periodOpen ? (
-              <div className="absolute right-0 top-11 z-30 w-48 rounded-xl border border-[#E1E5EA] bg-white p-1.5 shadow-[0_12px_35px_rgba(20,28,40,0.12)]">
-                {(Object.keys(periodLabels) as DashboardPeriod[]).map((option) => (
-                  <button
-                    key={option}
-                    type="button"
-                    onClick={() => {
-                      setPeriod(option);
-                      setPeriodOpen(false);
-                    }}
-                    className={`flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-xs ${
-                      period === option
-                        ? "bg-[#F1F3F5] font-semibold text-[#18212F]"
-                        : "text-[#647084] hover:bg-[#F7F8FA]"
-                    }`}
-                  >
-                    {periodLabels[option]}
-                    {period === option ? (
-                      <CheckCircle2 className="h-3.5 w-3.5" strokeWidth={1.8} />
-                    ) : null}
-                  </button>
-                ))}
-              </div>
-            ) : null}
-          </div>
+      <div className={splitClass}>
+        <div className={splitMainClass}>
+          <Panel
+            className="h-full"
+            title="Evolución de ingresos y gastos"
+            description={`Cobros confirmados y gastos en euros · ${periodLabels[period]}`}
+            actions={
+              <Button type="button" variant="tertiary" size="sm" onClick={() => navigate("/employee/finance")}>
+                Ver detalle
+              </Button>
+            }
+          >
+            {loading ? (
+              <LoadingState variant="inline" label="Cargando evolución…" />
+            ) : revenueBuckets.length === 0 || !hasRevenueData ? (
+              <EmptyState
+                compact
+                icon={BarChart3}
+                title="No hay datos para el periodo seleccionado."
+                description="Los cobros confirmados y los gastos del periodo aparecerán aquí."
+              />
+            ) : (
+              <RevenueChart buckets={revenueBuckets} period={period} />
+            )}
+          </Panel>
         </div>
 
-        <section className="mt-4 grid gap-2" style={{ gridTemplateColumns: "repeat(5, minmax(0, 1fr))" }}>
-          <div className="overflow-hidden rounded-xl border border-[#D7E8F8] bg-[#EAF5FF]">
-            <MetricCard
-              icon={Users}
-              label="Clientes"
-              value={number.format(metrics.periodClients)}
-              detail={`${number.format(metrics.activeClients)} activos actualmente`}
-              onClick={() => navigate("/employee/clients")}
-              accent="default"
-            />
-          </div>
-          <div className="overflow-hidden rounded-xl border border-[#D6EEE4] bg-[#E9F8F1]">
-            <MetricCard
-              icon={FolderKanban}
-              label="Proyectos"
-              value={number.format(metrics.dashboardProjects)}
-              detail={`${number.format(metrics.pendingProjects)} pendientes`}
-              onClick={() => navigate("/employee/projects")}
-              accent="success"
-            />
-          </div>
-          <div className="overflow-hidden rounded-xl border border-[#F4E5C5] bg-[#FFF7E7]">
-            <MetricCard
-              icon={FileText}
-              label="Presupuestos"
-              value={number.format(metrics.periodQuotations.length)}
-              detail={`${number.format(metrics.periodPendingQuotations)} pendientes`}
-              onClick={() => navigate("/employee/quotations")}
-              accent="default"
-            />
-          </div>
-          <div className="overflow-hidden rounded-xl border border-[#E1D9F5] bg-[#F1EDFF]">
-            <MetricCard
-              icon={CreditCard}
-              label="Facturas"
-              value={number.format(metrics.periodInvoices.length)}
-              detail={`${number.format(metrics.periodPaidInvoices)} pagadas`}
-              onClick={() => navigate("/employee/billing")}
-              accent="default"
-            />
-          </div>
-          <div className="overflow-hidden rounded-xl border border-[#D6EEE4] bg-[#E9F8F1]">
-            <MetricCard
-              icon={CircleDollarSign}
-              label="Ingresos"
-              value={euro.format(metrics.collected)}
-              detail={`${periodLabels[period]} · cobros confirmados`}
-              onClick={() => navigate("/employee/billing")}
-              accent="success"
-            />
-          </div>
-        </section>
+        <aside className={splitSideClass}>
+          <Panel
+            className="h-full"
+            title="Requieren atención"
+            description="Elementos que pueden requerir una decisión o seguimiento."
+          >
+            <AttentionList items={attentionItems} />
+          </Panel>
+        </aside>
+      </div>
 
-        <section className="mt-3 grid items-stretch gap-2.5" style={{ gridTemplateColumns: "1.48fr 0.82fr 0.90fr" }}>
-          <div className="h-[490px] overflow-hidden rounded-[10px] border border-[#E1E5EA] bg-white p-3 shadow-[0_1px_2px_rgba(16,24,40,0.02)]">
-            <div className="flex items-end justify-between gap-4">
-              <div>
-                <p className="text-[10px] font-semibold uppercase tracking-[0.15em] text-[#96A0AE]">
-                  Rendimiento económico
-                </p>
-                <h2 className="mt-1 text-[16px] font-semibold tracking-[-0.02em] text-[#18212F]">
-                  Evolución de ingresos y gastos
-                </h2>
-              </div>
-              <button
+      <div className="grid items-stretch gap-4 [grid-template-columns:repeat(auto-fit,minmax(min(320px,100%),1fr))]">
+        <Panel
+          flush
+          title="Tareas"
+          description="Solo tareas asignadas a la cuenta que ha iniciado sesión."
+          actions={
+            <Button
+              type="button"
+              variant="tertiary"
+              size="sm"
+              onClick={() => navigate(taskMode === "internal" ? "/employee/tasks" : "/employee/project-tasks")}
+            >
+              Ver todo
+            </Button>
+          }
+          toolbar={
+            <div role="group" aria-label="Tipo de tareas" className="flex flex-wrap items-center gap-2">
+              <Button
                 type="button"
-                onClick={() => navigate("/employee/finance")}
-                className="text-[11px] font-semibold text-[#4B8FE2] transition-colors hover:text-[#2F76C7]"
+                size="sm"
+                variant={taskMode === "internal" ? "secondary" : "ghost"}
+                aria-pressed={taskMode === "internal"}
+                onClick={() => setTaskMode("internal")}
               >
-                Ver detalle
-              </button>
-            </div>
-
-            <div className="mt-1.5 border-t border-[#EEF1F4] pt-1">
-              {loading ? (
-                <div className="flex min-h-[220px] items-center justify-center">
-                  <Loader2 className="h-5 w-5 animate-spin text-[#8994A4]" />
-                </div>
-              ) : revenueBuckets.length === 0 ? (
-                <div className="flex min-h-[220px] items-center justify-center text-[10px] text-[#8B95A4]">
-                  No hay datos para el periodo seleccionado.
-                </div>
-              ) : (
-                <RevenueChart buckets={revenueBuckets} period={period} />
-              )}
-            </div>
-          </div>
-
-          <div className="h-[490px] overflow-hidden rounded-[10px] border border-[#E1E5EA] bg-white p-3 shadow-[0_1px_2px_rgba(16,24,40,0.02)]">
-            <div>
-              <p className="text-[10px] font-semibold uppercase tracking-[0.15em] text-[#96A0AE]">
-                Proyectos
-              </p>
-              <h2 className="mt-1 text-[16px] font-semibold tracking-[-0.02em] text-[#18212F]">
-                Estado de proyectos
-              </h2>
-            </div>
-            <ProjectStatusChart counts={metrics.projectStatusCounts} />
-
-            <div className="mt-5 border-t border-[#EEF1F4] pt-4">
-              <p className="text-[10px] font-semibold uppercase tracking-[0.15em] text-[#96A0AE]">
-                Mantenimiento
-              </p>
-              <h3 className="mt-1 text-[13px] font-semibold tracking-[-0.015em] text-[#18212F]">
-                Planes contratados
-              </h3>
-              <MaintenancePlanChart counts={metrics.maintenancePlanCounts} />
-            </div>
-          </div>
-
-          <div className="h-[490px] overflow-hidden rounded-[10px] border border-[#E1E5EA] bg-white p-3 shadow-[0_1px_2px_rgba(16,24,40,0.02)]">
-            <div className="flex items-end justify-between gap-3">
-              <div>
-                <p className="text-[10px] font-semibold uppercase tracking-[0.15em] text-[#96A0AE]">
-                  Trazabilidad
-                </p>
-                <h2 className="mt-1 text-[16px] font-semibold tracking-[-0.02em] text-[#18212F]">
-                  Actividad reciente
-                </h2>
-              </div>
-              <button
+                Tareas internas
+              </Button>
+              <Button
                 type="button"
-                onClick={() => navigate("/employee/activity")}
-                className="text-[11px] font-semibold text-[#4B8FE2] transition-colors hover:text-[#2F76C7]"
+                size="sm"
+                variant={taskMode === "project" ? "secondary" : "ghost"}
+                aria-pressed={taskMode === "project"}
+                onClick={() => setTaskMode("project")}
               >
-                Ver todo
-              </button>
+                Tareas de proyectos
+              </Button>
             </div>
+          }
+        >
+          {dashboardTasks.length === 0 ? (
+            <EmptyState compact icon={ListTodo} title="No tienes tareas pendientes en esta categoría." />
+          ) : (
+            <ul className="divide-y divide-divider">
+              {dashboardTasks.map((task) => {
+                const due = dateOf(task.due_at);
+                const overdue = Boolean(due && isBefore(due, startOfDay(now)));
+                const project = task.project_id ? projectById.get(task.project_id) : null;
+                const statusLabel =
+                  normalize(task.status) === "pending_review"
+                    ? "Pendiente de revisión"
+                    : normalize(task.status) === "in_progress"
+                      ? "En curso"
+                      : "Por hacer";
 
-            <div className="mt-3 border-t border-[#EEF1F4]">
-              {latestActivity.length === 0 ? (
-                <div className="py-7 text-sm text-[#8B95A4]">
-                  No hay actividad registrada desde tu última conexión.
-                </div>
-              ) : (
-                latestActivity.map((item) => (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={() => navigate("/employee/activity")}
-                    className="flex w-full items-center gap-2 border-b border-[#EEF1F4] py-2 text-left last:border-b-0"
-                  >
-                    {(() => {
-                      const visual = getActivityVisual(item);
-                      const Icon = visual.icon;
-                      return (
-                        <span className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full ${visual.bg}`}>
-                          <Icon className={`h-3.5 w-3.5 ${visual.text}`} strokeWidth={1.7} />
-                        </span>
-                      );
-                    })()}
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate text-xs font-semibold text-[#354154]">
-                        {shortText(item.description, item.action)}
-                      </span>
-                      <span className="mt-0.5 block truncate text-[10px] text-[#9099A7]">
-                        {workerByAuthId.get(item.user_id ?? "") ?? "Trabajador"} ·{" "}
-                        {formatDistanceToNow(new Date(item.created_at), {
-                          addSuffix: true,
-                          locale: es,
-                        })}
-                      </span>
-                    </span>
-                  </button>
-                ))
-              )}
-            </div>
-          </div>
-        </section>
-
-        <section className="mt-3 grid gap-2.5" style={{ gridTemplateColumns: "repeat(2, minmax(0, 1fr))" }}>
-          <div className="rounded-[10px] border border-[#E1E5EA] bg-white p-3 shadow-[0_1px_2px_rgba(16,24,40,0.02)]">
-            <SectionHeader
-              eyebrow="Control ejecutivo"
-              title="Requiere atención"
-              description="Elementos que pueden requerir una decisión o seguimiento."
-            />
-            <div className="mt-3 border-t border-[#EEF1F4]">
-              {alerts.map((item) => (
-                <div key={item.id}>
-                  <AlertRow item={item} onClick={() => navigate(item.route)} />
-                </div>
-              ))}
-            </div>
-          </div>
-
-          <div className="rounded-[10px] border border-[#E1E5EA] bg-white p-3 shadow-[0_1px_2px_rgba(16,24,40,0.02)]">
-            <SectionHeader
-              eyebrow="Trabajo pendiente"
-              title="Tareas"
-              description="Solo tareas asignadas a la cuenta que ha iniciado sesión."
-            />
-
-            <div className="mt-3 flex items-center justify-between gap-3 border-t border-[#EEF1F4] pt-3">
-              <div className="flex rounded-lg bg-[#F4F5F7] p-0.5">
-                <button
-                  type="button"
-                  onClick={() => setTaskMode("internal")}
-                  className={`rounded-md px-2.5 py-1.5 text-[10px] font-semibold transition ${
-                    taskMode === "internal"
-                      ? "bg-white text-[#354154] shadow-[0_1px_2px_rgba(16,24,40,0.06)]"
-                      : "text-[#8994A4]"
-                  }`}
-                >
-                  Tareas internas
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setTaskMode("project")}
-                  className={`rounded-md px-2.5 py-1.5 text-[10px] font-semibold transition ${
-                    taskMode === "project"
-                      ? "bg-white text-[#354154] shadow-[0_1px_2px_rgba(16,24,40,0.06)]"
-                      : "text-[#8994A4]"
-                  }`}
-                >
-                  Tareas de proyectos
-                </button>
-              </div>
-              <button
-                type="button"
-                onClick={() => navigate(taskMode === "internal" ? "/employee/tasks" : "/employee/project-tasks")}
-                className="text-[10px] font-semibold text-[#4B8FE2] transition-colors hover:text-[#2F76C7]"
-              >
-                Ver todo
-              </button>
-            </div>
-
-            <div className="mt-1 border-t border-[#EEF1F4]">
-              {dashboardTasks.length === 0 ? (
-                <div className="py-7 text-sm text-[#8B95A4]">
-                  No tienes tareas pendientes en esta categoría.
-                </div>
-              ) : (
-                dashboardTasks.map((task) => {
-                  const due = dateOf(task.due_at);
-                  const overdue = Boolean(due && isBefore(due, startOfDay(now)));
-                  const project = task.project_id ? projectById.get(task.project_id) : null;
-                  const statusLabel =
-                    normalize(task.status) === "pending_review"
-                      ? "Pendiente de revisión"
-                      : normalize(task.status) === "in_progress"
-                        ? "En curso"
-                        : "Por hacer";
-
-                  return (
+                return (
+                  <li key={task.id}>
                     <button
-                      key={task.id}
                       type="button"
                       onClick={() =>
                         navigate(
@@ -2083,16 +1705,12 @@ useEffect(() => {
                             : `/employee/project-tasks/${task.id}`,
                         )
                       }
-                      className="group flex w-full items-center gap-3 border-b border-[#EEF1F4] py-3 text-left last:border-b-0"
+                      className={listRowClass}
                     >
-                      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#F3F5F7]">
-                        <ListTodo className="h-4 w-4 text-[#657287]" strokeWidth={1.7} />
-                      </span>
+                      <ListTodo className="h-4 w-4 shrink-0 text-ink-muted" strokeWidth={1.75} aria-hidden="true" />
                       <span className="min-w-0 flex-1">
-                        <span className="block truncate text-xs font-semibold text-[#354154]">
-                          {shortText(task.title, "Tarea")}
-                        </span>
-                        <span className="mt-0.5 block truncate text-[10px] text-[#9099A7]">
+                        <span className={listTitleClass}>{shortText(task.title, "Tarea")}</span>
+                        <span className={listMetaClass}>
                           {taskMode === "project"
                             ? `${shortText(project?.nombre, "Proyecto")} · `
                             : ""}
@@ -2101,46 +1719,39 @@ useEffect(() => {
                         </span>
                       </span>
                       {due ? (
-                        <span className={`shrink-0 text-[10px] font-semibold ${overdue ? "text-[#B42318]" : "text-[#697588]"}`}>
+                        <span className={`shrink-0 text-xs tabular-nums ${overdue ? "font-semibold text-danger" : "text-ink-muted"}`}>
                           {overdue ? "Vencida" : format(due, "d MMM", { locale: es })}
                         </span>
                       ) : null}
                     </button>
-                  );
-                })
-              )}
-            </div>
-          </div>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </Panel>
 
-          <div className="rounded-[10px] border border-[#E1E5EA] bg-white p-3 shadow-[0_1px_2px_rgba(16,24,40,0.02)]">
-            <SectionHeader
-              eyebrow="Agenda operativa"
-              title="Próximos vencimientos"
-              description="Fechas que requieren seguimiento próximamente."
-              action="Abrir calendario"
-              onAction={() => navigate("/employee/calendar")}
-            />
-            <div className="mt-3 border-t border-[#EEF1F4]">
-              {upcoming.length === 0 ? (
-                <div className="py-7 text-sm text-[#8B95A4]">
-                  No hay vencimientos próximos registrados.
-                </div>
-              ) : (
-                upcoming.slice(0, 5).map((item) => (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={() => navigate(item.route)}
-                    className="group flex w-full items-center gap-3 border-b border-[#EEF1F4] py-3 text-left last:border-b-0"
-                  >
-                    <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#F5F6F8]">
-                      <CalendarDays className="h-4 w-4 text-[#697588]" strokeWidth={1.7} />
-                    </span>
+        <Panel
+          flush
+          title="Próximos vencimientos"
+          description="Fechas que requieren seguimiento próximamente."
+          actions={
+            <Button type="button" variant="tertiary" size="sm" onClick={() => navigate("/employee/calendar")}>
+              Abrir calendario
+            </Button>
+          }
+        >
+          {upcoming.length === 0 ? (
+            <EmptyState compact icon={Calendar} title="No hay vencimientos próximos registrados." />
+          ) : (
+            <ul className="divide-y divide-divider">
+              {upcoming.slice(0, 5).map((item) => (
+                <li key={item.id}>
+                  <button type="button" onClick={() => navigate(item.route)} className={listRowClass}>
+                    <Calendar className="h-4 w-4 shrink-0 text-ink-muted" strokeWidth={1.75} aria-hidden="true" />
                     <span className="min-w-0 flex-1">
-                      <span className="block truncate text-xs font-semibold text-[#354154]">
-                        {item.title}
-                      </span>
-                      <span className="mt-0.5 block truncate text-[10px] text-[#9099A7]">
+                      <span className={listTitleClass}>{item.title}</span>
+                      <span className={listMetaClass}>
                         {item.kind}
                         {item.company ? ` · ${item.company}` : ""}
                         {item.date
@@ -2149,131 +1760,126 @@ useEffect(() => {
                       </span>
                     </span>
                     {item.amount > 0 ? (
-                      <span className="shrink-0 text-xs font-semibold text-[#4D5A6D]">
+                      <span className="shrink-0 text-[13px] font-medium tabular-nums text-ink">
                         {euro.format(item.amount)}
                       </span>
                     ) : null}
                   </button>
-                ))
-              )}
-            </div>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Panel>
+
+        <Panel
+          flush
+          title="Actividad reciente"
+          description="Acciones del equipo desde tu última conexión."
+          actions={
+            <Button type="button" variant="tertiary" size="sm" onClick={() => navigate("/employee/notifications")}>
+              Ver todo
+            </Button>
+          }
+        >
+          {latestActivity.length === 0 ? (
+            canReadActivity ? (
+              <EmptyState compact icon={Activity} title="No hay actividad registrada desde tu última conexión." />
+            ) : (
+              <ActivityRestricted />
+            )
+          ) : (
+            <ul className="divide-y divide-divider">
+              {latestActivity.map((item) => {
+                const Icon = getActivityIcon(item);
+                return (
+                  <li key={item.id}>
+                    <button type="button" onClick={() => navigate("/employee/notifications")} className={listRowClass}>
+                      <Icon className="h-4 w-4 shrink-0 text-ink-muted" strokeWidth={1.75} aria-hidden="true" />
+                      <span className="min-w-0 flex-1">
+                        <span className={listTitleClass}>{shortText(item.description, item.action)}</span>
+                        <span className={listMetaClass}>
+                          {workerByAuthId.get(item.user_id ?? "") ?? "Trabajador"}
+                        </span>
+                      </span>
+                      <span className="shrink-0 text-xs text-ink-muted">
+                        {formatDistanceToNow(new Date(item.created_at), {
+                          addSuffix: true,
+                          locale: es,
+                        })}
+                      </span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </Panel>
+      </div>
+
+      <div className="grid items-stretch gap-4 [grid-template-columns:repeat(auto-fit,minmax(min(280px,100%),1fr))]">
+        <Panel title="Estado de proyectos">
+          <DonutChart counts={metrics.projectStatusCounts} centerLabel="Total" label="Estado de proyectos" />
+        </Panel>
+
+        <Panel title="Planes de mantenimiento contratados">
+          <DonutChart
+            counts={metrics.maintenancePlanCounts}
+            centerLabel="Activos"
+            label="Planes de mantenimiento contratados"
+            emptyText="No hay contratos activos."
+          />
+        </Panel>
+
+        <Panel
+          title="Acciones de Dirección"
+          description="Acciones disponibles según el permiso efectivo del trabajador."
+        >
+          <div className="flex flex-col gap-2.5">
+            {permissions["projects.create"] ? (
+              <Button type="button" variant="secondary" className="w-full justify-start" title="Crear un proyecto operativo" onClick={() => navigate("/employee/projects/new")}>
+                <Plus strokeWidth={1.75} aria-hidden="true" />
+                Nuevo proyecto
+              </Button>
+            ) : null}
+            {permissions["quotations.create"] ? (
+              <Button type="button" variant="secondary" className="w-full justify-start" title="Crear una nueva propuesta comercial" onClick={() => navigate("/employee/quotations/new")}>
+                <Plus strokeWidth={1.75} aria-hidden="true" />
+                Nuevo presupuesto
+              </Button>
+            ) : null}
+            {permissions["invoices.create"] ? (
+              <Button type="button" variant="secondary" className="w-full justify-start" title="Emitir documentación de facturación" onClick={() => navigate("/employee/billing/new")}>
+                <Plus strokeWidth={1.75} aria-hidden="true" />
+                Nueva factura
+              </Button>
+            ) : null}
+            <Button type="button" variant="secondary" className="w-full justify-start" title="Gestionar la cartera de clientes" onClick={() => navigate("/employee/clients")}>
+              <Users strokeWidth={1.75} aria-hidden="true" />
+              Clientes
+            </Button>
+            <Button type="button" variant="secondary" className="w-full justify-start" title="Consultar y gestionar empresas" onClick={() => navigate("/employee/companies")}>
+              <Building2 strokeWidth={1.75} aria-hidden="true" />
+              Empresas
+            </Button>
+            <Button type="button" variant="secondary" className="w-full justify-start" title="Acceder a la administración del CRM" onClick={() => navigate("/employee/settings")}>
+              <Settings2 strokeWidth={1.75} aria-hidden="true" />
+              Sistema
+            </Button>
           </div>
+        </Panel>
+      </div>
 
-          <div className="rounded-[10px] border border-[#E1E5EA] bg-white p-3 shadow-[0_1px_2px_rgba(16,24,40,0.02)]">
-            <SectionHeader
-              eyebrow="Acceso rápido"
-              title="Acciones de Dirección"
-              description="Acciones disponibles según el permiso efectivo del trabajador."
-            />
-            <div className="mt-3 grid gap-2" style={{ gridTemplateColumns: "repeat(2, minmax(0, 1fr))" }}>
-              {permissions["projects.create"] ? (
-                <QuickAction
-                  icon={FolderKanban}
-                  label="Nuevo proyecto"
-                  description="Crear un proyecto operativo"
-                  onClick={() => navigate("/employee/projects/new")}
-                />
-              ) : null}
-              {permissions["quotations.create"] ? (
-                <QuickAction
-                  icon={FileText}
-                  label="Nuevo presupuesto"
-                  description="Crear una nueva propuesta comercial"
-                  onClick={() => navigate("/employee/quotations/new")}
-                />
-              ) : null}
-              {permissions["invoices.create"] ? (
-                <QuickAction
-                  icon={CreditCard}
-                  label="Nueva factura"
-                  description="Emitir documentación de facturación"
-                  onClick={() => navigate("/employee/billing/new")}
-                />
-              ) : null}
-              <QuickAction
-                icon={Users}
-                label="Clientes"
-                description="Gestionar la cartera de clientes"
-                onClick={() => navigate("/employee/clients")}
-              />
-              <QuickAction
-                icon={Building2}
-                label="Empresas"
-                description="Consultar y gestionar empresas"
-                onClick={() => navigate("/employee/companies")}
-              />
-              <QuickAction
-                icon={Settings2}
-                label="Sistema"
-                description="Acceder a la administración del CRM"
-                onClick={() => navigate("/employee/system")}
-              />
-            </div>
-          </div>
-        </section>
+      <InsightsGrid title="Visión ejecutiva">
+        <BilledVsCollected invoices={data.invoices} payments={data.payments} />
+        <ReceivablesAging invoices={data.invoices} onOpen={() => navigate("/employee/billing")} />
+        <QuotationFunnel quotations={metrics.periodQuotations} onOpen={() => navigate("/employee/quotations")} />
+        <TopClients invoices={data.invoices} companies={data.companies} onOpenCompany={(id) => navigate(`/employee/companies/${id}`)} />
+        <SupportHealth tickets={data.tickets} onOpen={() => navigate("/employee/support")} />
+      </InsightsGrid>
 
-        <footer className="mt-5 border-t border-[#E1E5EA] pt-3 text-[9px] text-[#9AA3B0]">
-          <span>Modira · Dashboard de Dirección</span>
-        </footer>
-      </main>
-    </div>
-  );
-}
-
-function QuickAction({
-  icon: Icon,
-  label,
-  description,
-  onClick,
-}: {
-  icon: typeof FolderKanban;
-  label: string;
-  description: string;
-  onClick: () => void;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      className="flex items-center gap-2.5 rounded-lg border border-[#E6E9ED] bg-white p-2.5 text-left transition hover:border-[#D6DBE2] hover:bg-[#FAFBFC]"
-    >
-      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#F2F4F6]">
-        <Icon className="h-4 w-4 text-[#596579]" strokeWidth={1.7} />
-      </span>
-      <span className="min-w-0 flex-1">
-        <span className="block text-xs font-semibold text-[#354154]">{label}</span>
-        <span className="mt-0.5 block truncate text-[10px] text-[#8A95A5]">{description}</span>
-      </span>
-      <ArrowRight className="h-3.5 w-3.5 shrink-0 text-[#A5ADBA]" strokeWidth={1.7} />
-    </button>
-  );
-}
-
-function ExecutiveLink({
-  icon: Icon,
-  title,
-  description,
-  onClick,
-}: {
-  icon: typeof CircleDollarSign;
-  title: string;
-  description: string;
-  onClick: () => void;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      className="flex items-center gap-3 rounded-xl border border-[#E1E5EA] bg-white p-4 text-left shadow-[0_1px_2px_rgba(16,24,40,0.02)] transition hover:border-[#D5DAE1] hover:bg-[#FBFCFD]"
-    >
-      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#F3F5F7]">
-        <Icon className="h-4 w-4 text-[#5C697C]" strokeWidth={1.7} />
-      </span>
-      <span className="min-w-0 flex-1">
-        <span className="block text-sm font-semibold text-[#354154]">{title}</span>
-        <span className="mt-0.5 block truncate text-[10px] text-[#8A95A5]">{description}</span>
-      </span>
-      <ArrowUpRight className="h-4 w-4 shrink-0 text-[#A3ACB8]" strokeWidth={1.7} />
-    </button>
+      <footer className="border-t border-line-subtle pt-3 text-xs text-ink-muted">
+        <span>Modira · Dashboard de Dirección</span>
+      </footer>
+    </Page>
   );
 }

@@ -1,34 +1,65 @@
+import { csvSafeCell } from "@/lib/csv";
+import { scanUploadedFile } from "@/lib/fileScan";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { ChangeEvent, ReactNode } from "react";
 import {
-  AlertCircle,
-  ArrowDownToLine,
-  Check,
-  ChevronDown,
-  CircleDollarSign,
-  Clock3,
-  TrendingDown,
-  TrendingUp,
   CalendarRange,
+  Check,
+  CheckCircle2,
+  ChevronDown,
+  ChevronRight,
   Download,
   Eye,
-  FileCheck2,
   FileText,
   Filter,
   History,
   Loader2,
-  MoreHorizontal,
+  MoreVertical,
   Paperclip,
+  Pause,
   Pencil,
+  Play,
   Plus,
   ReceiptText,
-  RefreshCw,
-  Search,
+  Repeat,
+  Send,
+  ShieldCheck,
   Trash2,
+  TrendingDown,
+  TrendingUp,
   WalletCards,
   X,
 } from "lucide-react";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import {
+  ACTIVITY_PERMISSION,
+  AccessDenied,
+  ActivityRestricted,
+  EmptyState,
+  FilterSelect,
+  InlineAlert,
+  LoadingState,
+  Page,
+  PageHeader,
+  Panel,
+  RefreshButton,
+  SearchField,
+  StatCard,
+  StatGrid,
+  StatusBadge as KitStatusBadge,
+  StatusPill,
+  TableScroll,
+  inputClass,
+  selectClass,
+  statusLabel,
+  tableClasses,
+  textareaClass,
+  type Tone,
+} from "@/components/page";
+import { cn } from "@/lib/utils";
 import { supabase } from "@/lib/supabase";
+import { useAuth } from "@/contexts/AuthContext";
 
 type ExpenseStatus =
   | "draft"
@@ -221,30 +252,17 @@ type Props = {
   ) => void;
 };
 
-const STATUS_META: Record<
-  ExpenseStatus,
-  { label: string; className: string }
-> = {
-  draft: { label: "Borrador", className: "bg-slate-100 text-slate-700" },
-  pending_review: {
-    label: "Pendiente de revisión",
-    className: "bg-amber-50 text-amber-700",
-  },
-  approved: { label: "Aprobado", className: "bg-blue-50 text-blue-700" },
-  rejected: { label: "Rechazado", className: "bg-red-50 text-red-700" },
-  pending_payment: {
-    label: "Pendiente de pago",
-    className: "bg-orange-50 text-orange-700",
-  },
-  partially_paid: {
-    label: "Pago parcial",
-    className: "bg-violet-50 text-violet-700",
-  },
-  paid: { label: "Pagado", className: "bg-emerald-50 text-emerald-700" },
-  cancelled: {
-    label: "Cancelado",
-    className: "bg-slate-100 text-slate-500",
-  },
+// Etiqueta y tono por estado del gasto (mapa de marca: borrador = info,
+// pendientes = atención, aprobado/pagado = correcto, rechazado = error).
+const STATUS_META: Record<ExpenseStatus, { label: string; tone: Tone }> = {
+  draft: { label: "Borrador", tone: "brand" },
+  pending_review: { label: "Pendiente de revisión", tone: "warning" },
+  approved: { label: "Aprobado", tone: "success" },
+  rejected: { label: "Rechazado", tone: "danger" },
+  pending_payment: { label: "Pendiente de pago", tone: "warning" },
+  partially_paid: { label: "Pago parcial", tone: "warning" },
+  paid: { label: "Pagado", tone: "success" },
+  cancelled: { label: "Cancelado", tone: "neutral" },
 };
 
 const TYPE_LABELS: Record<ExpenseType, string> = {
@@ -363,42 +381,9 @@ const errorMessage = (error: unknown) =>
     ? error.message
     : String((error as { message?: string } | null)?.message ?? error);
 
-function StatusBadge({ status }: { status: ExpenseStatus }) {
-  const meta = STATUS_META[status];
-  return (
-    <span
-      className={`inline-flex items-center rounded-full px-2.5 py-1 text-xs font-medium ${meta.className}`}
-    >
-      {meta.label}
-    </span>
-  );
-}
-
-function StatCard({
-  label,
-  value,
-  icon,
-  detail,
-}: {
-  label: string;
-  value: string;
-  icon: ReactNode;
-  detail?: string;
-}) {
-  return (
-    <div className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm shadow-slate-200/40 transition hover:shadow-md">
-      <div className="flex items-start justify-between gap-4">
-        <div>
-          <p className="text-sm text-slate-500">{label}</p>
-          <p className="mt-2 text-2xl font-semibold tracking-tight text-slate-900">
-            {value}
-          </p>
-          {detail && <p className="mt-1 text-xs text-slate-400">{detail}</p>}
-        </div>
-        <div className="rounded-xl bg-blue-50 p-2.5 text-blue-800">{icon}</div>
-      </div>
-    </div>
-  );
+function ExpenseStatusBadge({ status }: { status: ExpenseStatus }) {
+  const meta = STATUS_META[status] ?? { label: statusLabel(status), tone: "neutral" as Tone };
+  return <KitStatusBadge tone={meta.tone}>{meta.label}</KitStatusBadge>;
 }
 
 function Detail({
@@ -409,9 +394,9 @@ function Detail({
   value: string;
 }) {
   return (
-    <div>
-      <p className="text-xs font-medium text-slate-400">{label}</p>
-      <p className="mt-1 text-sm font-medium text-slate-800">{value}</p>
+    <div className="min-w-0">
+      <p className="m-label text-ink-muted">{label}</p>
+      <p className="mt-1 break-words text-sm text-ink">{value}</p>
     </div>
   );
 }
@@ -427,18 +412,22 @@ function Line({
 }) {
   return (
     <div
-      className={`flex items-center justify-between gap-4 ${
-        strong
-          ? "text-base font-semibold text-slate-950"
-          : "text-sm text-slate-600"
-      }`}
+      className={cn(
+        "flex items-center justify-between gap-4",
+        strong ? "text-base font-semibold text-ink" : "text-sm text-ink-2",
+      )}
     >
       <span>{label}</span>
-      <span>{value}</span>
+      <span className="tabular-nums">{value}</span>
     </div>
   );
 }
 
+/**
+ * Modal de la página sobre el Dialog de marca: conserva la apertura
+ * condicional y el cierre (onClose) de cada modal; solo cambia la
+ * presentación (velo, panel, cabecera y botón de cierre).
+ */
 function Modal({
   title,
   children,
@@ -451,32 +440,21 @@ function Modal({
   wide?: boolean;
 }) {
   return (
-    <div
-      className="fixed inset-0 z-[80] flex items-center justify-center bg-slate-950/40 p-4"
-      onClick={onClose}
-    >
-      <div
-        className={`max-h-[92vh] w-full overflow-auto rounded-2xl bg-white shadow-2xl ${
-          wide ? "max-w-5xl" : "max-w-2xl"
-        }`}
-        onClick={(event) => event.stopPropagation()}
+    <Dialog open onOpenChange={(next) => (!next ? onClose() : undefined)}>
+      <DialogContent
+        aria-describedby={undefined}
+        className={cn("gap-0 p-0", wide ? "sm:max-w-[840px]" : "sm:max-w-[640px]")}
       >
-        <div className="sticky top-0 z-10 flex items-center justify-between border-b border-slate-100 bg-white px-6 py-5">
-          <h2 className="text-lg font-semibold text-slate-950">{title}</h2>
-          <button
-            type="button"
-            onClick={onClose}
-            className="rounded-lg p-2 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
-          >
-            <X size={18} />
-          </button>
-        </div>
+        <DialogHeader className="sticky top-0 z-10 border-b border-line-subtle bg-elevated px-6 py-5">
+          <DialogTitle>{title}</DialogTitle>
+        </DialogHeader>
         {children}
-      </div>
-    </div>
+      </DialogContent>
+    </Dialog>
   );
 }
 
+/** Campo con etiqueta envolvente (asociación implícita) y medidas del kit. */
 function Field({
   label,
   children,
@@ -487,27 +465,64 @@ function Field({
   required?: boolean;
 }) {
   return (
-    <label className="block text-sm">
-      <span className="font-medium text-slate-600">
+    <label className="flex min-w-0 flex-col gap-1.5">
+      <span className="m-label text-ink-muted">
         {label}
-        {required && <span className="ml-1 text-red-500">*</span>}
+        {required && (
+          <span className="ml-0.5 text-danger" aria-hidden="true">
+            *
+          </span>
+        )}
       </span>
-      <div className="mt-1.5">{children}</div>
+      {children}
     </label>
   );
 }
 
-const inputClass =
-  "h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm text-slate-800 outline-none transition focus:border-slate-400 focus:ring-2 focus:ring-slate-100";
+/** Bloque anidado dentro de un panel o diálogo (radio 8, superficie 2). */
+const nestedBlockClass = "rounded-lg border border-line-subtle bg-surface-2";
 
-const selectClass = inputClass;
+/** Pie de formulario dentro de un diálogo. */
+const dialogFooterClass =
+  "flex flex-wrap items-center justify-end gap-2.5 border-t border-line-subtle bg-surface-2 px-6 py-4";
+
+const menuItemClass =
+  "flex w-full items-center gap-2 rounded-md px-3 py-2 text-left text-[13px] leading-[18px] text-ink-2 hover:bg-surface-2 hover:text-ink";
+
+const RECURRING_APPROVAL_TONE: Record<RecurringApprovalStatus, Tone> = {
+  pending_review: "warning",
+  approved: "success",
+  rejected: "danger",
+};
+
+const RECURRING_LIFECYCLE_TONE: Record<RecurringLifecycleStatus, Tone> = {
+  active: "success",
+  paused: "warning",
+  cancelled: "neutral",
+};
+
+const FORECAST_STATUS_TONE: Record<ForecastStatus, Tone> = {
+  pending: "warning",
+  converted: "success",
+  cancelled: "neutral",
+};
+
 
 export default function Expenses({ onAction }: Props) {
   const [expenses, setExpenses] = useState<Expense[]>([]);
   const [suppliers, setSuppliers] = useState<Supplier[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
   const [projects, setProjects] = useState<Project[]>([]);
-  const [permissions, setPermissions] = useState<Set<Permission>>(new Set());
+  // Permisos efectivos desde AuthContext (get_current_worker_permissions);
+  // las RPC de gastos los vuelven a exigir con require_expense_permission.
+  const { hasPermission } = useAuth();
+  const permissions = useMemo(
+    () =>
+      new Set<Permission>(
+        Object.values(PERMISSIONS).filter((code) => hasPermission(code)),
+      ),
+    [hasPermission],
+  );
   const [recurringTemplates, setRecurringTemplates] = useState<RecurringExpenseTemplate[]>([]);
   const [forecasts, setForecasts] = useState<RecurringExpenseForecast[]>([]);
   const [approvalRules, setApprovalRules] = useState<ExpenseApprovalRule[]>([]);
@@ -554,6 +569,7 @@ export default function Expenses({ onAction }: Props) {
   const [chartPeriod, setChartPeriod] = useState<"6m" | "12m">("6m");
   const [showFilters, setShowFilters] = useState(false);
   const [openMenu, setOpenMenu] = useState<string | null>(null);
+  const [menuAnchor, setMenuAnchor] = useState<{ top?: number; bottom?: number; right: number } | null>(null);
 
   const [selected, setSelected] = useState<Expense | null>(null);
   const [editorMode, setEditorMode] = useState<"create" | "edit" | null>(null);
@@ -607,27 +623,18 @@ export default function Expenses({ onAction }: Props) {
     [permissions],
   );
 
+  // attach_expense_document y la policy de Storage expense-documents
+  // (migración 187) exigen expenses.documents. La ruta debe ser
+  // <expense_id>/<archivo>.pdf de un gasto existente.
+  const canUploadDocuments = can(PERMISSIONS.documents);
+
   const load = useCallback(async (silent = false) => {
     setError(null);
     if (silent) setRefreshing(true);
     else setLoading(true);
 
     try {
-      const permissionCodes = Object.values(PERMISSIONS);
-      const entries = await Promise.all(
-        permissionCodes.map(async (code) => {
-          const { data, error: permissionError } = await supabase.rpc(
-            "current_worker_has_permission",
-            { p_permission_code: code },
-          );
-          return [code, !permissionError && data === true] as const;
-        }),
-      );
-
-      const nextPermissions = new Set<Permission>(
-        entries.filter(([, allowed]) => allowed).map(([code]) => code),
-      );
-      setPermissions(nextPermissions);
+      const nextPermissions = permissions;
 
       if (!nextPermissions.has(PERMISSIONS.read)) {
         setExpenses([]);
@@ -759,7 +766,7 @@ export default function Expenses({ onAction }: Props) {
       setLoading(false);
       setRefreshing(false);
     }
-  }, []);
+  }, [permissions]);
 
   useEffect(() => {
     void load();
@@ -1569,7 +1576,7 @@ export default function Expenses({ onAction }: Props) {
   const uploadDocument = async (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
     event.target.value = "";
-    if (!file || !selected || !can(PERMISSIONS.documents)) return;
+    if (!file || !selected || !canUploadDocuments) return;
 
     if (file.type !== "application/pdf") {
       setError("El documento debe ser un PDF.");
@@ -1595,6 +1602,9 @@ export default function Expenses({ onAction }: Props) {
         });
 
       if (uploadError) throw uploadError;
+
+      // Cuarentena: el archivo no se asocia hasta superar la validación.
+      await scanUploadedFile("expense-documents", path);
 
       try {
         const { error: attachError } = await supabase.rpc(
@@ -1628,16 +1638,28 @@ export default function Expenses({ onAction }: Props) {
     if (!selected || !can(PERMISSIONS.documents)) return;
     try {
       setBusy(true);
+      // 1. Se borra primero la fila: la policy DELETE de Storage (migración
+      //    187) solo admite PDF ya desvinculados de expense_documents.
       const { data, error: rpcError } = await supabase.rpc(
         "delete_expense_document",
         { p_document_id: document.id },
       );
       if (rpcError) throw rpcError;
 
-      // La migración 124 devuelve la ruta para que un backend/service_role
-      // pueda eliminar el objeto físico. El frontend NO intenta hacer DELETE
-      // directo sobre Storage porque la migración 125 no concede ese permiso.
-      void data;
+      // 2. Después se elimina el objeto físico. La RPC devuelve su ruta.
+      const storagePath =
+        typeof data === "string" && data.trim() ? data : document.storage_path;
+      if (storagePath) {
+        const { error: storageError } = await supabase.storage
+          .from("expense-documents")
+          .remove([storagePath]);
+        if (storageError) {
+          console.warn("[Expenses] PDF desvinculado pero no eliminado de Storage", storageError);
+          setError(
+            "El documento se ha desvinculado del gasto, pero no se ha podido eliminar el PDF almacenado.",
+          );
+        }
+      }
 
       await loadPanelData("documents", selected.id);
     } catch (err) {
@@ -1688,7 +1710,7 @@ export default function Expenses({ onAction }: Props) {
 
     const csv = [headers, ...rows]
       .map((row) =>
-        row.map((value) => `"${String(value).replaceAll('"', '""')}"`).join(";"),
+        row.map((value) => csvSafeCell(value)).join(";"),
       )
       .join("\n");
 
@@ -1785,250 +1807,226 @@ export default function Expenses({ onAction }: Props) {
     }
   };
 
+  // El menú de acciones de fila se pinta en posición fija (no lo recorta
+  // el desplazamiento horizontal de la tabla): se cierra al desplazar,
+  // redimensionar o pulsar Escape, igual que con un clic fuera.
+  useEffect(() => {
+    if (!openMenu) return;
+    const close = () => setOpenMenu(null);
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") close();
+    };
+    window.addEventListener("scroll", close, true);
+    window.addEventListener("resize", close);
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("scroll", close, true);
+      window.removeEventListener("resize", close);
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [openMenu]);
+
   if (loading) {
-    return (
-      <div className="min-h-full bg-slate-50 p-6 lg:p-8">
-        <div className="mx-auto max-w-[1600px] animate-pulse space-y-6">
-          <div className="h-10 w-64 rounded-lg bg-slate-200" />
-          <div className="grid gap-4 md:grid-cols-4">
-            {[1, 2, 3, 4].map((x) => (
-              <div key={x} className="h-32 rounded-2xl bg-white" />
-            ))}
-          </div>
-          <div className="h-[520px] rounded-2xl bg-white" />
-        </div>
-      </div>
-    );
+    return <LoadingState variant="page" label="Cargando gastos…" />;
   }
 
   if (!can(PERMISSIONS.read)) {
     return (
-      <div className="min-h-full bg-slate-50 p-6 lg:p-8">
-        <div className="mx-auto max-w-[900px] rounded-2xl border border-red-200 bg-white p-8 shadow-sm">
-          <div className="flex items-start gap-4">
-            <div className="rounded-xl bg-red-50 p-3 text-red-600">
-              <AlertCircle />
-            </div>
-            <div>
-              <h1 className="text-xl font-semibold text-slate-900">
-                Acceso no autorizado
-              </h1>
-              <p className="mt-2 text-sm text-slate-500">
-                Tu trabajador no dispone del permiso <code>expenses.read</code>.
-              </p>
-            </div>
-          </div>
-        </div>
-      </div>
+      <AccessDenied
+        title="Acceso no autorizado"
+        description={
+          <>
+            Tu trabajador no dispone del permiso <code>expenses.read</code>.
+          </>
+        }
+      />
     );
   }
 
+  const pendingPaymentCount =
+    metrics.counts.pending_payment + metrics.counts.partially_paid;
+
   return (
-    <div
-      className="min-h-full bg-[#F5F7FB] p-4 sm:p-6 lg:p-8"
-      onClick={() => openMenu && setOpenMenu(null)}
-    >
-      <div className="mx-auto max-w-[1720px] space-y-6">
-        <header className="flex flex-col gap-4 xl:flex-row xl:items-center xl:justify-between">
-          <div className="flex items-center gap-3">
-            <div className="rounded-2xl bg-blue-950 p-3 text-white shadow-lg shadow-blue-950/10">
-              <ReceiptText size={22} />
-            </div>
-            <div>
-              <h1 className="text-3xl font-bold tracking-tight text-slate-950">
-                Gastos
-              </h1>
-              <p className="mt-0.5 text-sm text-slate-500">
-                Control interno de gastos, proveedores, impuestos, pagos y
-                rentabilidad.
-              </p>
-            </div>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={() => void load(true)}
-              className="inline-flex h-10 items-center gap-2 rounded-xl border border-slate-200 bg-white px-3.5 text-sm font-medium text-slate-700 shadow-sm hover:bg-slate-50"
-            >
-              <RefreshCw size={16} className={refreshing ? "animate-spin" : ""} />
-              Actualizar
-            </button>
-
-            <button
-              type="button"
-              onClick={exportCsv}
-              className="inline-flex h-10 items-center gap-2 rounded-xl border border-slate-200 bg-white px-3.5 text-sm font-medium text-slate-700 shadow-sm hover:bg-slate-50"
-            >
-              <ArrowDownToLine size={16} />
-              Exportar
-            </button>
-
-            {can(PERMISSIONS.recurringCreate) && (
-              <button
-                type="button"
-                onClick={openRecurringCreate}
-                className="inline-flex h-10 items-center gap-2 rounded-xl border border-blue-200 bg-blue-50 px-3.5 text-sm font-semibold text-blue-900 transition hover:bg-blue-100"
-              >
-                <RefreshCw size={16} />
-                Nueva recurrencia
-              </button>
-            )}
-            {(can(PERMISSIONS.approvalRulesManage) || can(PERMISSIONS.read)) && (
-              <button
-                type="button"
-                onClick={() => setShowApprovalRules((value) => !value)}
-                className={`inline-flex h-10 items-center gap-2 rounded-xl border px-3.5 text-sm font-medium transition ${
-                  showApprovalRules
-                    ? "border-slate-900 bg-slate-900 text-white"
-                    : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
-                }`}
-              >
-                <Check size={16} />
-                Reglas de aprobación
-              </button>
-            )}
-            {can(PERMISSIONS.create) && (
-              <button
-                type="button"
-                onClick={() => void dispatchAction("create")}
-                className="inline-flex h-10 items-center gap-2 rounded-xl bg-blue-950 px-4 text-sm font-semibold text-white shadow-sm shadow-blue-950/10 transition hover:bg-blue-900"
-              >
-                <Plus size={17} />
-                Nuevo gasto
-              </button>
-            )}
-          </div>
-        </header>
+    <div onClick={() => openMenu && setOpenMenu(null)}>
+      <Page>
+        <PageHeader
+          title="Gastos"
+          description="Control interno de gastos, proveedores, impuestos, pagos y rentabilidad."
+          actions={
+            <>
+              <RefreshButton onClick={() => void load(true)} loading={refreshing} />
+              <Button type="button" variant="secondary" onClick={exportCsv}>
+                <Download strokeWidth={1.75} aria-hidden="true" />
+                Exportar
+              </Button>
+              {can(PERMISSIONS.recurringCreate) && (
+                <Button type="button" variant="secondary" onClick={openRecurringCreate}>
+                  <Repeat strokeWidth={1.75} aria-hidden="true" />
+                  Nueva recurrencia
+                </Button>
+              )}
+              {(can(PERMISSIONS.approvalRulesManage) || can(PERMISSIONS.read)) && (
+                <Button
+                  type="button"
+                  variant="secondary"
+                  aria-pressed={showApprovalRules}
+                  aria-controls="expense-approval-rules"
+                  onClick={() => setShowApprovalRules((value) => !value)}
+                  className={cn(showApprovalRules && "border-brand-line bg-brand-soft text-brand-ink")}
+                >
+                  <Check strokeWidth={1.75} aria-hidden="true" />
+                  Reglas de aprobación
+                </Button>
+              )}
+              {can(PERMISSIONS.create) && (
+                <Button type="button" onClick={() => void dispatchAction("create")}>
+                  <Plus strokeWidth={1.75} aria-hidden="true" />
+                  Nuevo gasto
+                </Button>
+              )}
+            </>
+          }
+        />
 
         {error && (
-          <div className="flex items-center gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
-            <AlertCircle size={17} />
-            <span className="flex-1">{error}</span>
-            <button
-              type="button"
-              onClick={() => setError(null)}
-              className="font-semibold"
-            >
-              Cerrar
-            </button>
-          </div>
+          <InlineAlert tone="danger" onDismiss={() => setError(null)}>
+            {error}
+          </InlineAlert>
         )}
 
-        <section className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+        <StatGrid label="Resumen de gastos">
           <StatCard
             label="Total de gastos"
             value={money(metrics.total)}
-            detail={`${filtered.length} registros`}
-            icon={<CircleDollarSign size={20} />}
+            hint={`${filtered.length} registros`}
           />
           <StatCard
             label="Pendientes de revisión"
             value={money(metrics.pendingReview)}
-            detail={`${metrics.counts.pending_review} gastos`}
-            icon={<Clock3 size={20} />}
+            hint={`${metrics.counts.pending_review} gastos`}
+            tone={metrics.pendingReview > 0 ? "warning" : "neutral"}
           />
           <StatCard
             label="Pendientes de pago"
             value={money(metrics.pendingPayment)}
-            detail={`${metrics.counts.pending_payment + metrics.counts.partially_paid} gastos`}
-            icon={<WalletCards size={20} />}
+            hint={`${pendingPaymentCount} gastos`}
+            tone={metrics.pendingPayment > 0 ? "warning" : "neutral"}
           />
           <StatCard
             label="Pagado"
             value={money(metrics.paid)}
-            detail={`${metrics.counts.paid} gastos`}
-            icon={<Check size={20} />}
+            hint={`${metrics.counts.paid} gastos`}
           />
-        </section>
+        </StatGrid>
 
         {(can(PERMISSIONS.recurringRead) || can(PERMISSIONS.recurringCreate) || can(PERMISSIONS.recurringUpdate)) && (
-          <section className="space-y-4">
-            <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-              <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-                <div>
-                  <div className="flex items-center gap-2 text-blue-800">
-                    <span className="rounded-lg bg-blue-50 p-2"><RefreshCw size={17} /></span>
-                    <p className="text-xs font-bold uppercase tracking-[0.16em]">Planificación</p>
-                  </div>
-                  <h2 className="mt-2 text-lg font-bold tracking-tight text-slate-950">Gastos recurrentes y previsiones</h2>
-                  <p className="mt-1 max-w-3xl text-sm text-slate-500">
-                    Las previsiones son estimaciones independientes: no crean gastos reales ni registran pagos automáticamente.
-                    Cuando exista la factura o el gasto real, vincúlalo para evitar duplicidades.
-                  </p>
+          <Panel
+            title="Gastos recurrentes y previsiones"
+            description="Las previsiones son estimaciones independientes: no crean gastos reales ni registran pagos automáticamente. Cuando exista la factura o el gasto real, vincúlalo para evitar duplicidades."
+            actions={
+              can(PERMISSIONS.recurringCreate) ? (
+                <Button type="button" variant="secondary" onClick={openRecurringCreate}>
+                  <Plus strokeWidth={1.75} aria-hidden="true" />
+                  Crear recurrencia
+                </Button>
+              ) : undefined
+            }
+          >
+            <div className="grid items-stretch gap-4 xl:grid-cols-2">
+              <div className={cn(nestedBlockClass, "min-w-0 overflow-hidden")}>
+                <div className="border-b border-line-subtle px-4 py-3">
+                  <h3 className="text-sm font-semibold text-ink">Configuraciones recurrentes</h3>
+                  <p className="mt-0.5 text-xs text-ink-muted tabular-nums">{recurringTemplates.length} configuraciones</p>
                 </div>
-                {can(PERMISSIONS.recurringCreate) && (
-                  <button
-                    type="button"
-                    onClick={openRecurringCreate}
-                    className="inline-flex h-10 shrink-0 items-center justify-center gap-2 rounded-xl bg-blue-950 px-4 text-sm font-semibold text-white hover:bg-blue-900"
-                  >
-                    <Plus size={16} /> Crear recurrencia
-                  </button>
-                )}
-              </div>
-
-              <div className="mt-5 grid gap-4 xl:grid-cols-2">
-                <div className="overflow-hidden rounded-xl border border-slate-200">
-                  <div className="flex items-center justify-between border-b border-slate-100 bg-slate-50 px-4 py-3">
-                    <div>
-                      <h3 className="text-sm font-semibold text-slate-900">Configuraciones recurrentes</h3>
-                      <p className="mt-0.5 text-xs text-slate-500">{recurringTemplates.length} configuraciones</p>
-                    </div>
-                  </div>
-                  <div className="divide-y divide-slate-100">
+                {recurringTemplates.length === 0 ? (
+                  <EmptyState compact icon={Repeat} title="Todavía no hay configuraciones recurrentes." />
+                ) : (
+                  <ul className="divide-y divide-divider">
                     {recurringTemplates.map((template) => (
-                      <div key={template.id} className="space-y-3 p-4">
+                      <li key={template.id} className="flex flex-col gap-3 p-4">
                         <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
                           <div className="min-w-0">
-                            <p className="font-semibold text-slate-900">{template.description}</p>
-                            <p className="mt-1 text-xs text-slate-500">
+                            <p className="break-words text-sm font-semibold text-ink">{template.description}</p>
+                            <p className="mt-1 text-xs text-ink-muted">
                               {FREQUENCY_LABELS[template.frequency]} · Desde {dateLabel(template.start_date)}
                               {template.end_date ? ` · Hasta ${dateLabel(template.end_date)}` : " · Sin fecha final"}
                             </p>
-                            <p className="mt-1 text-xs text-slate-500">
+                            <p className="mt-1 text-xs text-ink-muted">
                               {categoryMap.get(template.category_id ?? "") ?? "Sin categoría"} · {supplierMap.get(template.supplier_id ?? "") ?? "Sin proveedor"}
                             </p>
                           </div>
-                          <div className="text-left sm:text-right">
-                            <p className="font-bold text-slate-950">{money(template.total_amount, template.currency)}</p>
-                            <p className="mt-1 text-xs text-slate-500">{RECURRING_APPROVAL_LABELS[template.approval_status]}</p>
-                            <p className="mt-1 text-xs text-slate-500">{RECURRING_LIFECYCLE_LABELS[template.lifecycle_status]}</p>
+                          <div className="flex shrink-0 flex-col gap-1.5 sm:items-end">
+                            <p className="text-sm font-medium tabular-nums text-ink">{money(template.total_amount, template.currency)}</p>
+                            <div className="flex flex-wrap gap-1.5 sm:justify-end">
+                              <KitStatusBadge tone={RECURRING_APPROVAL_TONE[template.approval_status] ?? "neutral"}>
+                                {RECURRING_APPROVAL_LABELS[template.approval_status] ?? statusLabel(template.approval_status)}
+                              </KitStatusBadge>
+                              <KitStatusBadge tone={RECURRING_LIFECYCLE_TONE[template.lifecycle_status] ?? "neutral"}>
+                                {RECURRING_LIFECYCLE_LABELS[template.lifecycle_status] ?? statusLabel(template.lifecycle_status)}
+                              </KitStatusBadge>
+                            </div>
                           </div>
                         </div>
-                        <div className="flex flex-wrap gap-2">
-                          {template.approval_status === "pending_review" && can(PERMISSIONS.approve) && (
-                            <>
-                              <button type="button" onClick={() => void reviewRecurringTemplate(template, "approved")} className="rounded-lg bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-700 hover:bg-emerald-100">Aprobar recurrencia</button>
-                              <button type="button" onClick={() => void reviewRecurringTemplate(template, "rejected")} className="rounded-lg bg-red-50 px-3 py-2 text-xs font-semibold text-red-700 hover:bg-red-100">Rechazar</button>
-                            </>
-                          )}
-                          {can(PERMISSIONS.recurringUpdate) && template.lifecycle_status !== "cancelled" && (
-                            <>
-                              <button type="button" onClick={() => openRecurringEdit(template)} className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50">Editar</button>
-                              {template.lifecycle_status === "active" ? (
-                                <button type="button" onClick={() => void changeRecurringStatus(template, "paused")} className="rounded-lg border border-amber-200 px-3 py-2 text-xs font-semibold text-amber-700 hover:bg-amber-50">Pausar</button>
-                              ) : (
-                                <button type="button" onClick={() => void changeRecurringStatus(template, "active")} className="rounded-lg border border-emerald-200 px-3 py-2 text-xs font-semibold text-emerald-700 hover:bg-emerald-50">Reanudar</button>
-                              )}
-                              <button type="button" onClick={() => void changeRecurringStatus(template, "cancelled")} className="rounded-lg border border-red-200 px-3 py-2 text-xs font-semibold text-red-600 hover:bg-red-50">Cancelar recurrencia</button>
-                            </>
-                          )}
-                        </div>
-                      </div>
+                        {((template.approval_status === "pending_review" && can(PERMISSIONS.approve)) ||
+                          (can(PERMISSIONS.recurringUpdate) && template.lifecycle_status !== "cancelled")) && (
+                          <div className="flex flex-wrap gap-2">
+                            {template.approval_status === "pending_review" && can(PERMISSIONS.approve) && (
+                              <>
+                                <Button type="button" size="sm" variant="secondary" onClick={() => void reviewRecurringTemplate(template, "approved")}>
+                                  <Check strokeWidth={1.75} aria-hidden="true" />
+                                  Aprobar recurrencia
+                                </Button>
+                                <Button type="button" size="sm" variant="destructiveSoft" onClick={() => void reviewRecurringTemplate(template, "rejected")}>
+                                  <X strokeWidth={1.75} aria-hidden="true" />
+                                  Rechazar
+                                </Button>
+                              </>
+                            )}
+                            {can(PERMISSIONS.recurringUpdate) && template.lifecycle_status !== "cancelled" && (
+                              <>
+                                <Button type="button" size="sm" variant="secondary" onClick={() => openRecurringEdit(template)}>
+                                  <Pencil strokeWidth={1.75} aria-hidden="true" />
+                                  Editar
+                                </Button>
+                                {template.lifecycle_status === "active" ? (
+                                  <Button type="button" size="sm" variant="secondary" onClick={() => void changeRecurringStatus(template, "paused")}>
+                                    <Pause strokeWidth={1.75} aria-hidden="true" />
+                                    Pausar
+                                  </Button>
+                                ) : (
+                                  <Button type="button" size="sm" variant="secondary" onClick={() => void changeRecurringStatus(template, "active")}>
+                                    <Play strokeWidth={1.75} aria-hidden="true" />
+                                    Reanudar
+                                  </Button>
+                                )}
+                                <Button type="button" size="sm" variant="destructiveSoft" onClick={() => void changeRecurringStatus(template, "cancelled")}>
+                                  <X strokeWidth={1.75} aria-hidden="true" />
+                                  Cancelar recurrencia
+                                </Button>
+                              </>
+                            )}
+                          </div>
+                        )}
+                      </li>
                     ))}
-                    {recurringTemplates.length === 0 && (
-                      <div className="px-4 py-8 text-center text-sm text-slate-400">Todavía no hay configuraciones recurrentes.</div>
-                    )}
-                  </div>
-                </div>
+                  </ul>
+                )}
+              </div>
 
-                <div className="overflow-hidden rounded-xl border border-slate-200">
-                  <div className="border-b border-slate-100 bg-slate-50 px-4 py-3">
-                    <h3 className="text-sm font-semibold text-slate-900">Previsiones generadas</h3>
-                    <p className="mt-0.5 text-xs text-slate-500">El proceso diario genera las ocurrencias vencidas hasta hoy, sin registrar gasto ni pago real.</p>
-                  </div>
-                  <div className="divide-y divide-slate-100">
+              <div className={cn(nestedBlockClass, "min-w-0 overflow-hidden")}>
+                <div className="border-b border-line-subtle px-4 py-3">
+                  <h3 className="text-sm font-semibold text-ink">Previsiones generadas</h3>
+                  <p className="mt-0.5 text-xs text-ink-muted">El proceso diario genera las ocurrencias vencidas hasta hoy, sin registrar gasto ni pago real.</p>
+                </div>
+                {forecasts.length === 0 ? (
+                  <EmptyState
+                    compact
+                    icon={CalendarRange}
+                    title="Aún no hay previsiones generadas."
+                    description="Se crearán automáticamente cuando la recurrencia esté aprobada y llegue su fecha."
+                  />
+                ) : (
+                  <ul className="divide-y divide-divider">
                     {forecasts.map((forecast) => {
                       const availableExpenses = expenses.filter((item) =>
                         item.status !== "cancelled" &&
@@ -2036,18 +2034,18 @@ export default function Expenses({ onAction }: Props) {
                         !forecasts.some((other) => other.linked_expense_id === item.id)
                       );
                       return (
-                        <div key={forecast.id} className="space-y-3 p-4">
+                        <li key={forecast.id} className="flex flex-col gap-3 p-4">
                           <div className="flex items-start justify-between gap-3">
                             <div className="min-w-0">
-                              <p className="font-semibold text-slate-900">{forecast.description}</p>
-                              <p className="mt-1 text-xs text-slate-500">{dateLabel(forecast.occurrence_date)} · {categoryMap.get(forecast.category_id ?? "") ?? "Sin categoría"}</p>
-                              <p className="mt-1 text-xs text-slate-500">{supplierMap.get(forecast.supplier_id ?? "") ?? "Sin proveedor"} · {projectMap.get(forecast.project_id ?? "") ?? "Gasto interno"}</p>
+                              <p className="break-words text-sm font-semibold text-ink">{forecast.description}</p>
+                              <p className="mt-1 text-xs text-ink-muted">{dateLabel(forecast.occurrence_date)} · {categoryMap.get(forecast.category_id ?? "") ?? "Sin categoría"}</p>
+                              <p className="mt-1 text-xs text-ink-muted">{supplierMap.get(forecast.supplier_id ?? "") ?? "Sin proveedor"} · {projectMap.get(forecast.project_id ?? "") ?? "Gasto interno"}</p>
                             </div>
-                            <div className="shrink-0 text-right">
-                              <p className="font-bold text-slate-950">{money(forecast.total_amount, forecast.currency)}</p>
-                              <span className={`mt-1 inline-flex rounded-full px-2 py-1 text-[11px] font-medium ${
-                                forecast.status === "converted" ? "bg-emerald-50 text-emerald-700" : forecast.status === "cancelled" ? "bg-slate-100 text-slate-500" : "bg-amber-50 text-amber-700"
-                              }`}>{FORECAST_STATUS_LABELS[forecast.status]}</span>
+                            <div className="flex shrink-0 flex-col items-end gap-1.5">
+                              <p className="text-sm font-medium tabular-nums text-ink">{money(forecast.total_amount, forecast.currency)}</p>
+                              <KitStatusBadge tone={FORECAST_STATUS_TONE[forecast.status] ?? "neutral"}>
+                                {FORECAST_STATUS_LABELS[forecast.status] ?? statusLabel(forecast.status)}
+                              </KitStatusBadge>
                             </div>
                           </div>
                           {forecast.status === "pending" && can(PERMISSIONS.update) && (
@@ -2055,7 +2053,7 @@ export default function Expenses({ onAction }: Props) {
                               <select
                                 value={forecastLinkSelections[forecast.id] ?? ""}
                                 onChange={(event) => setForecastLinkSelections((current) => ({ ...current, [forecast.id]: event.target.value }))}
-                                className={`${selectClass} min-w-0 flex-1`}
+                                className={cn(selectClass, "flex-1")}
                                 aria-label={`Gasto real para vincular a ${forecast.description}`}
                               >
                                 <option value="">Vincular con gasto real existente…</option>
@@ -2065,577 +2063,535 @@ export default function Expenses({ onAction }: Props) {
                                   </option>
                                 ))}
                               </select>
-                              <button type="button" onClick={() => void linkForecastToExpense(forecast)} className="h-10 rounded-xl border border-blue-200 bg-blue-50 px-3 text-xs font-semibold text-blue-900 hover:bg-blue-100">Vincular</button>
+                              <Button type="button" variant="secondary" onClick={() => void linkForecastToExpense(forecast)}>
+                                Vincular
+                              </Button>
                             </div>
                           )}
                           {forecast.status === "converted" && forecast.linked_expense_id && (
-                            <p className="text-xs text-emerald-700">Vinculada al gasto {expenses.find((item) => item.id === forecast.linked_expense_id)?.expense_number ?? forecast.linked_expense_id.slice(0, 8)}.</p>
+                            <p className="flex items-center gap-1.5 text-xs text-success">
+                              <CheckCircle2 className="h-4 w-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
+                              Vinculada al gasto {expenses.find((item) => item.id === forecast.linked_expense_id)?.expense_number ?? forecast.linked_expense_id.slice(0, 8)}.
+                            </p>
                           )}
-                        </div>
+                        </li>
                       );
                     })}
-                    {forecasts.length === 0 && (
-                      <div className="px-4 py-8 text-center text-sm text-slate-400">Aún no hay previsiones generadas. Se crearán automáticamente cuando la recurrencia esté aprobada y llegue su fecha.</div>
-                    )}
-                  </div>
-                </div>
+                  </ul>
+                )}
               </div>
             </div>
-          </section>
+          </Panel>
         )}
 
         {showApprovalRules && (
-          <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-            <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
-              <div>
-                <h2 className="text-lg font-bold text-slate-950">Reglas de aprobación</h2>
-                <p className="mt-1 max-w-3xl text-sm text-slate-500">
-                  La regla específica de una categoría prevalece sobre la regla general. Si no hay una regla activa aplicable, la aprobación no es obligatoria.
-                </p>
-              </div>
-              <button type="button" onClick={() => setShowApprovalRules(false)} className="self-start rounded-lg p-2 text-slate-400 hover:bg-slate-100" aria-label="Cerrar reglas de aprobación"><X size={17} /></button>
-            </div>
-
+          <Panel
+            id="expense-approval-rules"
+            title="Reglas de aprobación"
+            description="La regla específica de una categoría prevalece sobre la regla general. Si no hay una regla activa aplicable, la aprobación no es obligatoria."
+            count={approvalRules.length}
+            flush
+            actions={
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-sm"
+                onClick={() => setShowApprovalRules(false)}
+                aria-label="Cerrar reglas de aprobación"
+              >
+                <X strokeWidth={1.75} aria-hidden="true" />
+              </Button>
+            }
+          >
             {can(PERMISSIONS.approvalRulesManage) && (
-              <div className="mt-5 rounded-xl border border-blue-100 bg-blue-50/50 p-4">
-                <h3 className="text-sm font-semibold text-slate-900">Configurar límite</h3>
-                <div className="mt-3 grid gap-3 md:grid-cols-2 xl:grid-cols-4">
-                  <Field label="Ámbito">
-                    <select value={approvalRuleForm.category_id} onChange={(event) => setApprovalRuleForm((current) => ({ ...current, category_id: event.target.value }))} className={selectClass}>
-                      <option value="">Regla general (todas las categorías)</option>
-                      {categories.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
-                    </select>
-                  </Field>
-                  <Field label="Importe mínimo para exigir aprobación (€)" required>
-                    <input type="number" min="0" step="0.01" value={approvalRuleForm.minimum_amount} onChange={(event) => setApprovalRuleForm((current) => ({ ...current, minimum_amount: event.target.value }))} className={inputClass} />
-                  </Field>
-                  <Field label="Exigir aprobación">
-                    <select value={approvalRuleForm.requires_approval ? "yes" : "no"} onChange={(event) => setApprovalRuleForm((current) => ({ ...current, requires_approval: event.target.value === "yes" }))} className={selectClass}>
-                      <option value="yes">Sí, desde el límite</option>
-                      <option value="no">No exigir aprobación</option>
-                    </select>
-                  </Field>
-                  <Field label="Regla activa">
-                    <select value={approvalRuleForm.is_active ? "yes" : "no"} onChange={(event) => setApprovalRuleForm((current) => ({ ...current, is_active: event.target.value === "yes" }))} className={selectClass}>
-                      <option value="yes">Activa</option>
-                      <option value="no">Inactiva</option>
-                    </select>
-                  </Field>
+              <div className="border-b border-line-subtle p-5">
+                <div className={cn(nestedBlockClass, "p-4")}>
+                  <h3 className="text-sm font-semibold text-ink">Configurar límite</h3>
+                  <div className="mt-3 grid items-start gap-4 md:grid-cols-2 xl:grid-cols-4">
+                    <Field label="Ámbito">
+                      <select value={approvalRuleForm.category_id} onChange={(event) => setApprovalRuleForm((current) => ({ ...current, category_id: event.target.value }))} className={selectClass}>
+                        <option value="">Regla general (todas las categorías)</option>
+                        {categories.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+                      </select>
+                    </Field>
+                    <Field label="Importe mínimo para exigir aprobación (€)" required>
+                      <input type="number" min="0" step="0.01" value={approvalRuleForm.minimum_amount} onChange={(event) => setApprovalRuleForm((current) => ({ ...current, minimum_amount: event.target.value }))} className={inputClass} />
+                    </Field>
+                    <Field label="Exigir aprobación">
+                      <select value={approvalRuleForm.requires_approval ? "yes" : "no"} onChange={(event) => setApprovalRuleForm((current) => ({ ...current, requires_approval: event.target.value === "yes" }))} className={selectClass}>
+                        <option value="yes">Sí, desde el límite</option>
+                        <option value="no">No exigir aprobación</option>
+                      </select>
+                    </Field>
+                    <Field label="Regla activa">
+                      <select value={approvalRuleForm.is_active ? "yes" : "no"} onChange={(event) => setApprovalRuleForm((current) => ({ ...current, is_active: event.target.value === "yes" }))} className={selectClass}>
+                        <option value="yes">Activa</option>
+                        <option value="no">Inactiva</option>
+                      </select>
+                    </Field>
+                  </div>
+                  <div className="mt-4 flex justify-end">
+                    <Button type="button" variant="secondary" onClick={() => void saveApprovalRule()} disabled={busy} aria-busy={busy}>
+                      {busy ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Plus strokeWidth={1.75} aria-hidden="true" />}
+                      Guardar regla
+                    </Button>
+                  </div>
                 </div>
-                <button type="button" onClick={() => void saveApprovalRule()} disabled={busy} className="mt-3 inline-flex h-10 items-center gap-2 rounded-xl bg-blue-950 px-4 text-sm font-semibold text-white hover:bg-blue-900 disabled:opacity-60">
-                  {busy ? <Loader2 size={15} className="animate-spin" /> : <Plus size={15} />} Guardar regla
-                </button>
               </div>
             )}
 
-            <div className="mt-4 overflow-x-auto rounded-xl border border-slate-200">
-              <table className="w-full min-w-[620px] text-sm">
-                <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-400">
-                  <tr><th className="px-4 py-3 text-left">Ámbito</th><th className="px-4 py-3 text-right">Límite mínimo</th><th className="px-4 py-3 text-left">Aprobación</th><th className="px-4 py-3 text-left">Estado</th></tr>
+            <TableScroll label="Reglas de aprobación de gastos" minWidth={620}>
+              <table className={tableClasses.table}>
+                <thead className={tableClasses.thead}>
+                  <tr className={tableClasses.headRow}>
+                    <th scope="col" className={tableClasses.th}>Ámbito</th>
+                    <th scope="col" className={cn(tableClasses.th, tableClasses.thNum)}>Límite mínimo</th>
+                    <th scope="col" className={tableClasses.th}>Aprobación</th>
+                    <th scope="col" className={tableClasses.th}>Estado</th>
+                  </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100">
+                <tbody className={tableClasses.tbody}>
                   {approvalRules.map((rule) => (
-                    <tr key={rule.id}>
-                      <td className="px-4 py-3 font-medium text-slate-800">{rule.category_id ? categoryMap.get(rule.category_id) ?? "Categoría eliminada" : "Regla general"}</td>
-                      <td className="px-4 py-3 text-right">{money(rule.minimum_amount)}</td>
-                      <td className="px-4 py-3">{rule.requires_approval ? "Obligatoria desde el límite" : "No obligatoria"}</td>
-                      <td className="px-4 py-3">{rule.is_active ? <span className="text-emerald-700">Activa</span> : <span className="text-slate-400">Inactiva</span>}</td>
+                    <tr key={rule.id} className={tableClasses.row}>
+                      <td className={cn(tableClasses.td, "font-semibold text-ink")}>{rule.category_id ? categoryMap.get(rule.category_id) ?? "Categoría eliminada" : "Regla general"}</td>
+                      <td className={cn(tableClasses.td, tableClasses.tdNum)}>{money(rule.minimum_amount)}</td>
+                      <td className={cn(tableClasses.td, "text-ink-2")}>{rule.requires_approval ? "Obligatoria desde el límite" : "No obligatoria"}</td>
+                      <td className={tableClasses.td}>
+                        <KitStatusBadge tone={rule.is_active ? "success" : "neutral"}>{rule.is_active ? "Activa" : "Inactiva"}</KitStatusBadge>
+                      </td>
                     </tr>
                   ))}
-                  {approvalRules.length === 0 && <tr><td colSpan={4} className="px-4 py-8 text-center text-slate-400">No hay reglas configuradas. Por defecto no se exige aprobación.</td></tr>}
+                  {approvalRules.length === 0 && (
+                    <tr>
+                      <td colSpan={4} className={cn(tableClasses.td, "py-8 text-center text-ink-muted")}>
+                        No hay reglas configuradas. Por defecto no se exige aprobación.
+                      </td>
+                    </tr>
+                  )}
                 </tbody>
               </table>
-            </div>
-          </section>
+            </TableScroll>
+          </Panel>
         )}
 
-        <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-          <div className="flex flex-col gap-4 xl:flex-row xl:items-center xl:justify-between">
-            <div className="relative min-w-0 flex-1 xl:max-w-xl">
-              <Search
-                className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"
-                size={17}
+        <div className="grid items-stretch gap-4 xl:grid-cols-2">
+          <Panel
+            title="Evolución de gastos"
+            description="Importe registrado por mes, según la fecha de cada gasto."
+            actions={
+              <FilterSelect
+                label="Periodo del gráfico de gastos"
+                value={chartPeriod}
+                onChange={(value) => setChartPeriod(value as "6m" | "12m")}
+                options={[
+                  { value: "6m", label: "Últimos 6 meses" },
+                  { value: "12m", label: "Últimos 12 meses" },
+                ]}
               />
-              <input
-                value={search}
-                onChange={(event) => setSearch(event.target.value)}
-                placeholder="Buscar por número, descripción, proveedor, categoría o proyecto…"
-                className="h-11 w-full rounded-xl border border-slate-200 bg-slate-50 pl-10 pr-4 text-sm text-slate-900 outline-none transition focus:border-slate-400 focus:bg-white"
-              />
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2">
-              <select
-                value={period}
-                onChange={(event) =>
-                  setPeriod(
-                    event.target.value as "month" | "quarter" | "year" | "all",
-                  )
-                }
-                className={selectClass}
-              >
-                <option value="month">Este mes</option>
-                <option value="quarter">Este trimestre</option>
-                <option value="year">Este año</option>
-                <option value="all">Todo</option>
-              </select>
-
-              <select
-                value={status}
-                onChange={(event) =>
-                  setStatus(event.target.value as ExpenseStatus | "all")
-                }
-                className={selectClass}
-              >
-                <option value="all">Todos los estados</option>
-                {(Object.keys(STATUS_META) as ExpenseStatus[]).map((key) => (
-                  <option key={key} value={key}>
-                    {STATUS_META[key].label}
-                  </option>
-                ))}
-              </select>
-
-              <button
-                type="button"
-                onClick={() => setShowFilters((value) => !value)}
-                className={`inline-flex h-10 items-center gap-2 rounded-xl border px-3.5 text-sm font-medium ${
-                  showFilters
-                    ? "border-slate-900 bg-slate-900 text-white"
-                    : "border-slate-200 bg-white text-slate-700"
-                }`}
-              >
-                <Filter size={16} />
-                Filtros
-                <ChevronDown
-                  size={15}
-                  className={showFilters ? "rotate-180" : ""}
-                />
-              </button>
-            </div>
-          </div>
-
-          {showFilters && (
-            <div className="mt-4 grid gap-3 border-t border-slate-100 pt-4 md:grid-cols-2 xl:grid-cols-4">
-              <Field label="Tipo">
-                <select
-                  value={type}
-                  onChange={(event) =>
-                    setType(event.target.value as ExpenseType | "all")
-                  }
-                  className={selectClass}
-                >
-                  <option value="all">Todos</option>
-                  {(Object.keys(TYPE_LABELS) as ExpenseType[]).map((key) => (
-                    <option key={key} value={key}>
-                      {TYPE_LABELS[key]}
-                    </option>
-                  ))}
-                </select>
-              </Field>
-
-              <Field label="Categoría">
-                <select
-                  value={category}
-                  onChange={(event) => setCategory(event.target.value)}
-                  className={selectClass}
-                >
-                  <option value="all">Todas</option>
-                  {categories.map((item) => (
-                    <option key={item.id} value={item.id}>
-                      {item.name}
-                    </option>
-                  ))}
-                </select>
-              </Field>
-
-              <Field label="Proveedor">
-                <select
-                  value={supplier}
-                  onChange={(event) => setSupplier(event.target.value)}
-                  className={selectClass}
-                >
-                  <option value="all">Todos</option>
-                  {suppliers.map((item) => (
-                    <option key={item.id} value={item.id}>
-                      {item.legal_name}
-                    </option>
-                  ))}
-                </select>
-              </Field>
-
-              <Field label="Proyecto">
-                <select
-                  value={project}
-                  onChange={(event) => setProject(event.target.value)}
-                  className={selectClass}
-                >
-                  <option value="all">Todos</option>
-                  {projects.map((item) => (
-                    <option key={item.id} value={item.id}>
-                      {item.nombre}
-                    </option>
-                  ))}
-                </select>
-              </Field>
-            </div>
-          )}
-        </section>
-
-        <section className="grid items-stretch gap-4 xl:grid-cols-2">
-          <div className="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-sm shadow-slate-200/30">
-            <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-              <div>
-                <div className="flex items-center gap-2 text-blue-800">
-                  <span className="rounded-lg bg-blue-50 p-2"><TrendingUp size={17} /></span>
-                  <p className="text-xs font-bold uppercase tracking-[0.16em]">Análisis financiero</p>
-                </div>
-<h2 className="mt-1 text-base font-bold tracking-tight text-slate-950">Evolución de gastos</h2>
-                <p className="mt-1 text-sm text-slate-500">Importe registrado por mes, según la fecha de cada gasto.</p>
+            }
+          >
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div className={cn(nestedBlockClass, "px-4 py-3")}>
+                <p className="m-label text-ink-muted">Total del periodo</p>
+                <p className="m-num-md mt-1.5 text-ink">{money(expenseTrend.total)}</p>
+                <p className="mt-1 text-xs text-ink-muted tabular-nums">{expenseTrend.count} gastos registrados</p>
               </div>
-              <div className="flex items-center gap-2">
-                <CalendarRange size={16} className="text-slate-400" />
-                <select value={chartPeriod}
-                  onChange={(event) => setChartPeriod(event.target.value as "6m" | "12m")}
-                  aria-label="Periodo del gráfico de gastos"
-                  className="h-10 rounded-xl border border-slate-200 bg-white px-3 text-sm font-medium text-slate-700 outline-none transition focus:border-blue-300 focus:ring-2 focus:ring-blue-50">
-                  <option value="6m">Últimos 6 meses</option>
-                  <option value="12m">Últimos 12 meses</option>
-                </select>
-              </div>
-            </div>
-            <div className="mt-2 grid grid-cols-2 gap-2">
-              <div className="rounded-lg bg-slate-50 px-2 py-1.5">
-                <p className="text-xs font-medium text-slate-500">Total del periodo</p>
-                <p className="mt-1 text-xl font-bold tracking-tight text-slate-950">{money(expenseTrend.total)}</p>
-                <p className="mt-1 text-xs text-slate-400">{expenseTrend.count} gastos registrados</p>
-              </div>
-              <div className="rounded-lg bg-slate-50 px-2 py-1.5">
-                <p className="text-xs font-medium text-slate-500">Variación entre meses con actividad</p>
-                <div className="mt-1 flex items-center gap-2">
+              <div className={cn(nestedBlockClass, "px-4 py-3")}>
+                <p className="m-label text-ink-muted">Variación entre meses con actividad</p>
+                <div className="mt-1.5 flex items-center gap-2">
                   {expenseTrend.change !== null && expenseTrend.change < 0
-                    ? <TrendingDown size={18} className="text-emerald-600" />
-                    : <TrendingUp size={18} className="text-blue-700" />}
-                  <p className="text-xl font-bold tracking-tight text-slate-950">
+                    ? <TrendingDown className="h-[18px] w-[18px] text-success" strokeWidth={1.75} aria-hidden="true" />
+                    : <TrendingUp className="h-[18px] w-[18px] text-ink-muted" strokeWidth={1.75} aria-hidden="true" />}
+                  <p className="m-num-md text-ink">
                     {expenseTrend.change === null ? "—" : `${expenseTrend.change > 0 ? "+" : ""}${expenseTrend.change.toLocaleString("es-ES", { maximumFractionDigits: 1 })}%`}
                   </p>
                 </div>
-                <p className="mt-1 text-xs text-slate-400">Primer mes con gastos frente al último</p>
+                <p className="mt-1 text-xs text-ink-muted">Primer mes con gastos frente al último</p>
               </div>
             </div>
-            <div className="mt-1">
-              <div className="mx-auto aspect-square w-full max-w-[280px]">
+            <div className="mt-5">
+              <div className="h-[200px] w-full">
                 <svg viewBox="0 0 100 100" preserveAspectRatio="none" role="img" aria-label="Gráfico de evolución mensual de gastos" className="h-full w-full overflow-visible">
                   {[18, 40, 62, 84].map((y) => (
-                    <line key={y} x1="5" x2="95" y1={y} y2={y} stroke="#E8EDF5" strokeWidth="0.5" strokeDasharray="1.5 1.5" />
+                    <line key={y} x1="5" x2="95" y1={y} y2={y} stroke="var(--m-chart-grid)" strokeWidth="1" vectorEffect="non-scaling-stroke" />
                   ))}
-                  {expenseTrend.areaPath && <path d={expenseTrend.areaPath} fill="#DBEAFE" opacity="0.7" />}
-                  {expenseTrend.path && <path d={expenseTrend.path} fill="none" stroke="#1D4ED8" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />}
+                  <line x1="5" x2="95" y1="92" y2="92" stroke="var(--m-chart-axis)" strokeWidth="1" vectorEffect="non-scaling-stroke" />
+                  {expenseTrend.areaPath && <path d={expenseTrend.areaPath} fill="var(--m-chart-1)" fillOpacity="0.12" />}
+                  {expenseTrend.path && <path d={expenseTrend.path} fill="none" stroke="var(--m-chart-1)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />}
                   {expenseTrend.points.map((point) => (
-                    <circle key={point.key} cx={point.x} cy={point.y} r="1.5" fill="#FFFFFF" stroke="#1D4ED8" strokeWidth="0.8" vectorEffect="non-scaling-stroke">
+                    <line
+                      key={point.key}
+                      x1={point.x}
+                      x2={point.x}
+                      y1={point.y}
+                      y2={point.y}
+                      stroke="var(--m-chart-1)"
+                      strokeWidth="7"
+                      strokeLinecap="round"
+                      vectorEffect="non-scaling-stroke"
+                    >
                       <title>{`${point.label}: ${money(point.total)}`}</title>
-                    </circle>
+                    </line>
                   ))}
                 </svg>
               </div>
-              <div className={`mx-auto mt-1 grid w-full max-w-[280px] gap-1 text-center ${expenseTrend.months.length === 6 ? "grid-cols-6" : "grid-cols-6 sm:grid-cols-12"}`}>
-                {expenseTrend.months.map((month) => (
-                  <span key={month.key} className="truncate text-[10px] font-medium capitalize text-slate-400">{month.label}</span>
+              <div className="relative mt-2 h-4" aria-hidden="true">
+                {expenseTrend.points.map((point, index) => (
+                  <span
+                    key={point.key}
+                    style={{ left: `${point.x}%` }}
+                    className={cn(
+                      "absolute top-0 -translate-x-1/2 whitespace-nowrap text-xs capitalize text-ink-muted",
+                      expenseTrend.points.length > 6 && index % 2 === 1 && "hidden sm:block",
+                    )}
+                  >
+                    {point.label}
+                  </span>
                 ))}
               </div>
             </div>
-          </div>
+          </Panel>
 
-          <div className="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-sm shadow-slate-200/30">
-            <div className="flex items-center gap-2 text-blue-800">
-              <span className="rounded-lg bg-blue-50 p-2"><WalletCards size={17} /></span>
-              <p className="text-xs font-bold uppercase tracking-[0.16em]">Control de gestión</p>
+          <Panel title="Seguimiento de gastos" description="Resumen del conjunto que estás consultando.">
+            <ul className="divide-y divide-divider">
+              <li className="flex items-center justify-between gap-3 py-3 first:pt-0">
+                <div className="min-w-0">
+                  <p className="text-sm text-ink">Pendiente de revisión</p>
+                  <p className="mt-0.5 text-xs text-ink-muted tabular-nums">{metrics.counts.pending_review} registros</p>
+                </div>
+                <p className={cn("text-sm font-medium tabular-nums", metrics.pendingReview > 0 ? "text-warning" : "text-ink")}>{money(metrics.pendingReview)}</p>
+              </li>
+              <li className="flex items-center justify-between gap-3 py-3">
+                <div className="min-w-0">
+                  <p className="text-sm text-ink">Por pagar</p>
+                  <p className="mt-0.5 text-xs text-ink-muted tabular-nums">{pendingPaymentCount} registros</p>
+                </div>
+                <p className={cn("text-sm font-medium tabular-nums", metrics.pendingPayment > 0 ? "text-warning" : "text-ink")}>{money(metrics.pendingPayment)}</p>
+              </li>
+              <li className="flex items-center justify-between gap-3 py-3">
+                <div className="min-w-0">
+                  <p className="text-sm text-ink">Pagado</p>
+                  <p className="mt-0.5 text-xs text-ink-muted tabular-nums">{metrics.counts.paid} registros</p>
+                </div>
+                <p className="text-sm font-medium tabular-nums text-ink">{money(metrics.paid)}</p>
+              </li>
+            </ul>
+            <div className={cn(nestedBlockClass, "mt-2 flex items-center justify-between gap-4 px-4 py-3")}>
+              <div className="min-w-0">
+                <p className="m-label text-ink-muted">Gastos en la vista actual</p>
+                <p className="mt-1 text-xs text-ink-muted">Usa los filtros para acotar el listado y los indicadores.</p>
+              </div>
+              <p className="m-num-md shrink-0 text-ink">{filtered.length}</p>
             </div>
-            <h2 className="mt-3 text-lg font-bold tracking-tight text-slate-950">Seguimiento de gastos</h2>
-            <p className="mt-1 text-sm text-slate-500">Resumen del conjunto que estás consultando.</p>
-            <div className="mt-4 space-y-3">
-              <div className="flex items-center justify-between gap-3 border-b border-slate-100 pb-4">
-                <div><p className="text-sm font-medium text-slate-700">Pendiente de revisión</p><p className="mt-1 text-xs text-slate-400">{metrics.counts.pending_review} registros</p></div>
-                <p className="text-sm font-bold text-amber-700">{money(metrics.pendingReview)}</p>
-              </div>
-              <div className="flex items-center justify-between gap-3 border-b border-slate-100 pb-4">
-                <div><p className="text-sm font-medium text-slate-700">Por pagar</p><p className="mt-1 text-xs text-slate-400">{metrics.counts.pending_payment + metrics.counts.partially_paid} registros</p></div>
-                <p className="text-sm font-bold text-orange-700">{money(metrics.pendingPayment)}</p>
-              </div>
-              <div className="flex items-center justify-between gap-3 border-b border-slate-100 pb-4">
-                <div><p className="text-sm font-medium text-slate-700">Pagado</p><p className="mt-1 text-xs text-slate-400">{metrics.counts.paid} registros</p></div>
-                <p className="text-sm font-bold text-emerald-700">{money(metrics.paid)}</p>
-              </div>
-              <div className="rounded-xl bg-blue-950 p-3 text-white">
-                <p className="text-xs font-medium text-blue-100">Gastos en la vista actual</p>
-                <p className="mt-1 text-2xl font-bold">{filtered.length}</p>
-                <p className="mt-1 text-xs text-blue-200">Usa los filtros para acotar el listado y los indicadores.</p>
-              </div>
-            </div>
-          </div>
-        </section>
+          </Panel>
+        </div>
 
-        <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-          <div className="mb-4 flex items-center justify-between">
-            <div>
-              <h2 className="text-base font-semibold text-slate-900">
-                Distribución por estado
-              </h2>
-              <p className="mt-1 text-xs text-slate-400">
-                Situación actual del conjunto filtrado.
-              </p>
-            </div>
-            <span className="text-sm font-medium text-slate-500">
-              {filtered.length} gastos
-            </span>
-          </div>
-
-          <div className="flex h-3 overflow-hidden rounded-full bg-slate-100">
+        <Panel
+          title="Distribución por estado"
+          description="Situación actual del conjunto filtrado."
+          actions={<span className="text-[13px] text-ink-muted tabular-nums">{filtered.length} gastos</span>}
+        >
+          <ul className="grid gap-x-6 gap-y-3 [grid-template-columns:repeat(auto-fit,minmax(min(220px,100%),1fr))]">
             {(Object.keys(STATUS_META) as ExpenseStatus[]).map((key) => {
-              const width = filtered.length
-                ? `${(metrics.counts[key] / filtered.length) * 100}%`
-                : "0%";
+              const share = filtered.length ? (metrics.counts[key] / filtered.length) * 100 : 0;
               return (
-                <div
-                  key={key}
-                  title={`${STATUS_META[key].label}: ${metrics.counts[key]}`}
-                  style={{ width }}
-                  className={`h-full ${STATUS_META[key].className.split(" ")[0]}`}
-                />
+                <li key={key} className="min-w-0">
+                  <div className="flex items-center justify-between gap-2">
+                    <ExpenseStatusBadge status={key} />
+                    <span className="text-[13px] text-ink tabular-nums">
+                      {metrics.counts[key]}
+                      <span className="ml-1.5 text-xs text-ink-muted">
+                        {share.toLocaleString("es-ES", { maximumFractionDigits: 0 })}%
+                      </span>
+                    </span>
+                  </div>
+                  <div className="mt-2 h-1.5 overflow-hidden rounded-sm bg-surface-3" aria-hidden="true">
+                    <div className="h-full rounded-sm" style={{ width: `${share}%`, background: "var(--m-chart-1)" }} />
+                  </div>
+                </li>
               );
             })}
-          </div>
-        </section>
+          </ul>
+        </Panel>
 
-        <section className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-sm shadow-slate-200/30">
-          <div className="flex items-center justify-between border-b border-slate-100 px-5 py-4">
-            <div>
-              <h2 className="text-base font-semibold text-slate-900">
-                Todos los gastos
-              </h2>
-              <p className="mt-1 text-xs text-slate-400">
-                Los gastos son exclusivamente internos de Modira y no forman
-                parte del área del cliente.
-              </p>
-            </div>
-            <div className="hidden items-center gap-2 text-xs text-slate-400 sm:flex">
-              <FileCheck2 size={15} />
-              Datos protegidos por RLS + RBAC
-            </div>
-          </div>
-
+        <Panel
+          title="Todos los gastos"
+          count={filtered.length}
+          description="Los gastos son exclusivamente internos de Modira y no forman parte del área del cliente."
+          flush
+          actions={
+            <span className="hidden items-center gap-1.5 text-xs text-ink-muted sm:flex">
+              <ShieldCheck className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+              Acceso según los permisos de tu rol
+            </span>
+          }
+          toolbar={
+            <>
+              <SearchField
+                value={search}
+                onChange={setSearch}
+                label="Buscar gastos"
+                placeholder="Buscar por número, descripción, proveedor, categoría o proyecto…"
+              />
+              <FilterSelect
+                label="Periodo"
+                value={period}
+                onChange={(value) => setPeriod(value as "month" | "quarter" | "year" | "all")}
+                options={[
+                  { value: "month", label: "Este mes" },
+                  { value: "quarter", label: "Este trimestre" },
+                  { value: "year", label: "Este año" },
+                  { value: "all", label: "Todo" },
+                ]}
+              />
+              <FilterSelect
+                label="Estado"
+                value={status}
+                onChange={(value) => setStatus(value as ExpenseStatus | "all")}
+                options={[
+                  { value: "all", label: "Todos los estados" },
+                  ...(Object.keys(STATUS_META) as ExpenseStatus[]).map((key) => ({
+                    value: key,
+                    label: STATUS_META[key].label,
+                  })),
+                ]}
+              />
+              <Button
+                type="button"
+                variant="secondary"
+                aria-expanded={showFilters}
+                aria-controls="expense-advanced-filters"
+                onClick={() => setShowFilters((value) => !value)}
+                className={cn(showFilters && "border-brand-line bg-brand-soft text-brand-ink")}
+              >
+                <Filter strokeWidth={1.75} aria-hidden="true" />
+                Filtros
+                <ChevronDown className={cn("h-4 w-4", showFilters && "rotate-180")} strokeWidth={1.75} aria-hidden="true" />
+              </Button>
+              {showFilters && (
+                <div id="expense-advanced-filters" className="flex basis-full flex-wrap items-center gap-2">
+                  <FilterSelect
+                    label="Tipo"
+                    value={type}
+                    onChange={(value) => setType(value as ExpenseType | "all")}
+                    options={[
+                      { value: "all", label: "Todos los tipos" },
+                      ...(Object.keys(TYPE_LABELS) as ExpenseType[]).map((key) => ({
+                        value: key,
+                        label: TYPE_LABELS[key],
+                      })),
+                    ]}
+                  />
+                  <FilterSelect
+                    label="Categoría"
+                    value={category}
+                    onChange={setCategory}
+                    options={[
+                      { value: "all", label: "Todas las categorías" },
+                      ...categories.map((item) => ({ value: item.id, label: item.name })),
+                    ]}
+                  />
+                  <FilterSelect
+                    label="Proveedor"
+                    value={supplier}
+                    onChange={setSupplier}
+                    options={[
+                      { value: "all", label: "Todos los proveedores" },
+                      ...suppliers.map((item) => ({ value: item.id, label: item.legal_name })),
+                    ]}
+                  />
+                  <FilterSelect
+                    label="Proyecto"
+                    value={project}
+                    onChange={setProject}
+                    options={[
+                      { value: "all", label: "Todos los proyectos" },
+                      ...projects.map((item) => ({ value: item.id, label: item.nombre })),
+                    ]}
+                  />
+                </div>
+              )}
+            </>
+          }
+        >
           {filtered.length === 0 ? (
-            <div className="flex min-h-[360px] flex-col items-center justify-center px-6 text-center">
-              <div className="rounded-2xl bg-slate-50 p-4 text-slate-400">
-                <ReceiptText size={28} />
-              </div>
-              <h3 className="mt-4 text-base font-semibold text-slate-900">
-                No hay gastos que mostrar
-              </h3>
-              <p className="mt-1 max-w-md text-sm text-slate-500">
-                Prueba a cambiar los filtros o crea un nuevo gasto si tu rol
-                dispone del permiso correspondiente.
-              </p>
-            </div>
+            expenses.length === 0 ? (
+              <EmptyState
+                icon={ReceiptText}
+                title="Todavía no hay gastos registrados"
+                description="Crea un nuevo gasto si tu rol dispone del permiso correspondiente."
+              />
+            ) : (
+              <EmptyState
+                icon={ReceiptText}
+                title="No hay gastos que mostrar"
+                description="Prueba a cambiar los filtros o crea un nuevo gasto si tu rol dispone del permiso correspondiente."
+              />
+            )
           ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[1120px] text-left">
-                <thead className="border-b border-slate-100 bg-[#F8FAFC]">
-                  <tr className="text-xs font-semibold uppercase tracking-wide text-slate-400">
-                    <th className="px-5 py-3">Fecha</th>
-                    <th className="px-5 py-3">Gasto</th>
-                    <th className="px-5 py-3">Proveedor</th>
-                    <th className="px-5 py-3">Categoría</th>
-                    <th className="px-5 py-3">Proyecto</th>
-                    <th className="px-5 py-3">Estado</th>
-                    <th className="px-5 py-3 text-right">Total</th>
-                    <th className="px-3 py-3" />
+            <TableScroll label="Listado de gastos" minWidth={1040}>
+              <table className={tableClasses.table}>
+                <thead className={tableClasses.thead}>
+                  <tr className={tableClasses.headRow}>
+                    <th scope="col" className={tableClasses.th}>Fecha</th>
+                    <th scope="col" className={tableClasses.th}>Gasto</th>
+                    <th scope="col" className={tableClasses.th}>Proveedor</th>
+                    <th scope="col" className={tableClasses.th}>Categoría</th>
+                    <th scope="col" className={tableClasses.th}>Proyecto</th>
+                    <th scope="col" className={tableClasses.th}>Estado</th>
+                    <th scope="col" className={cn(tableClasses.th, tableClasses.thNum)}>Total</th>
+                    <th scope="col" className={cn(tableClasses.th, "text-right")}>
+                      <span className="sr-only">Acciones</span>
+                    </th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100">
+                <tbody className={tableClasses.tbody}>
                   {filtered.map((expense) => (
                     <tr
                       key={expense.id}
-                      className="cursor-pointer transition-colors hover:bg-blue-50/40"
+                      className={tableClasses.rowLink}
+                      tabIndex={0}
+                      aria-label={`Ver detalle de ${expense.expense_number}`}
                       onClick={() => void openDetail(expense)}
+                      onKeyDown={(event) => {
+                        if (event.target !== event.currentTarget) return;
+                        if (event.key === "Enter" || event.key === " ") {
+                          event.preventDefault();
+                          void openDetail(expense);
+                        }
+                      }}
                     >
-                      <td className="whitespace-nowrap px-5 py-4 text-sm text-slate-600">
+                      <td className={cn(tableClasses.td, tableClasses.tdDate)}>
                         {dateLabel(expense.expense_date)}
                       </td>
-                      <td className="px-5 py-4">
-                        <p className="font-medium text-slate-900">
-                          {expense.expense_number}
-                        </p>
-                        <p className="mt-1 max-w-[280px] truncate text-xs text-slate-400">
+                      <td className={tableClasses.td}>
+                        <span className={tableClasses.tdRef}>{expense.expense_number}</span>
+                        <span className={cn(tableClasses.sub, "max-w-[280px] truncate")} title={expense.description}>
                           {expense.description}
-                        </p>
+                        </span>
                       </td>
-                      <td className="px-5 py-4 text-sm text-slate-600">
-                        {supplierMap.get(expense.supplier_id ?? "") ??
-                          "Sin proveedor"}
+                      <td className={cn(tableClasses.td, "text-ink-2")}>
+                        {supplierMap.get(expense.supplier_id ?? "") ?? "Sin proveedor"}
                       </td>
-                      <td className="px-5 py-4 text-sm text-slate-600">
-                        {categoryMap.get(expense.category_id ?? "") ??
-                          "Sin categoría"}
+                      <td className={cn(tableClasses.td, "text-ink-2")}>
+                        {categoryMap.get(expense.category_id ?? "") ?? "Sin categoría"}
                       </td>
-                      <td className="px-5 py-4 text-sm text-slate-600">
+                      <td className={cn(tableClasses.td, "text-ink-2")}>
                         {projectMap.get(expense.project_id ?? "") ?? "Interno"}
                       </td>
-                      <td className="px-5 py-4">
-                        <StatusBadge status={expense.status} />
+                      <td className={tableClasses.td}>
+                        <ExpenseStatusBadge status={expense.status} />
                       </td>
-                      <td className="whitespace-nowrap px-5 py-4 text-right text-sm font-semibold text-slate-900">
+                      <td className={cn(tableClasses.td, tableClasses.tdNum)}>
                         {money(expense.total_amount, expense.currency)}
                       </td>
-                      <td className="relative px-3 py-4">
-                        <button
+                      <td className={cn(tableClasses.td, tableClasses.tdActions)}>
+                        <Button
                           type="button"
+                          variant="ghost"
+                          size="icon-sm"
+                          aria-label={`Acciones de ${expense.expense_number}`}
+                          aria-haspopup="menu"
+                          aria-expanded={openMenu === expense.id}
                           onClick={(event) => {
                             event.stopPropagation();
-                            setOpenMenu(
-                              openMenu === expense.id ? null : expense.id,
+                            const rect = event.currentTarget.getBoundingClientRect();
+                            const right = Math.max(window.innerWidth - rect.right, 8);
+                            setMenuAnchor(
+                              window.innerHeight - rect.bottom < 380
+                                ? { bottom: window.innerHeight - rect.top + 4, right }
+                                : { top: rect.bottom + 4, right },
                             );
+                            setOpenMenu(openMenu === expense.id ? null : expense.id);
                           }}
-                          className="rounded-lg p-2 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
                         >
-                          <MoreHorizontal size={18} />
-                        </button>
+                          <MoreVertical strokeWidth={1.75} aria-hidden="true" />
+                        </Button>
 
                         {openMenu === expense.id && (
                           <div
+                            role="menu"
+                            aria-label={`Acciones de ${expense.expense_number}`}
                             onClick={(event) => event.stopPropagation()}
-                            className="absolute right-3 top-12 z-30 w-60 rounded-xl border border-slate-200 bg-white p-1.5 shadow-xl"
+                            onKeyDown={(event) => event.stopPropagation()}
+                            style={{
+                              top: menuAnchor?.top,
+                              bottom: menuAnchor?.bottom,
+                              right: menuAnchor?.right ?? 16,
+                            }}
+                            className="fixed z-[1000] max-h-[min(420px,calc(100dvh-16px))] w-60 overflow-y-auto rounded-[10px] border border-line-subtle bg-elevated p-1.5 text-left shadow-[var(--m-shadow-lg)]"
                           >
-                            <button
-                              onClick={() => void dispatchAction("view", expense)}
-                              className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm text-slate-700 hover:bg-slate-50"
-                            >
-                              <Eye size={15} />
+                            <button type="button" role="menuitem" onClick={() => void dispatchAction("view", expense)} className={menuItemClass}>
+                              <ChevronRight className="h-4 w-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
                               Ver detalle
                             </button>
 
-                            {can(PERMISSIONS.update) &&
-                              !["paid", "cancelled"].includes(expense.status) && (
-                                <button
-                                  onClick={() =>
-                                    void dispatchAction("edit", expense)
-                                  }
-                                  className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm text-slate-700 hover:bg-slate-50"
-                                >
-                                  <Pencil size={15} />
-                                  Editar
-                                </button>
-                              )}
+                            {can(PERMISSIONS.update) && !["paid", "cancelled"].includes(expense.status) && (
+                              <button type="button" role="menuitem" onClick={() => void dispatchAction("edit", expense)} className={menuItemClass}>
+                                <Pencil className="h-4 w-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
+                                Editar
+                              </button>
+                            )}
 
-                            {can(PERMISSIONS.update) &&
-                              expense.status === "draft" && (
-                                <button
-                                  onClick={() => void submitForReview(expense)}
-                                  className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm text-slate-700 hover:bg-slate-50"
-                                >
-                                  <FileCheck2 size={15} />
-                                  Registrar gasto
-                                </button>
-                              )}
+                            {can(PERMISSIONS.update) && expense.status === "draft" && (
+                              <button type="button" role="menuitem" onClick={() => void submitForReview(expense)} className={menuItemClass}>
+                                <Send className="h-4 w-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
+                                Registrar gasto
+                              </button>
+                            )}
 
-                            {can(PERMISSIONS.approve) &&
-                              expense.status === "pending_review" && (
-                                <>
-                                  <button
-                                    onClick={() =>
-                                      void dispatchAction("approve", expense)
-                                    }
-                                    className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm text-slate-700 hover:bg-slate-50"
-                                  >
-                                    <Check size={15} />
-                                    Aprobar
-                                  </button>
-                                  <button
-                                    onClick={() =>
-                                      void dispatchAction("reject", expense)
-                                    }
-                                    className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm text-slate-700 hover:bg-slate-50"
-                                  >
-                                    <X size={15} />
-                                    Rechazar
-                                  </button>
-                                </>
-                              )}
-
-                            {can(PERMISSIONS.pay) &&
-                              ["pending_payment", "partially_paid"].includes(
-                                expense.status,
-                              ) && (
-                                <button
-                                  onClick={() =>
-                                    void dispatchAction(
-                                      "pending_payment",
-                                      expense,
-                                    )
-                                  }
-                                  className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm text-slate-700 hover:bg-slate-50"
-                                >
-                                  <WalletCards size={15} />
-                                  Gestionar pagos
+                            {can(PERMISSIONS.approve) && expense.status === "pending_review" && (
+                              <>
+                                <button type="button" role="menuitem" onClick={() => void dispatchAction("approve", expense)} className={menuItemClass}>
+                                  <Check className="h-4 w-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
+                                  Aprobar
                                 </button>
-                              )}
+                                <button type="button" role="menuitem" onClick={() => void dispatchAction("reject", expense)} className={menuItemClass}>
+                                  <X className="h-4 w-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
+                                  Rechazar
+                                </button>
+                              </>
+                            )}
+
+                            {can(PERMISSIONS.pay) && ["pending_payment", "partially_paid"].includes(expense.status) && (
+                              <button type="button" role="menuitem" onClick={() => void dispatchAction("pending_payment", expense)} className={menuItemClass}>
+                                <WalletCards className="h-4 w-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
+                                Gestionar pagos
+                              </button>
+                            )}
 
                             {can(PERMISSIONS.documents) && (
-                              <button
-                                onClick={() =>
-                                  void dispatchAction("documents", expense)
-                                }
-                                className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm text-slate-700 hover:bg-slate-50"
-                              >
-                                <Paperclip size={15} />
+                              <button type="button" role="menuitem" onClick={() => void dispatchAction("documents", expense)} className={menuItemClass}>
+                                <Paperclip className="h-4 w-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
                                 Documentos
                               </button>
                             )}
 
                             {can(PERMISSIONS.allocate) && (
-                              <button
-                                onClick={() =>
-                                  void dispatchAction("allocation", expense)
-                                }
-                                className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm text-slate-700 hover:bg-slate-50"
-                              >
-                                <ReceiptText size={15} />
+                              <button type="button" role="menuitem" onClick={() => void dispatchAction("allocation", expense)} className={menuItemClass}>
+                                <ReceiptText className="h-4 w-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
                                 Imputación
                               </button>
                             )}
 
-                            <button
-                              onClick={() =>
-                                void dispatchAction("history", expense)
-                              }
-                              className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm text-slate-700 hover:bg-slate-50"
-                            >
-                              <History size={15} />
+                            <button type="button" role="menuitem" onClick={() => void dispatchAction("history", expense)} className={menuItemClass}>
+                              <History className="h-4 w-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
                               Historial
                             </button>
 
-                            {can(PERMISSIONS.update) &&
-                              !["paid", "cancelled"].includes(expense.status) && (
-                                <button
-                                  onClick={() => void cancelExpense(expense)}
-                                  className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm text-orange-700 hover:bg-orange-50"
-                                >
-                                  <X size={15} />
-                                  Cancelar gasto
-                                </button>
-                              )}
+                            {can(PERMISSIONS.update) && !["paid", "cancelled"].includes(expense.status) && (
+                              <button type="button" role="menuitem" onClick={() => void cancelExpense(expense)} className={cn(menuItemClass, "text-warning hover:bg-warning-bg hover:text-warning")}>
+                                <X className="h-4 w-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
+                                Cancelar gasto
+                              </button>
+                            )}
 
-                            {can(PERMISSIONS.delete) &&
-                              expense.status === "draft" && (
-                                <button
-                                  onClick={() =>
-                                    void dispatchAction("delete", expense)
-                                  }
-                                  className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm text-red-600 hover:bg-red-50"
-                                >
-                                  <Trash2 size={15} />
-                                  Eliminar
-                                </button>
-                              )}
+                            {can(PERMISSIONS.delete) && expense.status === "draft" && (
+                              <button type="button" role="menuitem" onClick={() => void dispatchAction("delete", expense)} className={cn(menuItemClass, "text-danger hover:bg-danger-bg hover:text-danger")}>
+                                <Trash2 className="h-4 w-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
+                                Eliminar
+                              </button>
+                            )}
                           </div>
                         )}
                       </td>
@@ -2643,9 +2599,9 @@ export default function Expenses({ onAction }: Props) {
                   ))}
                 </tbody>
               </table>
-            </div>
+            </TableScroll>
           )}
-        </section>
+        </Panel>
 
         {showRecurringEditor && (
           <Modal
@@ -2653,11 +2609,11 @@ export default function Expenses({ onAction }: Props) {
             onClose={() => !busy && setShowRecurringEditor(false)}
             wide
           >
-            <div className="p-6">
-              <div className="mb-5 rounded-xl border border-blue-100 bg-blue-50/70 p-4 text-sm text-blue-900">
+            <div className="flex flex-col gap-5 p-6">
+              <InlineAlert tone="brand">
                 Esta configuración genera previsiones, no gastos reales. La aprobación solo será necesaria si alguna regla activa de dirección lo exige.
-              </div>
-              <div className="grid gap-4 md:grid-cols-2">
+              </InlineAlert>
+              <div className="grid items-start gap-x-4 gap-y-5 md:grid-cols-2">
                 <div className="md:col-span-2">
                   <Field label="Descripción" required>
                     <input value={recurringForm.description} onChange={(event) => setRecurringForm((current) => ({ ...current, description: event.target.value }))} maxLength={5000} className={inputClass} placeholder="Ej. Licencia de software, alquiler, asesoría…" />
@@ -2716,19 +2672,21 @@ export default function Expenses({ onAction }: Props) {
                 <Field label="Retenciones totales (€)">
                   <input type="number" min="0" step="0.01" value={recurringForm.total_withholding} onChange={(event) => setRecurringForm((current) => ({ ...current, total_withholding: event.target.value }))} className={inputClass} />
                 </Field>
-                <div className="md:col-span-2 rounded-xl bg-slate-50 p-4">
-                  <p className="text-xs font-medium text-slate-500">Importe previsto por ocurrencia</p>
-                  <p className="mt-1 text-2xl font-bold text-slate-950">{money(Math.max(Number(recurringForm.subtotal || 0) + Number(recurringForm.total_tax || 0) - Number(recurringForm.total_withholding || 0), 0), /^[A-Z]{3}$/.test(recurringForm.currency) ? recurringForm.currency : "EUR")}</p>
-                  <p className="mt-1 text-xs text-slate-500">La configuración guarda importes fiscales agregados; las previsiones no sustituyen a las líneas fiscales del gasto real.</p>
+                <div className={cn(nestedBlockClass, "p-4 md:col-span-2")}>
+                  <p className="m-label text-ink-muted">Importe previsto por ocurrencia</p>
+                  <p className="m-num-md mt-1.5 text-ink">{money(Math.max(Number(recurringForm.subtotal || 0) + Number(recurringForm.total_tax || 0) - Number(recurringForm.total_withholding || 0), 0), /^[A-Z]{3}$/.test(recurringForm.currency) ? recurringForm.currency : "EUR")}</p>
+                  <p className="mt-1 text-xs text-ink-muted">La configuración guarda importes fiscales agregados; las previsiones no sustituyen a las líneas fiscales del gasto real.</p>
                 </div>
               </div>
             </div>
-            <div className="flex items-center justify-end gap-2 border-t border-slate-100 px-6 py-4">
-              <button type="button" disabled={busy} onClick={() => setShowRecurringEditor(false)} className="h-10 rounded-xl border border-slate-200 bg-white px-4 text-sm font-medium text-slate-700 hover:bg-slate-50">Cancelar</button>
-              <button type="button" disabled={busy} onClick={() => void saveRecurringTemplate()} className="inline-flex h-10 items-center gap-2 rounded-xl bg-blue-950 px-4 text-sm font-semibold text-white hover:bg-blue-900 disabled:opacity-60">
-                {busy && <Loader2 size={16} className="animate-spin" />}
+            <div className={dialogFooterClass}>
+              <Button type="button" variant="secondary" disabled={busy} onClick={() => setShowRecurringEditor(false)}>
+                Cancelar
+              </Button>
+              <Button type="button" disabled={busy} aria-busy={busy} onClick={() => void saveRecurringTemplate()}>
+                {busy && <Loader2 className="animate-spin" aria-hidden="true" />}
                 {editingRecurring ? "Guardar cambios" : "Crear recurrencia"}
-              </button>
+              </Button>
             </div>
           </Modal>
         )}
@@ -2739,7 +2697,7 @@ export default function Expenses({ onAction }: Props) {
             onClose={() => !busy && setEditorMode(null)}
             wide
           >
-            <div className="grid gap-5 p-6 md:grid-cols-2">
+            <div className="grid items-start gap-x-4 gap-y-5 p-6 md:grid-cols-2">
               <Field label="Fecha" required>
                 <input
                   type="date"
@@ -2778,7 +2736,7 @@ export default function Expenses({ onAction }: Props) {
                       setForm((x) => ({ ...x, description: e.target.value }))
                     }
                     rows={4}
-                    className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800 outline-none focus:border-slate-400 focus:ring-2 focus:ring-slate-100"
+                    className={textareaClass}
                     placeholder="Describe el gasto…"
                   />
                 </Field>
@@ -2900,24 +2858,14 @@ export default function Expenses({ onAction }: Props) {
               )}
             </div>
 
-            <div className="flex items-center justify-end gap-2 border-t border-slate-100 px-6 py-4">
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => setEditorMode(null)}
-                className="h-10 rounded-xl border border-slate-200 bg-white px-4 text-sm font-medium text-slate-700 hover:bg-slate-50"
-              >
+            <div className={dialogFooterClass}>
+              <Button type="button" variant="secondary" disabled={busy} onClick={() => setEditorMode(null)}>
                 Cancelar
-              </button>
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => void saveExpense()}
-                className="inline-flex h-10 items-center gap-2 rounded-xl bg-blue-950 px-4 text-sm font-semibold text-white transition hover:bg-blue-900 disabled:opacity-60"
-              >
-                {busy && <Loader2 size={16} className="animate-spin" />}
+              </Button>
+              <Button type="button" disabled={busy} aria-busy={busy} onClick={() => void saveExpense()}>
+                {busy && <Loader2 className="animate-spin" aria-hidden="true" />}
                 {editorMode === "create" ? "Crear gasto" : "Guardar cambios"}
-              </button>
+              </Button>
             </div>
           </Modal>
         )}
@@ -2929,70 +2877,45 @@ export default function Expenses({ onAction }: Props) {
             wide
           >
             <div className="grid gap-6 p-6 md:grid-cols-2">
-              <div className="space-y-4">
-                <div className="flex items-center gap-3">
-                  <StatusBadge status={selected.status} />
-                  <span className="text-xs text-slate-400">
+              <div className="flex min-w-0 flex-col gap-4">
+                <div className="flex flex-wrap items-center gap-3">
+                  <ExpenseStatusBadge status={selected.status} />
+                  <span className="text-xs text-ink-muted">
                     Actualizado {dateTimeLabel(selected.updated_at)}
                   </span>
                 </div>
                 <Detail label="Fecha" value={dateLabel(selected.expense_date)} />
-                <Detail
-                  label="Tipo"
-                  value={TYPE_LABELS[selected.expense_type]}
-                />
+                <Detail label="Tipo" value={TYPE_LABELS[selected.expense_type]} />
                 <Detail
                   label="Proveedor"
-                  value={
-                    supplierMap.get(selected.supplier_id ?? "") ??
-                    "Sin proveedor"
-                  }
+                  value={supplierMap.get(selected.supplier_id ?? "") ?? "Sin proveedor"}
                 />
                 <Detail
                   label="Categoría"
-                  value={
-                    categoryMap.get(selected.category_id ?? "") ??
-                    "Sin categoría"
-                  }
+                  value={categoryMap.get(selected.category_id ?? "") ?? "Sin categoría"}
                 />
                 <Detail
                   label="Proyecto"
-                  value={
-                    projectMap.get(selected.project_id ?? "") ??
-                    "Gasto interno"
-                  }
+                  value={projectMap.get(selected.project_id ?? "") ?? "Gasto interno"}
                 />
-                <div>
-                  <p className="text-xs font-medium text-slate-400">
-                    Descripción
-                  </p>
-                  <p className="mt-1 whitespace-pre-wrap text-sm text-slate-700">
+                <div className="min-w-0">
+                  <p className="m-label text-ink-muted">Descripción</p>
+                  <p className="mt-1 whitespace-pre-wrap break-words text-sm text-ink-2">
                     {selected.description}
                   </p>
                 </div>
               </div>
 
-              <div className="rounded-2xl border border-slate-200 bg-slate-50 p-5">
-                <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">
-                  Resumen fiscal
-                </p>
-                <div className="mt-4 space-y-3">
-                  <Line
-                    label="Base imponible"
-                    value={money(selected.subtotal, selected.currency)}
-                  />
-                  <Line
-                    label="Impuestos"
-                    value={money(selected.total_tax, selected.currency)}
-                  />
+              <div className={cn(nestedBlockClass, "self-start p-5")}>
+                <p className="m-label text-ink-muted">Resumen fiscal</p>
+                <div className="mt-4 flex flex-col gap-3">
+                  <Line label="Base imponible" value={money(selected.subtotal, selected.currency)} />
+                  <Line label="Impuestos" value={money(selected.total_tax, selected.currency)} />
                   <Line
                     label="Retenciones"
-                    value={money(
-                      selected.total_withholding,
-                      selected.currency,
-                    )}
+                    value={money(selected.total_withholding, selected.currency)}
                   />
-                  <div className="border-t border-slate-200 pt-3">
+                  <div className="border-t border-line-subtle pt-3">
                     <Line
                       label="Total"
                       value={money(selected.total_amount, selected.currency)}
@@ -3003,252 +2926,206 @@ export default function Expenses({ onAction }: Props) {
               </div>
             </div>
 
-            <div className="border-t border-slate-100 p-6">
+            <div className="flex flex-col gap-3 border-t border-line-subtle p-6">
               {selected.status === "draft" && can(PERMISSIONS.update) && (
-                <p className="mb-3 rounded-xl border border-blue-100 bg-blue-50 px-4 py-3 text-sm text-blue-900">
+                <InlineAlert tone="brand">
                   Al registrar el gasto se aplicará automáticamente la regla de Dirección: si el importe total alcanza el límite aplicable, quedará pendiente de aprobación; si no lo alcanza o no hay una regla activa, pasará directamente a pendiente de pago. No necesita aceptación manual en ese caso.
-                </p>
+                </InlineAlert>
               )}
-              <div className="flex flex-wrap gap-2">
-                {can(PERMISSIONS.update) &&
-                  selected.status === "draft" && (
-                    <button
-                      onClick={() => void submitForReview(selected)}
-                      className="inline-flex h-10 items-center gap-2 rounded-xl bg-slate-900 px-4 text-sm font-semibold text-white"
-                    >
-                      <FileCheck2 size={16} />
-                      Registrar gasto
-                    </button>
-                  )}
+              <div className="flex flex-wrap gap-2.5">
+                {can(PERMISSIONS.update) && selected.status === "draft" && (
+                  <Button type="button" onClick={() => void submitForReview(selected)}>
+                    <Send strokeWidth={1.75} aria-hidden="true" />
+                    Registrar gasto
+                  </Button>
+                )}
 
-                {can(PERMISSIONS.update) &&
-                  !["paid", "cancelled"].includes(selected.status) && (
-                    <button
-                      onClick={() => openEdit(selected)}
-                      className="inline-flex h-10 items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 text-sm font-medium text-slate-700"
-                    >
-                      <Pencil size={16} />
-                      Editar
-                    </button>
-                  )}
+                {can(PERMISSIONS.update) && !["paid", "cancelled"].includes(selected.status) && (
+                  <Button type="button" variant="secondary" onClick={() => openEdit(selected)}>
+                    <Pencil strokeWidth={1.75} aria-hidden="true" />
+                    Editar
+                  </Button>
+                )}
 
-                {can(PERMISSIONS.approve) &&
-                  selected.status === "pending_review" && (
-                    <>
-                      <button
-                        onClick={() => void approveExpense(selected)}
-                        className="inline-flex h-10 items-center gap-2 rounded-xl bg-emerald-600 px-4 text-sm font-semibold text-white"
-                      >
-                        <Check size={16} />
-                        Aprobar
-                      </button>
-                      <button
-                        onClick={() => void rejectExpense(selected)}
-                        className="inline-flex h-10 items-center gap-2 rounded-xl border border-red-200 bg-white px-4 text-sm font-medium text-red-600"
-                      >
-                        <X size={16} />
-                        Rechazar
-                      </button>
-                    </>
-                  )}
+                {can(PERMISSIONS.approve) && selected.status === "pending_review" && (
+                  <>
+                    <Button type="button" onClick={() => void approveExpense(selected)}>
+                      <Check strokeWidth={1.75} aria-hidden="true" />
+                      Aprobar
+                    </Button>
+                    <Button type="button" variant="destructiveSoft" onClick={() => void rejectExpense(selected)}>
+                      <X strokeWidth={1.75} aria-hidden="true" />
+                      Rechazar
+                    </Button>
+                  </>
+                )}
 
-                {can(PERMISSIONS.pay) &&
-                  ["pending_payment", "partially_paid"].includes(
-                    selected.status,
-                  ) && (
-                    <button
-                      onClick={() => void openPanel("payments", selected)}
-                      className="inline-flex h-10 items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 text-sm font-medium text-slate-700"
-                    >
-                      <WalletCards size={16} />
-                      Pagos
-                    </button>
-                  )}
+                {can(PERMISSIONS.pay) && ["pending_payment", "partially_paid"].includes(selected.status) && (
+                  <Button type="button" variant="secondary" onClick={() => void openPanel("payments", selected)}>
+                    <WalletCards strokeWidth={1.75} aria-hidden="true" />
+                    Pagos
+                  </Button>
+                )}
 
                 {can(PERMISSIONS.documents) && (
-                  <button
-                    onClick={() => void openPanel("documents", selected)}
-                    className="inline-flex h-10 items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 text-sm font-medium text-slate-700"
-                  >
-                    <Paperclip size={16} />
+                  <Button type="button" variant="secondary" onClick={() => void openPanel("documents", selected)}>
+                    <Paperclip strokeWidth={1.75} aria-hidden="true" />
                     Documentos
-                  </button>
+                  </Button>
                 )}
 
                 {can(PERMISSIONS.allocate) && (
-                  <button
-                    onClick={() => void openPanel("allocation", selected)}
-                    className="inline-flex h-10 items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 text-sm font-medium text-slate-700"
-                  >
-                    <ReceiptText size={16} />
+                  <Button type="button" variant="secondary" onClick={() => void openPanel("allocation", selected)}>
+                    <ReceiptText strokeWidth={1.75} aria-hidden="true" />
                     Imputación
-                  </button>
+                  </Button>
                 )}
 
-                <button
-                  onClick={() => void openPanel("history", selected)}
-                  className="inline-flex h-10 items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 text-sm font-medium text-slate-700"
-                >
-                  <History size={16} />
+                <Button type="button" variant="secondary" onClick={() => void openPanel("history", selected)}>
+                  <History strokeWidth={1.75} aria-hidden="true" />
                   Historial
-                </button>
+                </Button>
 
-                {can(PERMISSIONS.update) &&
-                  !["paid", "cancelled"].includes(selected.status) && (
-                    <button
-                      onClick={() => void cancelExpense(selected)}
-                      className="inline-flex h-10 items-center gap-2 rounded-xl border border-orange-200 bg-white px-4 text-sm font-medium text-orange-700"
-                    >
-                      <X size={16} />
-                      Cancelar
-                    </button>
-                  )}
+                {can(PERMISSIONS.update) && !["paid", "cancelled"].includes(selected.status) && (
+                  <Button type="button" variant="secondary" onClick={() => void cancelExpense(selected)}>
+                    <X strokeWidth={1.75} aria-hidden="true" />
+                    Cancelar
+                  </Button>
+                )}
 
                 {can(PERMISSIONS.delete) && selected.status === "draft" && (
-                  <button
-                    onClick={() => void deleteExpense(selected)}
-                    className="inline-flex h-10 items-center gap-2 rounded-xl border border-red-200 bg-white px-4 text-sm font-medium text-red-600"
-                  >
-                    <Trash2 size={16} />
+                  <Button type="button" variant="destructiveSoft" onClick={() => void deleteExpense(selected)}>
+                    <Trash2 strokeWidth={1.75} aria-hidden="true" />
                     Eliminar
-                  </button>
+                  </Button>
                 )}
               </div>
             </div>
 
-            {can(PERMISSIONS.update) &&
-              !["paid", "cancelled"].includes(selected.status) && (
-                <div className="border-t border-slate-100 p-6">
-                  <div className="mb-4 flex items-center justify-between">
-                    <div>
-                      <h3 className="font-semibold text-slate-900">
-                        Desglose de impuestos y retenciones
-                      </h3>
-                      <p className="mt-1 max-w-3xl text-sm text-slate-500">
-                        Este apartado sirve para detallar el IVA, las retenciones u otros impuestos de la factura, indicando su porcentaje, base e importe deducible. Cada línea actualiza el resumen fiscal y el total del gasto. Si la factura incluye impuestos o retenciones, añádelos aquí para que el total sea correcto; déjalo vacío solo si no hay ninguno que registrar.
-                      </p>
-                    </div>
-                  </div>
+            {can(PERMISSIONS.update) && !["paid", "cancelled"].includes(selected.status) && (
+              <div className="border-t border-line-subtle p-6">
+                <div className="mb-4">
+                  <h3 className="m-h3 text-ink">Desglose de impuestos y retenciones</h3>
+                  <p className="mt-1 max-w-[80ch] text-[13px] leading-[18px] text-ink-muted">
+                    Este apartado sirve para detallar el IVA, las retenciones u otros impuestos de la factura, indicando su porcentaje, base e importe deducible. Cada línea actualiza el resumen fiscal y el total del gasto. Si la factura incluye impuestos o retenciones, añádelos aquí para que el total sea correcto; déjalo vacío solo si no hay ninguno que registrar.
+                  </p>
+                </div>
 
-                  <div className="overflow-x-auto rounded-xl border border-slate-200">
-                    <table className="w-full min-w-[760px] text-sm">
-                      <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-400">
-                        <tr>
-                          <th className="px-4 py-3 text-left">Tipo</th>
-                          <th className="px-4 py-3 text-right">%</th>
-                          <th className="px-4 py-3 text-right">Base</th>
-                          <th className="px-4 py-3 text-right">Importe</th>
-                          <th className="px-4 py-3 text-right">Deducible</th>
-                          <th className="px-4 py-3" />
+                <div className="overflow-hidden rounded-lg border border-line-subtle">
+                  <TableScroll label="Desglose de impuestos" minWidth={680} stickyFirst={false}>
+                    <table className={tableClasses.table}>
+                      <thead className={tableClasses.thead}>
+                        <tr className={tableClasses.headRow}>
+                          <th scope="col" className={tableClasses.th}>Tipo</th>
+                          <th scope="col" className={cn(tableClasses.th, tableClasses.thNum)}>%</th>
+                          <th scope="col" className={cn(tableClasses.th, tableClasses.thNum)}>Base</th>
+                          <th scope="col" className={cn(tableClasses.th, tableClasses.thNum)}>Importe</th>
+                          <th scope="col" className={cn(tableClasses.th, tableClasses.thNum)}>Deducible</th>
+                          <th scope="col" className={cn(tableClasses.th, "text-right")}>
+                            <span className="sr-only">Acciones</span>
+                          </th>
                         </tr>
                       </thead>
-                      <tbody className="divide-y divide-slate-100">
+                      <tbody className={tableClasses.tbody}>
                         {taxLines.map((line) => (
-                          <tr key={line.id}>
-                            <td className="px-4 py-3">
-                              {TAX_LABELS[line.tax_type]}
-                            </td>
-                            <td className="px-4 py-3 text-right">
-                              {line.tax_rate}%
-                            </td>
-                            <td className="px-4 py-3 text-right">
-                              {money(line.taxable_base, selected.currency)}
-                            </td>
-                            <td className="px-4 py-3 text-right">
-                              {money(line.tax_amount, selected.currency)}
-                            </td>
-                            <td className="px-4 py-3 text-right">
-                              {money(line.deductible_amount, selected.currency)}
-                            </td>
-                            <td className="px-4 py-3 text-right">
-                              <button
+                          <tr key={line.id} className={tableClasses.row}>
+                            <td className={tableClasses.td}>{TAX_LABELS[line.tax_type]}</td>
+                            <td className={cn(tableClasses.td, tableClasses.tdNum)}>{line.tax_rate}%</td>
+                            <td className={cn(tableClasses.td, tableClasses.tdNum)}>{money(line.taxable_base, selected.currency)}</td>
+                            <td className={cn(tableClasses.td, tableClasses.tdNum)}>{money(line.tax_amount, selected.currency)}</td>
+                            <td className={cn(tableClasses.td, tableClasses.tdNum)}>{money(line.deductible_amount, selected.currency)}</td>
+                            <td className={cn(tableClasses.td, tableClasses.tdActions)}>
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                size="icon-sm"
                                 onClick={() => void deleteTaxLine(line)}
-                                className="rounded-lg p-2 text-red-500 hover:bg-red-50"
+                                aria-label={`Eliminar línea de ${TAX_LABELS[line.tax_type]}`}
+                                className="text-danger hover:bg-danger-bg hover:text-danger"
                               >
-                                <Trash2 size={15} />
-                              </button>
+                                <Trash2 strokeWidth={1.75} aria-hidden="true" />
+                              </Button>
                             </td>
                           </tr>
                         ))}
                         {taxLines.length === 0 && (
                           <tr>
-                            <td
-                              colSpan={6}
-                              className="px-4 py-6 text-center text-slate-400"
-                            >
+                            <td colSpan={6} className={cn(tableClasses.td, "py-6 text-center text-ink-muted")}>
                               No hay impuestos ni retenciones desglosados. Puedes añadirlos aquí si necesitas ese detalle.
                             </td>
                           </tr>
                         )}
                       </tbody>
                     </table>
-                  </div>
-
-                  <div className="mt-4 grid gap-3 md:grid-cols-5">
-                    <select
-                      value={taxForm.tax_type}
-                      onChange={(e) =>
-                        setTaxForm((x) => ({
-                          ...x,
-                          tax_type: e.target.value as TaxLine["tax_type"],
-                        }))
-                      }
-                      className={selectClass}
-                    >
-                      <option value="vat">IVA</option>
-                      <option value="withholding">Retención</option>
-                      <option value="other">Otro</option>
-                    </select>
-                    <input
-                      type="number"
-                      min="0"
-                      max="100"
-                      step="0.0001"
-                      value={taxForm.tax_rate}
-                      onChange={(e) =>
-                        setTaxForm((x) => ({ ...x, tax_rate: e.target.value }))
-                      }
-                      className={inputClass}
-                      placeholder="%"
-                    />
-                    <input
-                      type="number"
-                      min="0"
-                      step="0.01"
-                      value={taxForm.taxable_base}
-                      onChange={(e) =>
-                        setTaxForm((x) => ({
-                          ...x,
-                          taxable_base: e.target.value,
-                        }))
-                      }
-                      className={inputClass}
-                      placeholder="Base"
-                    />
-                    <input
-                      type="number"
-                      min="0"
-                      step="0.01"
-                      value={taxForm.tax_amount}
-                      onChange={(e) =>
-                        setTaxForm((x) => ({
-                          ...x,
-                          tax_amount: e.target.value,
-                        }))
-                      }
-                      className={inputClass}
-                      placeholder="Importe"
-                    />
-                    <button
-                      onClick={() => void addTaxLine()}
-                      className="inline-flex h-10 items-center justify-center gap-2 rounded-xl bg-slate-900 px-4 text-sm font-semibold text-white"
-                    >
-                      <Plus size={15} />
-                      Añadir impuesto
-                    </button>
-                  </div>
+                  </TableScroll>
                 </div>
-              )}
+
+                <div className="mt-4 grid items-start gap-3 sm:grid-cols-2 md:grid-cols-5">
+                  <select
+                    value={taxForm.tax_type}
+                    onChange={(e) =>
+                      setTaxForm((x) => ({
+                        ...x,
+                        tax_type: e.target.value as TaxLine["tax_type"],
+                      }))
+                    }
+                    className={selectClass}
+                    aria-label="Tipo de impuesto"
+                  >
+                    <option value="vat">IVA</option>
+                    <option value="withholding">Retención</option>
+                    <option value="other">Otro</option>
+                  </select>
+                  <input
+                    type="number"
+                    min="0"
+                    max="100"
+                    step="0.0001"
+                    value={taxForm.tax_rate}
+                    onChange={(e) =>
+                      setTaxForm((x) => ({ ...x, tax_rate: e.target.value }))
+                    }
+                    className={inputClass}
+                    placeholder="%"
+                    aria-label="Porcentaje"
+                  />
+                  <input
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    value={taxForm.taxable_base}
+                    onChange={(e) =>
+                      setTaxForm((x) => ({
+                        ...x,
+                        taxable_base: e.target.value,
+                      }))
+                    }
+                    className={inputClass}
+                    placeholder="Base"
+                    aria-label="Base imponible"
+                  />
+                  <input
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    value={taxForm.tax_amount}
+                    onChange={(e) =>
+                      setTaxForm((x) => ({
+                        ...x,
+                        tax_amount: e.target.value,
+                      }))
+                    }
+                    className={inputClass}
+                    placeholder="Importe"
+                    aria-label="Importe del impuesto"
+                  />
+                  <Button type="button" variant="secondary" onClick={() => void addTaxLine()}>
+                    <Plus strokeWidth={1.75} aria-hidden="true" />
+                    Añadir impuesto
+                  </Button>
+                </div>
+              </div>
+            )}
           </Modal>
         )}
 
@@ -3258,12 +3135,11 @@ export default function Expenses({ onAction }: Props) {
             onClose={() => setPanel(null)}
             wide
           >
-            <div className="p-6">
-              <div className="mb-6 grid gap-4 md:grid-cols-3">
+            <div className="flex flex-col gap-6 p-6">
+              <StatGrid label="Resumen de pagos">
                 <StatCard
                   label="Total del gasto"
                   value={money(selected.total_amount, selected.currency)}
-                  icon={<ReceiptText size={19} />}
                 />
                 <StatCard
                   label="Pagos registrados"
@@ -3273,7 +3149,6 @@ export default function Expenses({ onAction }: Props) {
                       .reduce((s, x) => s + Number(x.amount), 0),
                     selected.currency,
                   )}
-                  icon={<WalletCards size={19} />}
                 />
                 <StatCard
                   label="Pendiente"
@@ -3287,19 +3162,14 @@ export default function Expenses({ onAction }: Props) {
                     ),
                     selected.currency,
                   )}
-                  icon={<Clock3 size={19} />}
                 />
-              </div>
+              </StatGrid>
 
               {can(PERMISSIONS.pay) &&
-                ["pending_payment", "partially_paid"].includes(
-                  selected.status,
-                ) && (
-                  <div className="mb-6 rounded-2xl border border-slate-200 bg-slate-50 p-5">
-                    <h3 className="font-semibold text-slate-900">
-                      Registrar pago
-                    </h3>
-                    <div className="mt-4 grid gap-3 md:grid-cols-4">
+                ["pending_payment", "partially_paid"].includes(selected.status) && (
+                  <div className={cn(nestedBlockClass, "p-5")}>
+                    <h3 className="m-h3 text-ink">Registrar pago</h3>
+                    <div className="mt-4 grid items-start gap-3 sm:grid-cols-2 md:grid-cols-4">
                       <input
                         type="number"
                         min="0.01"
@@ -3313,6 +3183,7 @@ export default function Expenses({ onAction }: Props) {
                         }
                         className={inputClass}
                         placeholder="Importe"
+                        aria-label="Importe del pago"
                       />
                       <input
                         type="datetime-local"
@@ -3324,6 +3195,7 @@ export default function Expenses({ onAction }: Props) {
                           }))
                         }
                         className={inputClass}
+                        aria-label="Fecha del pago"
                       />
                       <select
                         value={paymentForm.payment_method}
@@ -3335,6 +3207,7 @@ export default function Expenses({ onAction }: Props) {
                           }))
                         }
                         className={selectClass}
+                        aria-label="Método de pago"
                       >
                         {(
                           Object.keys(PAYMENT_LABELS) as ExpensePayment["payment_method"][]
@@ -3354,79 +3227,77 @@ export default function Expenses({ onAction }: Props) {
                         }
                         className={inputClass}
                         placeholder="Referencia"
+                        aria-label="Referencia del pago"
                       />
                     </div>
-                    <button
-                      onClick={() => void createPayment()}
-                      className="mt-3 inline-flex h-10 items-center gap-2 rounded-xl bg-slate-900 px-4 text-sm font-semibold text-white"
-                    >
-                      <Plus size={15} />
-                      Registrar pago
-                    </button>
+                    <div className="mt-4 flex justify-end">
+                      <Button type="button" onClick={() => void createPayment()}>
+                        <Plus strokeWidth={1.75} aria-hidden="true" />
+                        Registrar pago
+                      </Button>
+                    </div>
                   </div>
                 )}
 
-              <div className="overflow-x-auto rounded-xl border border-slate-200">
-                <table className="w-full min-w-[800px] text-sm">
-                  <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-400">
-                    <tr>
-                      <th className="px-4 py-3 text-left">Fecha</th>
-                      <th className="px-4 py-3 text-left">Método</th>
-                      <th className="px-4 py-3 text-left">Referencia</th>
-                      <th className="px-4 py-3 text-right">Importe</th>
-                      <th className="px-4 py-3 text-left">Estado</th>
-                      <th className="px-4 py-3" />
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100">
-                    {payments.map((payment) => (
-                      <tr key={payment.id}>
-                        <td className="px-4 py-3">
-                          {dateTimeLabel(payment.payment_date)}
-                        </td>
-                        <td className="px-4 py-3">
-                          {PAYMENT_LABELS[payment.payment_method]}
-                        </td>
-                        <td className="px-4 py-3 text-slate-500">
-                          {payment.reference || "—"}
-                        </td>
-                        <td className="px-4 py-3 text-right font-medium">
-                          {money(payment.amount, selected.currency)}
-                        </td>
-                        <td className="px-4 py-3">{payment.status}</td>
-                        <td className="px-4 py-3 text-right">
-                          {can(PERMISSIONS.pay) &&
-                            payment.status === "pending" && (
+              <div className="overflow-hidden rounded-lg border border-line-subtle">
+                <TableScroll label="Pagos del gasto" minWidth={760} stickyFirst={false}>
+                  <table className={tableClasses.table}>
+                    <thead className={tableClasses.thead}>
+                      <tr className={tableClasses.headRow}>
+                        <th scope="col" className={tableClasses.th}>Fecha</th>
+                        <th scope="col" className={tableClasses.th}>Método</th>
+                        <th scope="col" className={tableClasses.th}>Referencia</th>
+                        <th scope="col" className={cn(tableClasses.th, tableClasses.thNum)}>Importe</th>
+                        <th scope="col" className={tableClasses.th}>Estado</th>
+                        <th scope="col" className={cn(tableClasses.th, "text-right")}>
+                          <span className="sr-only">Acciones</span>
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody className={tableClasses.tbody}>
+                      {payments.map((payment) => (
+                        <tr key={payment.id} className={tableClasses.row}>
+                          <td className={cn(tableClasses.td, tableClasses.tdDate)}>
+                            {dateTimeLabel(payment.payment_date)}
+                          </td>
+                          <td className={tableClasses.td}>
+                            {PAYMENT_LABELS[payment.payment_method] ?? statusLabel(payment.payment_method)}
+                          </td>
+                          <td className={cn(tableClasses.td, "text-ink-muted")}>
+                            {payment.reference || "—"}
+                          </td>
+                          <td className={cn(tableClasses.td, tableClasses.tdNum)}>
+                            {money(payment.amount, selected.currency)}
+                          </td>
+                          <td className={tableClasses.td}>
+                            <StatusPill status={payment.status} />
+                          </td>
+                          <td className={cn(tableClasses.td, tableClasses.tdActions)}>
+                            {can(PERMISSIONS.pay) && payment.status === "pending" && (
                               <div className="flex justify-end gap-2">
-                                <button
-                                  onClick={() => void confirmPayment(payment)}
-                                  className="rounded-lg bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-700"
-                                >
+                                <Button type="button" size="sm" variant="secondary" onClick={() => void confirmPayment(payment)}>
+                                  <Check strokeWidth={1.75} aria-hidden="true" />
                                   Confirmar
-                                </button>
-                                <button
-                                  onClick={() => void cancelPayment(payment)}
-                                  className="rounded-lg bg-red-50 px-3 py-2 text-xs font-semibold text-red-700"
-                                >
+                                </Button>
+                                <Button type="button" size="sm" variant="destructiveSoft" onClick={() => void cancelPayment(payment)}>
+                                  <X strokeWidth={1.75} aria-hidden="true" />
                                   Cancelar
-                                </button>
+                                </Button>
                               </div>
                             )}
-                        </td>
-                      </tr>
-                    ))}
-                    {payments.length === 0 && (
-                      <tr>
-                        <td
-                          colSpan={6}
-                          className="px-4 py-8 text-center text-slate-400"
-                        >
-                          No hay pagos registrados.
-                        </td>
-                      </tr>
-                    )}
-                  </tbody>
-                </table>
+                          </td>
+                        </tr>
+                      ))}
+                      {payments.length === 0 && (
+                        <tr>
+                          <td colSpan={6} className={cn(tableClasses.td, "py-8 text-center text-ink-muted")}>
+                            No hay pagos registrados.
+                          </td>
+                        </tr>
+                      )}
+                    </tbody>
+                  </table>
+                </TableScroll>
               </div>
             </div>
           </Modal>
@@ -3438,15 +3309,13 @@ export default function Expenses({ onAction }: Props) {
             onClose={() => setPanel(null)}
             wide
           >
-            <div className="p-6">
-              {can(PERMISSIONS.documents) && (
-                <div className="mb-6 rounded-2xl border border-dashed border-slate-300 bg-slate-50 p-5">
+            <div className="flex flex-col gap-6 p-6">
+              {canUploadDocuments && (
+                <div className="rounded-lg border border-dashed border-line bg-surface-2 p-5">
                   <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                    <div>
-                      <h3 className="font-semibold text-slate-900">
-                        Adjuntar PDF
-                      </h3>
-                      <p className="mt-1 text-xs text-slate-500">
+                    <div className="min-w-0">
+                      <h3 className="m-h3 text-ink">Adjuntar PDF</h3>
+                      <p className="mt-1 text-xs text-ink-muted">
                         Máximo 20 MiB. Se calcula SHA-256 sobre el archivo real
                         antes de asociarlo mediante la RPC segura.
                       </p>
@@ -3458,7 +3327,8 @@ export default function Expenses({ onAction }: Props) {
                           e.target.value as ExpenseDocument["document_type"],
                         )
                       }
-                      className={selectClass}
+                      className={cn(selectClass, "sm:w-auto")}
+                      aria-label="Tipo de documento"
                     >
                       {(
                         Object.keys(DOCUMENT_LABELS) as ExpenseDocument["document_type"][]
@@ -3470,13 +3340,24 @@ export default function Expenses({ onAction }: Props) {
                     </select>
                   </div>
 
-                  <label className="mt-4 inline-flex h-10 cursor-pointer items-center gap-2 rounded-xl bg-slate-900 px-4 text-sm font-semibold text-white">
-                    <Paperclip size={16} />
+                  <label
+                    aria-disabled={busy}
+                    className={cn(
+                      buttonVariants({ variant: "default" }),
+                      "relative mt-4 cursor-pointer focus-within:ring-[3px] focus-within:ring-focus/40",
+                      busy && "pointer-events-none",
+                    )}
+                  >
+                    {busy ? (
+                      <Loader2 className="animate-spin" aria-hidden="true" />
+                    ) : (
+                      <Paperclip strokeWidth={1.75} aria-hidden="true" />
+                    )}
                     Seleccionar PDF
                     <input
                       type="file"
                       accept="application/pdf,.pdf"
-                      className="hidden"
+                      className="sr-only"
                       onChange={uploadDocument}
                       disabled={busy}
                     />
@@ -3484,56 +3365,48 @@ export default function Expenses({ onAction }: Props) {
                 </div>
               )}
 
-              <div className="space-y-3">
-                {documents.map((document) => (
-                  <div
-                    key={document.id}
-                    className="flex flex-col gap-3 rounded-xl border border-slate-200 p-4 sm:flex-row sm:items-center sm:justify-between"
-                  >
-                    <div className="flex min-w-0 items-center gap-3">
-                      <div className="rounded-xl bg-slate-50 p-2.5 text-slate-500">
-                        <FileText size={18} />
+              {documents.length === 0 ? (
+                <div className={nestedBlockClass}>
+                  <EmptyState compact icon={FileText} title="No hay documentos asociados." />
+                </div>
+              ) : (
+                <ul className="divide-y divide-divider overflow-hidden rounded-lg border border-line-subtle">
+                  {documents.map((document) => (
+                    <li
+                      key={document.id}
+                      className="flex flex-col gap-3 px-4 py-3 sm:flex-row sm:items-center sm:justify-between"
+                    >
+                      <div className="flex min-w-0 items-center gap-3">
+                        <FileText className="h-[18px] w-[18px] shrink-0 text-ink-muted" strokeWidth={1.75} aria-hidden="true" />
+                        <div className="min-w-0">
+                          <p className="truncate text-sm font-semibold text-ink" title={document.file_name}>
+                            {document.file_name}
+                          </p>
+                          <p className="mt-0.5 text-xs text-ink-muted tabular-nums">
+                            {DOCUMENT_LABELS[document.document_type]} ·{" "}
+                            {(document.file_size / 1024 / 1024).toFixed(2)} MiB ·{" "}
+                            {dateTimeLabel(document.uploaded_at)}
+                          </p>
+                        </div>
                       </div>
-                      <div className="min-w-0">
-                        <p className="truncate text-sm font-medium text-slate-900">
-                          {document.file_name}
-                        </p>
-                        <p className="mt-1 text-xs text-slate-400">
-                          {DOCUMENT_LABELS[document.document_type]} ·{" "}
-                          {(document.file_size / 1024 / 1024).toFixed(2)} MiB ·{" "}
-                          {dateTimeLabel(document.uploaded_at)}
-                        </p>
+
+                      <div className="flex shrink-0 gap-2">
+                        <Button type="button" size="sm" variant="secondary" onClick={() => void openDocument(document)}>
+                          <Eye strokeWidth={1.75} aria-hidden="true" />
+                          Abrir
+                        </Button>
+                        {can(PERMISSIONS.documents) &&
+                          !["paid", "cancelled"].includes(selected.status) && (
+                            <Button type="button" size="sm" variant="destructiveSoft" onClick={() => void deleteDocument(document)}>
+                              <Trash2 strokeWidth={1.75} aria-hidden="true" />
+                              Eliminar
+                            </Button>
+                          )}
                       </div>
-                    </div>
-
-                    <div className="flex shrink-0 gap-2">
-                      <button
-                        onClick={() => void openDocument(document)}
-                        className="inline-flex h-9 items-center gap-2 rounded-lg border border-slate-200 px-3 text-xs font-semibold text-slate-700"
-                      >
-                        <Eye size={14} />
-                        Abrir
-                      </button>
-                      {can(PERMISSIONS.documents) &&
-                        !["paid", "cancelled"].includes(selected.status) && (
-                          <button
-                            onClick={() => void deleteDocument(document)}
-                            className="inline-flex h-9 items-center gap-2 rounded-lg border border-red-200 px-3 text-xs font-semibold text-red-600"
-                          >
-                            <Trash2 size={14} />
-                            Eliminar
-                          </button>
-                        )}
-                    </div>
-                  </div>
-                ))}
-
-                {documents.length === 0 && (
-                  <div className="rounded-xl border border-slate-100 bg-slate-50 px-5 py-10 text-center text-sm text-slate-400">
-                    No hay documentos asociados.
-                  </div>
-                )}
-              </div>
+                    </li>
+                  ))}
+                </ul>
+              )}
             </div>
           </Modal>
         )}
@@ -3544,12 +3417,11 @@ export default function Expenses({ onAction }: Props) {
             onClose={() => setPanel(null)}
             wide
           >
-            <div className="p-6">
-              <div className="mb-6 grid gap-4 md:grid-cols-3">
+            <div className="flex flex-col gap-6 p-6">
+              <StatGrid label="Resumen de imputación">
                 <StatCard
                   label="Total del gasto"
                   value={money(selected.total_amount, selected.currency)}
-                  icon={<ReceiptText size={19} />}
                 />
                 <StatCard
                   label="Total imputado"
@@ -3557,7 +3429,6 @@ export default function Expenses({ onAction }: Props) {
                     allocations.reduce((sum, x) => sum + Number(x.amount), 0),
                     selected.currency,
                   )}
-                  icon={<CircleDollarSign size={19} />}
                 />
                 <StatCard
                   label="Sin imputar"
@@ -3572,17 +3443,14 @@ export default function Expenses({ onAction }: Props) {
                     ),
                     selected.currency,
                   )}
-                  icon={<WalletCards size={19} />}
                 />
-              </div>
+              </StatGrid>
 
               {can(PERMISSIONS.allocate) &&
                 !["paid", "cancelled"].includes(selected.status) && (
-                  <div className="mb-6 rounded-2xl border border-slate-200 bg-slate-50 p-5">
-                    <h3 className="font-semibold text-slate-900">
-                      Nueva imputación
-                    </h3>
-                    <div className="mt-4 grid gap-3 md:grid-cols-3">
+                  <div className={cn(nestedBlockClass, "p-5")}>
+                    <h3 className="m-h3 text-ink">Nueva imputación</h3>
+                    <div className="mt-4 grid items-start gap-3 md:grid-cols-3">
                       <select
                         value={allocationForm.project_id}
                         onChange={(e) =>
@@ -3592,6 +3460,7 @@ export default function Expenses({ onAction }: Props) {
                           }))
                         }
                         className={selectClass}
+                        aria-label="Proyecto"
                       >
                         <option value="">Seleccionar proyecto…</option>
                         {projects.map((item) => (
@@ -3613,6 +3482,7 @@ export default function Expenses({ onAction }: Props) {
                         }
                         className={inputClass}
                         placeholder="Importe"
+                        aria-label="Importe imputado"
                       />
                       <input
                         value={allocationForm.description}
@@ -3624,69 +3494,77 @@ export default function Expenses({ onAction }: Props) {
                         }
                         className={inputClass}
                         placeholder="Descripción opcional"
+                        aria-label="Descripción de la imputación"
                       />
                     </div>
-                    <button
-                      onClick={() => void addAllocation()}
-                      className="mt-3 inline-flex h-10 items-center gap-2 rounded-xl bg-slate-900 px-4 text-sm font-semibold text-white"
-                    >
-                      <Plus size={15} />
-                      Imputar gasto
-                    </button>
+                    <div className="mt-4 flex justify-end">
+                      <Button type="button" onClick={() => void addAllocation()}>
+                        <Plus strokeWidth={1.75} aria-hidden="true" />
+                        Imputar gasto
+                      </Button>
+                    </div>
                   </div>
                 )}
 
-              <div className="overflow-x-auto rounded-xl border border-slate-200">
-                <table className="w-full min-w-[720px] text-sm">
-                  <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-400">
-                    <tr>
-                      <th className="px-4 py-3 text-left">Proyecto</th>
-                      <th className="px-4 py-3 text-right">Importe</th>
-                      <th className="px-4 py-3 text-right">%</th>
-                      <th className="px-4 py-3 text-left">Descripción</th>
-                      <th className="px-4 py-3" />
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100">
-                    {allocations.map((allocation) => (
-                      <tr key={allocation.id}>
-                        <td className="px-4 py-3">
-                          {projectMap.get(allocation.project_id) ??
-                            allocation.project_id}
-                        </td>
-                        <td className="px-4 py-3 text-right font-medium">
-                          {money(allocation.amount, selected.currency)}
-                        </td>
-                        <td className="px-4 py-3 text-right">
-                          {allocation.percentage}%
-                        </td>
-                        <td className="px-4 py-3 text-slate-500">
-                          {allocation.description || "—"}
-                        </td>
-                        <td className="px-4 py-3 text-right">
-                          {can(PERMISSIONS.allocate) && (
-                            <button
-                              onClick={() => void deleteAllocation(allocation)}
-                              className="rounded-lg p-2 text-red-500 hover:bg-red-50"
-                            >
-                              <Trash2 size={15} />
-                            </button>
-                          )}
-                        </td>
+              <div className="overflow-hidden rounded-lg border border-line-subtle">
+                <TableScroll label="Imputaciones del gasto" minWidth={680} stickyFirst={false}>
+                  <table className={tableClasses.table}>
+                    <thead className={tableClasses.thead}>
+                      <tr className={tableClasses.headRow}>
+                        <th scope="col" className={tableClasses.th}>Proyecto</th>
+                        <th scope="col" className={cn(tableClasses.th, tableClasses.thNum)}>Importe</th>
+                        <th scope="col" className={cn(tableClasses.th, tableClasses.thNum)}>%</th>
+                        <th scope="col" className={tableClasses.th}>Descripción</th>
+                        <th scope="col" className={cn(tableClasses.th, "text-right")}>
+                          <span className="sr-only">Acciones</span>
+                        </th>
                       </tr>
-                    ))}
-                    {allocations.length === 0 && (
-                      <tr>
-                        <td
-                          colSpan={5}
-                          className="px-4 py-8 text-center text-slate-400"
-                        >
-                          No hay imputaciones.
-                        </td>
-                      </tr>
-                    )}
-                  </tbody>
-                </table>
+                    </thead>
+                    <tbody className={tableClasses.tbody}>
+                      {allocations.map((allocation) => (
+                        <tr key={allocation.id} className={tableClasses.row}>
+                          <td className={tableClasses.td}>
+                            {projectMap.get(allocation.project_id) ?? (
+                              <span className="block max-w-[16ch] truncate font-mono text-xs text-ink-muted" title={allocation.project_id}>
+                                {allocation.project_id}
+                              </span>
+                            )}
+                          </td>
+                          <td className={cn(tableClasses.td, tableClasses.tdNum)}>
+                            {money(allocation.amount, selected.currency)}
+                          </td>
+                          <td className={cn(tableClasses.td, tableClasses.tdNum)}>
+                            {allocation.percentage}%
+                          </td>
+                          <td className={cn(tableClasses.td, "text-ink-muted")}>
+                            {allocation.description || "—"}
+                          </td>
+                          <td className={cn(tableClasses.td, tableClasses.tdActions)}>
+                            {can(PERMISSIONS.allocate) && (
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                size="icon-sm"
+                                onClick={() => void deleteAllocation(allocation)}
+                                aria-label="Eliminar imputación"
+                                className="text-danger hover:bg-danger-bg hover:text-danger"
+                              >
+                                <Trash2 strokeWidth={1.75} aria-hidden="true" />
+                              </Button>
+                            )}
+                          </td>
+                        </tr>
+                      ))}
+                      {allocations.length === 0 && (
+                        <tr>
+                          <td colSpan={5} className={cn(tableClasses.td, "py-8 text-center text-ink-muted")}>
+                            No hay imputaciones.
+                          </td>
+                        </tr>
+                      )}
+                    </tbody>
+                  </table>
+                </TableScroll>
               </div>
             </div>
           </Modal>
@@ -3699,44 +3577,45 @@ export default function Expenses({ onAction }: Props) {
             wide
           >
             <div className="p-6">
-              <div className="space-y-3">
-                {history.map((entry) => (
-                  <div
-                    key={entry.id}
-                    className="rounded-xl border border-slate-200 p-4"
-                  >
-                    <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
-                      <div>
-                        <p className="font-medium text-slate-900">
-                          {entry.action}
-                        </p>
-                        <p className="mt-1 text-sm text-slate-600">
-                          {entry.description}
-                        </p>
+              {history.length === 0 ? (
+                <div className={nestedBlockClass}>
+                  {hasPermission(ACTIVITY_PERMISSION) ? (
+                    <EmptyState compact icon={History} title="No hay actividad registrada para este gasto." />
+                  ) : (
+                    <ActivityRestricted />
+                  )}
+                </div>
+              ) : (
+                <ul className="divide-y divide-divider overflow-hidden rounded-lg border border-line-subtle">
+                  {history.map((entry) => (
+                    <li key={entry.id} className="px-5 py-3">
+                      <div className="flex flex-col gap-1 sm:flex-row sm:items-start sm:justify-between sm:gap-4">
+                        <div className="min-w-0">
+                          <p className="break-words text-[13px] font-semibold leading-[18px] text-ink">
+                            {entry.action}
+                          </p>
+                          <p className="mt-0.5 break-words text-[13px] leading-[18px] text-ink-2">
+                            {entry.description}
+                          </p>
+                        </div>
+                        <span className="shrink-0 text-xs text-ink-muted tabular-nums">
+                          {dateTimeLabel(entry.created_at)}
+                        </span>
                       </div>
-                      <span className="shrink-0 text-xs text-slate-400">
-                        {dateTimeLabel(entry.created_at)}
-                      </span>
-                    </div>
 
-                    {entry.metadata && (
-                      <pre className="mt-3 overflow-x-auto rounded-lg bg-slate-50 p-3 text-xs text-slate-500">
-                        {JSON.stringify(entry.metadata, null, 2)}
-                      </pre>
-                    )}
-                  </div>
-                ))}
-
-                {history.length === 0 && (
-                  <div className="rounded-xl border border-slate-100 bg-slate-50 px-5 py-10 text-center text-sm text-slate-400">
-                    No hay actividad registrada para este gasto.
-                  </div>
-                )}
-              </div>
+                      {entry.metadata && (
+                        <pre className="mt-3 overflow-x-auto rounded-md bg-surface-2 p-3 text-xs text-ink-muted">
+                          {JSON.stringify(entry.metadata, null, 2)}
+                        </pre>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              )}
             </div>
           </Modal>
         )}
-      </div>
+      </Page>
     </div>
   );
 }

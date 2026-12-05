@@ -1,19 +1,35 @@
-import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
+import { Fragment, useEffect, useState } from "react";
 import { useLocation } from "wouter";
-import { useEffect, useState } from "react";
+import { Button } from "@/components/ui/button";
 import { trpc } from "@/lib/trpc";
 import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/lib/supabase";
+import { cn } from "@/lib/utils";
 import {
-  Users,
-  LogOut,
-  Settings,
   BarChart3,
-  AlertCircle,
+  CheckCircle2,
   ChevronDown,
-  CheckCircle,
+  LogOut,
+  Search,
+  Settings,
+  Users,
 } from "lucide-react";
+import {
+  EmptyState,
+  ErrorState,
+  FilterSelect,
+  LoadingState,
+  Page,
+  PageHeader,
+  Panel,
+  SearchField,
+  StatCard,
+  StatGrid,
+  StatusBadge,
+  TableScroll,
+  ViewTabs,
+  tableClasses,
+} from "@/components/page";
 
 type AdminProfile = {
   id: string;
@@ -35,10 +51,10 @@ type AdminUser = {
 };
 
 export default function AdminPanel() {
-  const { user, signOut, loading } = useAuth();
+  const { user, worker, hasPermission, signOut, loading } = useAuth();
   const [, setLocation] = useLocation();
 
-  const [activeTab, setActiveTab] = useState("usuarios");
+  const [activeTab, setActiveTab] = useState<"usuarios" | "estadisticas" | "configuracion">("usuarios");
   const [expandedUser, setExpandedUser] = useState<string | null>(null);
   const [searchTerm, setSearchTerm] = useState("");
 
@@ -132,7 +148,13 @@ export default function AdminPanel() {
    * NO de user_metadata.
    */
 
-  const isAdmin = adminProfile?.rol === "admin";
+  // Mismo criterio que server/_core/trpc.ts (adminProcedure): admin de
+  // profiles (lo exigen las RPC admin_*) y trabajador activo con
+  // system.workers.manage.
+  const isAdmin =
+    adminProfile?.rol === "admin" &&
+    worker?.is_active === true &&
+    hasPermission("system.workers.manage");
 
   /**
    * ============================================================
@@ -201,17 +223,7 @@ export default function AdminPanel() {
    */
 
   if (loading || profileLoading) {
-    return (
-      <div className="min-h-screen bg-gradient-to-br from-white via-[#F5F7FA] to-white flex items-center justify-center">
-        <div className="text-center">
-          <div className="inline-block animate-spin rounded-full h-12 w-12 border-b-2 border-[#1E3A8A]"></div>
-
-          <p className="mt-4 text-gray-600">
-            Cargando...
-          </p>
-        </div>
-      </div>
-    );
+    return <LoadingState variant="page" label="Cargando…" />;
   }
 
   /**
@@ -295,17 +307,16 @@ export default function AdminPanel() {
    * ============================================================
    */
 
-  const getStatusColor = (status: string) => {
+  const getStatusTone = (status: string) => {
     switch (status) {
       case "active":
-        return "bg-green-100 text-green-700";
-
+        return "success" as const;
 
       case "blocked":
-        return "bg-red-100 text-red-700";
+        return "danger" as const;
 
       default:
-        return "bg-gray-100 text-gray-700";
+        return "neutral" as const;
     }
   };
 
@@ -329,597 +340,295 @@ export default function AdminPanel() {
     }
   };
 
+
+  const filteredUsers = adminUsers.filter((u: AdminUser) => {
+    const matchesSearch =
+      u.name?.toLowerCase().includes(searchTerm.toLowerCase()) ||
+      u.email?.toLowerCase().includes(searchTerm.toLowerCase());
+
+    const matchesRole = filterRole === "all" || u.role === filterRole;
+
+    const matchesStatus = filterStatus === "all" || u.status === filterStatus;
+
+    return matchesSearch && matchesRole && matchesStatus;
+  });
+
+  const filtersActive = searchTerm !== "" || filterRole !== "all" || filterStatus !== "all";
+
+  /** Botón de opción (rol/estado): seleccionado con fondo de marca suave. */
+  const optionClass = (selected: boolean) =>
+    cn(selected && "border-brand-line bg-brand-soft text-brand-ink hover:border-brand-line hover:bg-brand-soft");
+
   return (
-    <div className="min-h-screen bg-gradient-to-br from-white via-[#F5F7FA] to-white">
-
-      {/* ======================================================
-          HEADER
-          ====================================================== */}
-
-      <header className="bg-white border-b border-gray-200 sticky top-0 z-40">
-        <div className="container mx-auto px-4 py-6 flex justify-between items-center">
-
-          <div>
-            <h1 className="text-3xl font-bold text-[#1E3A8A]">
-              Panel de Administración
-            </h1>
-
-            <p className="text-gray-600 mt-1">
-              Bienvenido,{" "}
-              {adminProfile?.nombre ||
-                adminProfile?.email ||
-                user.email}
-            </p>
-          </div>
-
-          <Button
-            onClick={handleLogout}
-            variant="outline"
-            className="flex gap-2 items-center"
-          >
-            <LogOut className="h-4 w-4" />
-
+    <Page>
+      <PageHeader
+        title="Panel de Administración"
+        description={`Bienvenido, ${adminProfile?.nombre || adminProfile?.email || user.email}`}
+        actions={
+          <Button onClick={handleLogout} variant="secondary">
+            <LogOut strokeWidth={1.75} aria-hidden="true" />
             Cerrar sesión
           </Button>
+        }
+      />
 
-        </div>
-      </header>
+      <ViewTabs
+        label="Secciones del panel de administración"
+        value={activeTab}
+        onChange={setActiveTab}
+        items={[
+          { value: "usuarios", label: "Usuarios", icon: Users },
+          { value: "estadisticas", label: "Estadísticas", icon: BarChart3 },
+          { value: "configuracion", label: "Configuración", icon: Settings },
+        ]}
+      />
 
-      {/* ======================================================
-          MAIN
-          ====================================================== */}
+      {/* USUARIOS */}
 
-      <main className="container mx-auto px-4 py-12">
-
-        {/* ====================================================
-            TABS
-            ==================================================== */}
-
-        <div className="flex gap-4 mb-8 border-b border-gray-200">
-
-          <button
-            onClick={() =>
-              setActiveTab("usuarios")
-            }
-            className={`px-4 py-2 font-semibold border-b-2 transition-colors ${
-              activeTab === "usuarios"
-                ? "border-[#1E3A8A] text-[#1E3A8A]"
-                : "border-transparent text-gray-600 hover:text-gray-900"
-            }`}
-          >
-            <Users className="inline h-5 w-5 mr-2" />
-
-            Usuarios
-          </button>
-
-          <button
-            onClick={() =>
-              setActiveTab("estadisticas")
-            }
-            className={`px-4 py-2 font-semibold border-b-2 transition-colors ${
-              activeTab === "estadisticas"
-                ? "border-[#1E3A8A] text-[#1E3A8A]"
-                : "border-transparent text-gray-600 hover:text-gray-900"
-            }`}
-          >
-            <BarChart3 className="inline h-5 w-5 mr-2" />
-
-            Estadísticas
-          </button>
-
-          <button
-            onClick={() =>
-              setActiveTab("configuracion")
-            }
-            className={`px-4 py-2 font-semibold border-b-2 transition-colors ${
-              activeTab === "configuracion"
-                ? "border-[#1E3A8A] text-[#1E3A8A]"
-                : "border-transparent text-gray-600 hover:text-gray-900"
-            }`}
-          >
-            <Settings className="inline h-5 w-5 mr-2" />
-
-            Configuración
-          </button>
-
-        </div>
-
-        {/* ====================================================
-            USUARIOS
-            ==================================================== */}
-
-        {activeTab === "usuarios" && (
-          <div>
-
-            <h2 className="text-2xl font-bold text-[#1E3A8A] mb-6">
-              Gestión de Usuarios
-            </h2>
-
-            {usersQuery.isLoading ? (
-              <div className="text-center py-12">
-
-                <div className="inline-block animate-spin rounded-full h-12 w-12 border-b-2 border-[#1E3A8A]"></div>
-
-                <p className="mt-4 text-gray-600">
-                  Cargando usuarios...
-                </p>
-
-              </div>
-            ) : usersQuery.error ? (
-              <Card className="p-6 border-2 border-red-200 bg-red-50">
-
-                <div className="flex gap-3">
-
-                  <AlertCircle className="h-5 w-5 text-red-600 flex-shrink-0 mt-0.5" />
-
-                  <p className="text-red-700">
-                    Error al cargar usuarios:{" "}
-                    {usersQuery.error.message}
-                  </p>
-
-                </div>
-
-              </Card>
+      {activeTab === "usuarios" && (
+        <Panel
+          title="Gestión de Usuarios"
+          count={usersQuery.isLoading || usersQuery.error ? undefined : filteredUsers.length}
+          flush
+          toolbar={
+            <>
+              <SearchField
+                value={searchTerm}
+                onChange={setSearchTerm}
+                placeholder="Buscar por nombre o email…"
+                label="Buscar usuarios"
+              />
+              <FilterSelect
+                label="Filtrar por rol"
+                value={filterRole}
+                onChange={(value) => setFilterRole(value as "all" | "user" | "admin")}
+                options={[
+                  { value: "all", label: "Todos los roles" },
+                  { value: "user", label: "Usuario" },
+                  { value: "admin", label: "Administrador" },
+                ]}
+              />
+              <FilterSelect
+                label="Filtrar por estado"
+                value={filterStatus}
+                onChange={(value) => setFilterStatus(value as "all" | "active" | "blocked")}
+                options={[
+                  { value: "all", label: "Todos los estados" },
+                  { value: "active", label: "Activo" },
+                  { value: "blocked", label: "Bloqueado" },
+                ]}
+              />
+            </>
+          }
+        >
+          {usersQuery.isLoading ? (
+            <LoadingState variant="panel" label="Cargando usuarios…" />
+          ) : usersQuery.error ? (
+            <ErrorState
+              compact
+              title="Error al cargar usuarios"
+              message={usersQuery.error.message}
+              onRetry={() => void usersQuery.refetch()}
+            />
+          ) : filteredUsers.length === 0 ? (
+            filtersActive ? (
+              <EmptyState
+                compact
+                icon={Search}
+                title="Ningún usuario coincide"
+                description="Prueba con otro término o cambia los filtros."
+                action={
+                  <Button
+                    variant="tertiary"
+                    onClick={() => {
+                      setSearchTerm("");
+                      setFilterRole("all");
+                      setFilterStatus("all");
+                    }}
+                  >
+                    Quitar filtros
+                  </Button>
+                }
+              />
             ) : (
-              <div className="space-y-4">
-
-                {/* BÚSQUEDA Y FILTROS */}
-
-                <div className="bg-white p-4 rounded-lg border border-gray-200 space-y-4">
-
-                  <input
-                    type="text"
-                    placeholder="Buscar por nombre o email..."
-                    value={searchTerm}
-                    onChange={(e) =>
-                      setSearchTerm(e.target.value)
-                    }
-                    className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#1E3A8A]"
-                  />
-
-                  <div className="flex gap-4 flex-wrap">
-
-                    <select
-                      value={filterRole}
-                      onChange={(e) =>
-                        setFilterRole(
-                          e.target.value as
-                            | "all"
-                            | "user"
-                            | "admin"
-                        )
-                      }
-                      className="px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#1E3A8A]"
-                    >
-                      <option value="all">
-                        Todos los roles
-                      </option>
-
-                      <option value="user">
-                        Usuario
-                      </option>
-
-                      <option value="admin">
-                        Administrador
-                      </option>
-                    </select>
-
-                    <select
-                      value={filterStatus}
-                      onChange={(e) =>
-                        setFilterStatus(
-                          e.target.value as
-                            | "all"
-                            | "active"
-                            | "blocked"
-                        )
-                      }
-                      className="px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#1E3A8A]"
-                    >
-                      <option value="all">
-                        Todos los estados
-                      </option>
-
-                      <option value="active">
-                        Activo
-                      </option>
-
-
-                      <option value="blocked">
-                        Bloqueado
-                      </option>
-                    </select>
-
-                  </div>
-
-                </div>
-
-                {/* LISTA */}
-
-                {adminUsers
-                  .filter((u: AdminUser) => {
-
-                    const matchesSearch =
-                      u.name
-                        ?.toLowerCase()
-                        .includes(
-                          searchTerm.toLowerCase()
-                        ) ||
-                      u.email
-                        ?.toLowerCase()
-                        .includes(
-                          searchTerm.toLowerCase()
-                        );
-
-                    const matchesRole =
-                      filterRole === "all" ||
-                      u.role === filterRole;
-
-                    const matchesStatus =
-                      filterStatus === "all" ||
-                      u.status === filterStatus;
-
+              <EmptyState compact title="No hay usuarios" description="Los usuarios registrados aparecerán aquí." />
+            )
+          ) : (
+            <TableScroll label="Usuarios" minWidth={820}>
+              <table className={tableClasses.table}>
+                <thead className={tableClasses.thead}>
+                  <tr className={tableClasses.headRow}>
+                    <th scope="col" className={tableClasses.th}>Usuario</th>
+                    <th scope="col" className={tableClasses.th}>Empresa</th>
+                    <th scope="col" className={tableClasses.th}>Rol</th>
+                    <th scope="col" className={tableClasses.th}>Estado</th>
+                    <th scope="col" className={tableClasses.th}>Registrado</th>
+                    <th scope="col" className={tableClasses.th}>
+                      <span className="sr-only">Gestionar</span>
+                    </th>
+                  </tr>
+                </thead>
+                <tbody className={tableClasses.tbody}>
+                  {filteredUsers.map((u: AdminUser) => {
+                    const expanded = expandedUser === u.id;
+                    const status = u.status || "active";
                     return (
-                      matchesSearch &&
-                      matchesRole &&
-                      matchesStatus
-                    );
-                  })
-                  .map((u: AdminUser) => (
-
-                    <Card
-                      key={u.id}
-                      className="p-6 border-2 border-gray-200 hover:border-[#1E3A8A] transition-colors"
-                    >
-
-                      <div className="flex items-start justify-between">
-
-                        <div className="flex-1">
-
-                          <div className="flex items-center gap-3 mb-2">
-
-                            <h3 className="text-lg font-bold text-[#1E3A8A]">
-                              {u.name}
-                            </h3>
-
-                            <span
-                              className={`text-xs font-semibold px-3 py-1 rounded-full ${getStatusColor(
-                                u.status ||
-                                  "active"
-                              )}`}
-                            >
-                              {getStatusLabel(
-                                u.status ||
-                                  "active"
-                              )}
+                      <Fragment key={u.id}>
+                        <tr className={cn(tableClasses.row, expanded && "bg-surface-2")}>
+                          <td className={tableClasses.td}>
+                            <span className="block font-semibold text-ink">{u.name}</span>
+                            <span className={cn(tableClasses.sub, "max-w-[32ch] truncate")} title={u.email ?? undefined}>
+                              {u.email}
                             </span>
-
-                            <span className="text-xs font-semibold px-3 py-1 rounded-full bg-blue-100 text-blue-700">
-                              {u.role === "admin"
-                                ? "Administrador"
-                                : "Usuario"}
-                            </span>
-
-                          </div>
-
-                          <p className="text-sm text-gray-600">
-                            {u.email}
-                          </p>
-
-                          {u.company && (
-                            <p className="text-sm text-gray-600">
-                              Empresa:{" "}
-                              {u.company}
-                            </p>
-                          )}
-
-                          <p className="text-xs text-gray-500 mt-2">
-                            Registrado:{" "}
-                            {new Date(
-                              u.createdAt
-                            ).toLocaleDateString(
-                              "es-ES"
+                          </td>
+                          <td className={tableClasses.td}>
+                            {u.company ? (
+                              <span className="block max-w-[28ch] truncate text-ink-2" title={u.company}>{u.company}</span>
+                            ) : (
+                              <span className="text-ink-muted">—</span>
                             )}
-                          </p>
+                          </td>
+                          <td className={tableClasses.td}>
+                            <StatusBadge tone="brand">{u.role === "admin" ? "Administrador" : "Usuario"}</StatusBadge>
+                          </td>
+                          <td className={tableClasses.td}>
+                            <StatusBadge tone={getStatusTone(status)}>{getStatusLabel(status)}</StatusBadge>
+                          </td>
+                          <td className={cn(tableClasses.td, tableClasses.tdDate)}>
+                            {new Date(u.createdAt).toLocaleDateString("es-ES")}
+                          </td>
+                          <td className={cn(tableClasses.td, tableClasses.tdActions)}>
+                            <Button
+                              variant="ghost"
+                              size="icon-sm"
+                              aria-expanded={expanded}
+                              aria-controls={`admin-user-${u.id}`}
+                              aria-label={expanded ? `Ocultar gestión de ${u.name ?? "usuario"}` : `Gestionar ${u.name ?? "usuario"}`}
+                              onClick={() => setExpandedUser(expanded ? null : u.id)}
+                            >
+                              <ChevronDown
+                                className={cn("transition-transform", expanded && "rotate-180")}
+                                strokeWidth={1.75}
+                                aria-hidden="true"
+                              />
+                            </Button>
+                          </td>
+                        </tr>
 
-                        </div>
+                        {/* PANEL EXPANDIDO */}
 
-                        <button
-                          onClick={() =>
-                            setExpandedUser(
-                              expandedUser === u.id
-                                ? null
-                                : u.id
-                            )
-                          }
-                          className="text-gray-400 hover:text-gray-600"
-                        >
-                          <ChevronDown
-                            className={`h-5 w-5 transition-transform ${
-                              expandedUser ===
-                              u.id
-                                ? "rotate-180"
-                                : ""
-                            }`}
-                          />
-                        </button>
+                        {expanded && (
+                          <tr id={`admin-user-${u.id}`} className="bg-surface-2">
+                            <td colSpan={6} className="px-5 py-4">
+                              <div className="flex flex-wrap gap-x-8 gap-y-4">
+                                <div className="flex flex-col gap-1.5">
+                                  <span className="m-label text-ink-muted">Cambiar Rol</span>
+                                  <div className="flex gap-2.5" role="group" aria-label="Cambiar rol">
+                                    <Button
+                                      size="sm"
+                                      variant="secondary"
+                                      aria-pressed={u.role === "user"}
+                                      className={optionClass(u.role === "user")}
+                                      onClick={() => handleRoleChange(u.id, "user")}
+                                      disabled={updateRoleMutation.isPending}
+                                    >
+                                      Usuario
+                                    </Button>
+                                    <Button
+                                      size="sm"
+                                      variant="secondary"
+                                      aria-pressed={u.role === "admin"}
+                                      className={optionClass(u.role === "admin")}
+                                      onClick={() => handleRoleChange(u.id, "admin")}
+                                      disabled={updateRoleMutation.isPending}
+                                    >
+                                      Administrador
+                                    </Button>
+                                  </div>
+                                </div>
 
-                      </div>
+                                <div className="flex flex-col gap-1.5">
+                                  <span className="m-label text-ink-muted">Cambiar Estado</span>
+                                  <div className="flex flex-wrap gap-2.5" role="group" aria-label="Cambiar estado">
+                                    <Button
+                                      size="sm"
+                                      variant="secondary"
+                                      aria-pressed={u.status === "active"}
+                                      className={optionClass(u.status === "active")}
+                                      onClick={() => handleStatusChange(u.id, "active")}
+                                      disabled={updateStatusMutation.isPending}
+                                    >
+                                      <CheckCircle2 strokeWidth={1.75} aria-hidden="true" />
+                                      Activo
+                                    </Button>
+                                    <Button
+                                      size="sm"
+                                      variant={u.status === "blocked" ? "destructiveSoft" : "secondary"}
+                                      aria-pressed={u.status === "blocked"}
+                                      className={cn(u.status === "blocked" && "bg-danger-bg")}
+                                      onClick={() => handleStatusChange(u.id, "blocked")}
+                                      disabled={updateStatusMutation.isPending}
+                                    >
+                                      Bloqueado
+                                    </Button>
+                                  </div>
+                                </div>
+                              </div>
+                            </td>
+                          </tr>
+                        )}
+                      </Fragment>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </TableScroll>
+          )}
+        </Panel>
+      )}
 
-                      {/* PANEL EXPANDIDO */}
+      {/* ESTADÍSTICAS */}
 
-                      {expandedUser === u.id && (
-                        <div className="mt-6 pt-6 border-t border-gray-200 space-y-4">
+      {activeTab === "estadisticas" &&
+        (statsQuery.isLoading ? (
+          <Panel title="Estadísticas de la Plataforma">
+            <LoadingState variant="inline" label="Cargando estadísticas…" />
+          </Panel>
+        ) : statsQuery.error ? (
+          <Panel title="Estadísticas de la Plataforma">
+            <ErrorState
+              compact
+              title="Error al cargar estadísticas"
+              message={statsQuery.error.message}
+              onRetry={() => void statsQuery.refetch()}
+            />
+          </Panel>
+        ) : (
+          <StatGrid label="Estadísticas de la Plataforma">
+            <StatCard label="Total Usuarios" value={statsQuery.data?.totalUsers ?? "—"} />
+            <StatCard label="Usuarios Activos" value={statsQuery.data?.activeUsers ?? "—"} />
+            <StatCard
+              label="Usuarios Bloqueados"
+              value={statsQuery.data?.blockedUsers ?? "—"}
+              tone={Number(statsQuery.data?.blockedUsers ?? 0) > 0 ? "danger" : "neutral"}
+            />
+            <StatCard label="Administradores" value={statsQuery.data?.adminUsers ?? "—"} />
+          </StatGrid>
+        ))}
 
-                          {/* ROL */}
+      {/* CONFIGURACIÓN */}
 
-                          <div>
-
-                            <label className="block text-sm font-semibold text-gray-700 mb-2">
-                              Cambiar Rol
-                            </label>
-
-                            <div className="flex gap-2">
-
-                              <Button
-                                onClick={() =>
-                                  handleRoleChange(
-                                    u.id,
-                                    "user"
-                                  )
-                                }
-                                variant={
-                                  u.role === "user"
-                                    ? "default"
-                                    : "outline"
-                                }
-                                className={
-                                  u.role === "user"
-                                    ? "bg-[#1E3A8A]"
-                                    : ""
-                                }
-                                disabled={
-                                  updateRoleMutation.isPending
-                                }
-                              >
-                                Usuario
-                              </Button>
-
-                              <Button
-                                onClick={() =>
-                                  handleRoleChange(
-                                    u.id,
-                                    "admin"
-                                  )
-                                }
-                                variant={
-                                  u.role === "admin"
-                                    ? "default"
-                                    : "outline"
-                                }
-                                className={
-                                  u.role === "admin"
-                                    ? "bg-[#1E3A8A]"
-                                    : ""
-                                }
-                                disabled={
-                                  updateRoleMutation.isPending
-                                }
-                              >
-                                Administrador
-                              </Button>
-
-                            </div>
-
-                          </div>
-
-                          {/* ESTADO */}
-
-                          <div>
-
-                            <label className="block text-sm font-semibold text-gray-700 mb-2">
-                              Cambiar Estado
-                            </label>
-
-                            <div className="flex gap-2 flex-wrap">
-
-                              <Button
-                                onClick={() =>
-                                  handleStatusChange(
-                                    u.id,
-                                    "active"
-                                  )
-                                }
-                                variant={
-                                  u.status ===
-                                  "active"
-                                    ? "default"
-                                    : "outline"
-                                }
-                                className={
-                                  u.status ===
-                                  "active"
-                                    ? "bg-green-600"
-                                    : ""
-                                }
-                                disabled={
-                                  updateStatusMutation.isPending
-                                }
-                              >
-                                <CheckCircle className="h-4 w-4 mr-2" />
-
-                                Activo
-                              </Button>
-
-
-                              <Button
-                                onClick={() =>
-                                  handleStatusChange(
-                                    u.id,
-                                    "blocked"
-                                  )
-                                }
-                                variant={
-                                  u.status ===
-                                  "blocked"
-                                    ? "default"
-                                    : "outline"
-                                }
-                                className={
-                                  u.status ===
-                                  "blocked"
-                                    ? "bg-red-600"
-                                    : ""
-                                }
-                                disabled={
-                                  updateStatusMutation.isPending
-                                }
-                              >
-                                Bloqueado
-                              </Button>
-
-                            </div>
-
-                          </div>
-
-                        </div>
-                      )}
-
-                    </Card>
-
-                  ))}
-
-              </div>
-            )}
-
+      {activeTab === "configuracion" && (
+        <Panel title="Configuración del Sistema">
+          <div className="flex max-w-[72ch] flex-col gap-3 text-sm leading-5 text-ink-2">
+            <p>
+              Aquí podrás gestionar la configuración global de la plataforma, claves de API, y otros parámetros del
+              sistema.
+            </p>
+            <p>La configuración global del sistema se gestionará desde las herramientas internas correspondientes.</p>
           </div>
-        )}
-
-        {/* ====================================================
-            ESTADÍSTICAS
-            ==================================================== */}
-
-        {activeTab === "estadisticas" && (
-          <div>
-
-            <h2 className="text-2xl font-bold text-[#1E3A8A] mb-6">
-              Estadísticas de la Plataforma
-            </h2>
-
-            {statsQuery.isLoading ? (
-              <div className="text-center py-12">
-
-                <div className="inline-block animate-spin rounded-full h-12 w-12 border-b-2 border-[#1E3A8A]"></div>
-
-                <p className="mt-4 text-gray-600">
-                  Cargando estadísticas...
-                </p>
-
-              </div>
-            ) : statsQuery.error ? (
-              <Card className="p-6 border-2 border-red-200 bg-red-50">
-
-                <div className="flex gap-3">
-
-                  <AlertCircle className="h-5 w-5 text-red-600 flex-shrink-0 mt-0.5" />
-
-                  <p className="text-red-700">
-                    Error al cargar estadísticas:{" "}
-                    {statsQuery.error.message}
-                  </p>
-
-                </div>
-
-              </Card>
-            ) : (
-              <div className="grid md:grid-cols-4 gap-6">
-
-                <Card className="p-6 border-2 border-gray-200">
-
-                  <p className="text-sm text-gray-600 font-semibold mb-1">
-                    Total Usuarios
-                  </p>
-
-                  <p className="text-3xl font-bold text-[#1E3A8A]">
-                    {statsQuery.data?.totalUsers}
-                  </p>
-
-                </Card>
-
-                <Card className="p-6 border-2 border-gray-200">
-
-                  <p className="text-sm text-gray-600 font-semibold mb-1">
-                    Usuarios Activos
-                  </p>
-
-                  <p className="text-3xl font-bold text-green-600">
-                    {statsQuery.data?.activeUsers}
-                  </p>
-
-                </Card>
-
-                <Card className="p-6 border-2 border-gray-200">
-
-                  <p className="text-sm text-gray-600 font-semibold mb-1">
-                    Usuarios Bloqueados
-                  </p>
-
-                  <p className="text-3xl font-bold text-red-600">
-                    {statsQuery.data?.blockedUsers}
-                  </p>
-
-                </Card>
-
-                <Card className="p-6 border-2 border-gray-200">
-
-                  <p className="text-sm text-gray-600 font-semibold mb-1">
-                    Administradores
-                  </p>
-
-                  <p className="text-3xl font-bold text-blue-600">
-                    {statsQuery.data?.adminUsers}
-                  </p>
-
-                </Card>
-
-              </div>
-            )}
-
-          </div>
-        )}
-
-        {/* ====================================================
-            CONFIGURACIÓN
-            ==================================================== */}
-
-        {activeTab === "configuracion" && (
-          <div>
-
-            <h2 className="text-2xl font-bold text-[#1E3A8A] mb-6">
-              Configuración del Sistema
-            </h2>
-
-            <Card className="p-8 border-2 border-gray-200">
-
-              <p className="text-gray-600">
-                Aquí podrás gestionar la configuración
-                global de la plataforma, claves de API,
-                y otros parámetros del sistema.
-              </p>
-
-             <Card className="p-8 border-2 border-gray-200">
-  <p className="text-gray-600">
-    La configuración global del sistema se gestionará desde las
-    herramientas internas correspondientes.
-  </p>
-</Card>
-
-            </Card>
-
-          </div>
-        )}
-
-      </main>
-    </div>
+        </Panel>
+      )}
+    </Page>
   );
 }

@@ -1,20 +1,10 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { supabase } from "@/lib/supabase";
-import { Card } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Textarea } from "@/components/ui/textarea";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import {
-  Activity, AlertCircle, ArrowLeft, Building2, CalendarDays, Check, CheckCircle2,
-  ChevronRight, CircleDollarSign, CircleDot, Clock3, ExternalLink, FileText,
-  FolderKanban, Loader2, MessageSquare, Paperclip, Pencil, Plus, RefreshCw,
-  Send, Ticket, Trash2, Upload, User, X
-} from "lucide-react";
-import { toast } from "sonner";
+import type { KeyboardEvent } from "react";
+import { EmptyState, Panel, StatusPill, TableScroll, statusLabel, tableClasses } from "@/components/page";
+import { cn } from "@/lib/utils";
+import { FileText, Receipt, Ticket } from "lucide-react";
 
-export type ProjectStatus = "Pendiente" | "Activo" | "Pausado" | "Entregado" | "Completado";
+import type { ProjectStatus } from "./projectStatus";
+export type { ProjectStatus };
 export type MilestoneStatus = "pendiente" | "en_curso" | "completado";
 
 export interface Project {
@@ -55,12 +45,136 @@ export interface RelatedTicket {
   id: string; asunto: string; estado: string; prioridad: string; created_at: string;
 }
 
-interface Props { projectId:string; quotations:RelatedQuotation[]; billing:RelatedBilling[]; tickets:RelatedTicket[]; onNavigate?:(path:string)=>void; }
+type RelationSection = "quotations" | "billing" | "tickets";
+interface Props {
+  projectId: string;
+  quotations: RelatedQuotation[];
+  billing: RelatedBilling[];
+  tickets: RelatedTicket[];
+  onNavigate?: (path: string) => void;
+  /** Bloques a mostrar (por defecto, los tres). */
+  sections?: RelationSection[];
+}
 const money=(v:number|null|undefined)=>typeof v==="number"?new Intl.NumberFormat("es-ES",{style:"currency",currency:"EUR"}).format(v):"—";
-export default function ProjectRelations({projectId,quotations,billing,tickets,onNavigate}:Props){
- return <div className="space-y-6"><div><h3 className="text-lg font-semibold text-[#172033]">Relaciones</h3><p className="text-sm text-slate-500">Presupuestos, facturas y soporte vinculados al proyecto.</p></div>
- <Card className="rounded-2xl border-slate-200 p-5"><div className="mb-4 flex items-center gap-2"><FileText className="h-5 w-5 text-[#1E3A8A]"/><h4 className="font-semibold">Presupuestos</h4></div>{!quotations.length?<p className="text-sm text-slate-500">No hay presupuestos relacionados.</p>:<div className="space-y-2">{quotations.map(q=><button key={q.id} onClick={()=>onNavigate?.("/employee/quotations")} className="flex w-full items-center justify-between rounded-xl border p-3 text-left hover:bg-slate-50"><div><p className="font-medium">{q.numero_presupuesto||"Presupuesto"}</p><p className="text-sm text-slate-500">{q.titulo||"Sin título"} · {q.estado||"—"}</p></div><span className="font-semibold">{money(q.precio_total)}</span></button>)}</div>}</Card>
- <Card className="rounded-2xl border-slate-200 p-5"><div className="mb-4 flex items-center gap-2"><CircleDollarSign className="h-5 w-5 text-[#1E3A8A]"/><h4 className="font-semibold">Facturación</h4></div>{!billing.length?<p className="text-sm text-slate-500">No hay facturas relacionadas.</p>:<div className="space-y-2">{billing.map(b=><button key={b.id} onClick={()=>onNavigate?.("/employee/billing")} className="flex w-full items-center justify-between rounded-xl border p-3 text-left hover:bg-slate-50"><div><p className="font-medium">{b.numero_factura||"Factura"}</p><p className="text-sm text-slate-500">{b.estado||"—"} · vencimiento {b.fecha_vencimiento?new Date(b.fecha_vencimiento).toLocaleDateString("es-ES"):"—"}</p></div><span className="font-semibold">{money(b.importe_a_pagar??b.monto)}</span></button>)}</div>}</Card>
- <Card className="rounded-2xl border-slate-200 p-5"><div className="mb-4 flex items-center gap-2"><Ticket className="h-5 w-5 text-[#1E3A8A]"/><h4 className="font-semibold">Soporte</h4></div>{!tickets.length?<p className="text-sm text-slate-500">No hay tickets relacionados.</p>:<div className="space-y-2">{tickets.map(t=><button key={t.id} onClick={()=>onNavigate?.("/employee/support")} className="flex w-full items-center justify-between rounded-xl border p-3 text-left hover:bg-slate-50"><div><p className="font-medium">{t.asunto}</p><p className="text-sm text-slate-500">{t.estado} · {t.prioridad}</p></div><span className="text-xs text-slate-400">{new Date(t.created_at).toLocaleDateString("es-ES")}</span></button>)}</div>}</Card>
- </div>;
+const ALL_SECTIONS: RelationSection[] = ["quotations", "billing", "tickets"];
+
+export default function ProjectRelations({quotations,billing,tickets,onNavigate,sections=ALL_SECTIONS}:Props){
+  const go = (path: string) => onNavigate?.(path);
+  const rowProps = (path: string) => ({
+    onClick: () => go(path),
+    onKeyDown: (event: KeyboardEvent<HTMLTableRowElement>) => {
+      if (event.key === "Enter" || event.key === " ") {
+        event.preventDefault();
+        go(path);
+      }
+    },
+    tabIndex: 0,
+    className: tableClasses.rowLink,
+  });
+
+  return (
+    <div className="flex flex-col gap-4">
+      {sections.includes("quotations") && (
+        <Panel title="Presupuestos" description="Presupuestos vinculados al proyecto." count={quotations.length} flush>
+          {!quotations.length ? (
+            <EmptyState compact icon={FileText} title="No hay presupuestos relacionados" />
+          ) : (
+            <TableScroll label="Presupuestos relacionados" minWidth={560}>
+              <table className={tableClasses.table}>
+                <thead className={tableClasses.thead}>
+                  <tr className={tableClasses.headRow}>
+                    <th scope="col" className={tableClasses.th}>Presupuesto</th>
+                    <th scope="col" className={tableClasses.th}>Estado</th>
+                    <th scope="col" className={cn(tableClasses.th, tableClasses.thNum)}>Importe</th>
+                  </tr>
+                </thead>
+                <tbody className={tableClasses.tbody}>
+                  {quotations.map((q) => (
+                    <tr key={q.id} {...rowProps("/employee/quotations")} aria-label={`Abrir presupuestos: ${q.numero_presupuesto || "Presupuesto"}`}>
+                      <td className={tableClasses.td}>
+                        <span className={tableClasses.tdRef}>{q.numero_presupuesto || "Presupuesto"}</span>
+                        <span className={cn(tableClasses.sub, "truncate")}>{q.titulo || "Sin título"}</span>
+                      </td>
+                      <td className={tableClasses.td}>
+                        {q.estado ? <StatusPill status={q.estado} /> : <span className="text-ink-muted">—</span>}
+                      </td>
+                      <td className={cn(tableClasses.td, tableClasses.tdNum)}>{money(q.precio_total)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </TableScroll>
+          )}
+        </Panel>
+      )}
+
+      {sections.includes("billing") && (
+        <Panel title="Facturación" description="Facturas vinculadas al proyecto." count={billing.length} flush>
+          {!billing.length ? (
+            <EmptyState compact icon={Receipt} title="No hay facturas relacionadas" />
+          ) : (
+            <TableScroll label="Facturas relacionadas" minWidth={600}>
+              <table className={tableClasses.table}>
+                <thead className={tableClasses.thead}>
+                  <tr className={tableClasses.headRow}>
+                    <th scope="col" className={tableClasses.th}>Factura</th>
+                    <th scope="col" className={tableClasses.th}>Estado</th>
+                    <th scope="col" className={tableClasses.th}>Vencimiento</th>
+                    <th scope="col" className={cn(tableClasses.th, tableClasses.thNum)}>Importe</th>
+                  </tr>
+                </thead>
+                <tbody className={tableClasses.tbody}>
+                  {billing.map((b) => (
+                    <tr key={b.id} {...rowProps("/employee/billing")} aria-label={`Abrir facturación: ${b.numero_factura || "Factura"}`}>
+                      <td className={cn(tableClasses.td, tableClasses.tdRef)}>{b.numero_factura || "Factura"}</td>
+                      <td className={tableClasses.td}>
+                        {b.estado ? <StatusPill status={b.estado} /> : <span className="text-ink-muted">—</span>}
+                      </td>
+                      <td className={cn(tableClasses.td, tableClasses.tdDate)}>
+                        {b.fecha_vencimiento ? new Date(b.fecha_vencimiento).toLocaleDateString("es-ES") : "—"}
+                      </td>
+                      <td className={cn(tableClasses.td, tableClasses.tdNum)}>{money(b.importe_a_pagar ?? b.monto)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </TableScroll>
+          )}
+        </Panel>
+      )}
+
+      {sections.includes("tickets") && (
+        <Panel title="Soporte" description="Tickets de soporte vinculados al proyecto." count={tickets.length} flush>
+          {!tickets.length ? (
+            <EmptyState compact icon={Ticket} title="No hay tickets relacionados" />
+          ) : (
+            <TableScroll label="Tickets relacionados" minWidth={600}>
+              <table className={tableClasses.table}>
+                <thead className={tableClasses.thead}>
+                  <tr className={tableClasses.headRow}>
+                    <th scope="col" className={tableClasses.th}>Asunto</th>
+                    <th scope="col" className={tableClasses.th}>Estado</th>
+                    <th scope="col" className={tableClasses.th}>Prioridad</th>
+                    <th scope="col" className={tableClasses.th}>Fecha</th>
+                  </tr>
+                </thead>
+                <tbody className={tableClasses.tbody}>
+                  {tickets.map((t) => (
+                    <tr key={t.id} {...rowProps("/employee/support")} aria-label={`Abrir soporte: ${t.asunto}`}>
+                      <td className={tableClasses.td}>
+                        <span className="font-semibold text-ink">{t.asunto}</span>
+                      </td>
+                      <td className={tableClasses.td}><StatusPill status={t.estado} /></td>
+                      <td className={tableClasses.td}>{statusLabel(t.prioridad)}</td>
+                      <td className={cn(tableClasses.td, tableClasses.tdDate)}>{new Date(t.created_at).toLocaleDateString("es-ES")}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </TableScroll>
+          )}
+        </Panel>
+      )}
+    </div>
+  );
 }

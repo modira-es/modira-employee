@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useLocation } from "wouter";
 import {
   AlertCircle,
@@ -11,19 +11,29 @@ import { Turnstile, type TurnstileInstance } from "@marsidev/react-turnstile";
 
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { AuthLayout } from "@/components/modira/AuthLayout";
 import { Input } from "@/components/ui/input";
 
 import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/lib/supabase";
 
-type AuthMode = "login" | "forgot-password";
+type AuthMode = "login" | "forgot-password" | "complete-legal";
+
+type LegalDocument = {
+  document_type: "terms_of_use" | "worker_privacy_information";
+  title: string;
+  version: string;
+  content: string | null;
+};
 
 export default function EmployeeAuth() {
   const [, setLocation] = useLocation();
 
   const {
     signIn,
+    signOut,
     resetPassword,
+    refreshRBAC,
     loading: authLoading,
   } = useAuth();
 
@@ -51,6 +61,59 @@ export default function EmployeeAuth() {
   const [forgotForm, setForgotForm] = useState({
     email: "",
   });
+
+  /*
+   * Primer acceso de un trabajador dado de alta por Dirección
+   * (perfil pending_legal, migración 194).
+   */
+  const [legalDocuments, setLegalDocuments] = useState<LegalDocument[]>([]);
+
+  const [legalAccepted, setLegalAccepted] = useState({
+    terms: false,
+    privacy: false,
+  });
+
+  /*
+   * Documentos que acepta un trabajador al activar su cuenta: las
+   * condiciones de uso y la información de privacidad para personas
+   * trabajadoras (migración 230). Siempre la versión vigente.
+   */
+  const enterLegalMode = async () => {
+    const { data: documents } = await supabase
+      .from("legal_documents")
+      .select("document_type, title, version, content")
+      .in("document_type", ["terms_of_use", "worker_privacy_information"])
+      .eq("is_current", true);
+
+    setLegalDocuments((documents ?? []) as LegalDocument[]);
+    setLegalAccepted({ terms: false, privacy: false });
+    setOpenDocument(null);
+    setMode("complete-legal");
+  };
+
+  /*
+   * Tras completar el MFA obligatorio, SessionSecurityGate devuelve aquí al
+   * trabajador cuya cuenta aún está pendiente de aceptar los documentos.
+   */
+  useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      const { data: sessionData } = await supabase.auth.getSession();
+      if (!sessionData.session || cancelled) return;
+      const { data: status, error: statusError } = await supabase.rpc(
+        "get_current_worker_onboarding_status"
+      );
+      if (!cancelled && !statusError && status === "pending_legal") {
+        await enterLegalMode();
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const [openDocument, setOpenDocument] = useState<string | null>(null);
 
   /**
    * ============================================================
@@ -107,6 +170,45 @@ export default function EmployeeAuth() {
           "No se pudo verificar la sesión."
         );
 
+        return;
+      }
+
+      /*
+       * Paso de seguridad pendiente (contraseña asignada por otra
+       * persona o verificación MFA): la BD bloquea los datos hasta
+       * completarlo, así que no se cierra la sesión; lo muestra
+       * SessionSecurityGate.
+       */
+      const { data: securityStatus } = await supabase.rpc(
+        "get_current_session_security_status"
+      );
+      if (
+        securityStatus &&
+        typeof securityStatus === "object" &&
+        (securityStatus as { block?: string | null }).block
+      ) {
+        setLocation("/");
+        return;
+      }
+
+      /*
+       * Trabajador recién dado de alta que aún no ha aceptado
+       * los documentos legales: se le piden aquí (la cuenta se
+       * activa con complete_registration_legal_requirements).
+       * Si la comprobación falla se sigue el flujo habitual.
+       */
+      const {
+        data: onboardingStatus,
+        error: onboardingError,
+      } = await supabase.rpc(
+        "get_current_worker_onboarding_status"
+      );
+
+      if (
+        !onboardingError &&
+        onboardingStatus === "pending_legal"
+      ) {
+        await enterLegalMode();
         return;
       }
 
@@ -253,6 +355,87 @@ export default function EmployeeAuth() {
 
   /**
    * ============================================================
+   * ACEPTACIÓN DE DOCUMENTOS LEGALES (primer acceso)
+   * ============================================================
+   */
+  const handleCompleteLegal = async (
+    e: React.FormEvent
+  ) => {
+    e.preventDefault();
+
+    setError(null);
+    setSuccess(null);
+
+    if (!legalAccepted.terms) {
+      setError(
+        "Debes aceptar las Condiciones de Uso para activar tu cuenta."
+      );
+      return;
+    }
+
+    if (!legalAccepted.privacy) {
+      setError(
+        "Debes confirmar que has leído la Información de Privacidad."
+      );
+      return;
+    }
+
+    setLoading(true);
+
+    try {
+      const { error: legalError } = await supabase.rpc(
+        "complete_registration_legal_requirements",
+        {
+          p_terms_accepted: legalAccepted.terms,
+          p_privacy_acknowledged: legalAccepted.privacy,
+        }
+      );
+
+      if (legalError) {
+        setError(
+          legalError.message ||
+            "No se ha podido activar tu cuenta."
+        );
+        return;
+      }
+
+      /*
+       * Con el perfil ya activo se recargan trabajador,
+       * roles y permisos antes de entrar.
+       */
+      await refreshRBAC();
+
+      setLocation("/");
+    } catch (error) {
+      console.error(
+        "[EmployeeAuth] Legal acceptance error:",
+        error
+      );
+
+      setError(
+        "No se ha podido activar tu cuenta."
+      );
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const cancelCompleteLegal = async () => {
+    setLoading(true);
+
+    try {
+      await signOut();
+    } finally {
+      setLoading(false);
+      setLegalDocuments([]);
+      setLegalAccepted({ terms: false, privacy: false });
+      setOpenDocument(null);
+      switchMode("login");
+    }
+  };
+
+  /**
+   * ============================================================
    * CAMBIAR DE MODO
    * ============================================================
    */
@@ -269,34 +452,30 @@ export default function EmployeeAuth() {
   const isBusy = loading || authLoading;
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-white via-[#F5F7FA] to-white flex items-center justify-center p-4">
-      <Card className="w-full max-w-md border-2 border-gray-200 shadow-xl">
-        <div className="p-8">
+    <AuthLayout audience="employee">
+      <div className="rounded-[10px] border border-line-subtle bg-surface">
+        <div className="p-6 sm:p-8">
 
           {/* HEADER */}
           <div className="mb-8 text-center">
-            <h1 className="text-3xl font-bold text-[#1E3A8A] mb-2">
-              Modira
-            </h1>
+            <h1 className="m-h1 mb-1 text-ink">Área de empleados</h1>
 
-            <h2 className="text-xl font-semibold text-gray-800 mb-1">
-              Área de Empleados
-            </h2>
-
-            <p className="text-gray-600">
+            <p className="text-ink-2">
               {mode === "login"
                 ? "Inicia sesión con tus credenciales internas"
-                : "Recupera tu acceso de trabajador"}
+                : mode === "complete-legal"
+                  ? "Antes de entrar por primera vez, revisa y acepta estos documentos"
+                  : "Recupera tu acceso de trabajador"}
             </p>
           </div>
 
           {/* ERROR */}
           {error && (
-            <div className="mb-6 p-4 bg-red-50 border-l-4 border-red-500 rounded">
+            <div className="mb-6 p-4 bg-danger-bg border border-danger rounded">
               <div className="flex gap-3">
-                <AlertCircle className="h-5 w-5 text-red-600 flex-shrink-0 mt-0.5" />
+                <AlertCircle className="h-5 w-5 text-danger flex-shrink-0 mt-0.5" />
 
-                <p className="text-sm text-red-700">
+                <p className="text-sm text-danger">
                   {error}
                 </p>
               </div>
@@ -305,11 +484,11 @@ export default function EmployeeAuth() {
 
           {/* SUCCESS */}
           {success && (
-            <div className="mb-6 p-4 bg-green-50 border-l-4 border-green-500 rounded">
+            <div className="mb-6 p-4 bg-success-bg border border-success rounded">
               <div className="flex gap-3">
-                <CheckCircle className="h-5 w-5 text-green-600 flex-shrink-0 mt-0.5" />
+                <CheckCircle className="h-5 w-5 text-success flex-shrink-0 mt-0.5" />
 
-                <p className="text-sm text-green-700">
+                <p className="text-sm text-success">
                   {success}
                 </p>
               </div>
@@ -325,7 +504,7 @@ export default function EmployeeAuth() {
               className="space-y-4"
             >
               <div>
-                <label className="block text-sm font-semibold text-gray-700 mb-2">
+                <label className="block text-sm font-semibold text-ink-2 mb-2">
                   Correo electrónico
                 </label>
 
@@ -347,7 +526,7 @@ export default function EmployeeAuth() {
               </div>
 
               <div>
-                <label className="block text-sm font-semibold text-gray-700 mb-2">
+                <label className="block text-sm font-semibold text-ink-2 mb-2">
                   Contraseña
                 </label>
 
@@ -377,7 +556,7 @@ export default function EmployeeAuth() {
                     onClick={() =>
                       setShowPassword(!showPassword)
                     }
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-500 hover:text-gray-700"
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-ink-muted hover:text-ink-2"
                     disabled={isBusy}
                     aria-label={
                       showPassword
@@ -421,7 +600,7 @@ export default function EmployeeAuth() {
 
               <Button
                 type="submit"
-                className="w-full bg-[#1E3A8A] hover:bg-[#1E3A8A]/90 text-white font-semibold py-2"
+                className="w-full bg-brand hover:bg-brand-hover/90 text-white font-semibold py-2"
                 disabled={isBusy}
               >
                 {isBusy
@@ -435,7 +614,7 @@ export default function EmployeeAuth() {
                   onClick={() =>
                     switchMode("forgot-password")
                   }
-                  className="text-sm text-[#1E3A8A] hover:underline"
+                  className="text-sm text-brand-ink hover:underline"
                   disabled={isBusy}
                 >
                   ¿Has olvidado tu contraseña?
@@ -453,7 +632,7 @@ export default function EmployeeAuth() {
               className="space-y-4"
             >
               <div>
-                <label className="block text-sm font-semibold text-gray-700 mb-2">
+                <label className="block text-sm font-semibold text-ink-2 mb-2">
                   Correo electrónico
                 </label>
 
@@ -500,7 +679,7 @@ export default function EmployeeAuth() {
 
               <Button
                 type="submit"
-                className="w-full bg-[#1E3A8A] hover:bg-[#1E3A8A]/90 text-white font-semibold py-2"
+                className="w-full bg-brand hover:bg-brand-hover/90 text-white font-semibold py-2"
                 disabled={isBusy}
               >
                 {isBusy
@@ -514,7 +693,7 @@ export default function EmployeeAuth() {
                   onClick={() =>
                     switchMode("login")
                   }
-                  className="text-sm text-[#1E3A8A] hover:underline"
+                  className="text-sm text-brand-ink hover:underline"
                   disabled={isBusy}
                 >
                   Volver al inicio de sesión
@@ -523,8 +702,128 @@ export default function EmployeeAuth() {
             </form>
           )}
 
+          {/* ====================================================
+              PRIMER ACCESO: DOCUMENTOS LEGALES
+              ==================================================== */}
+          {mode === "complete-legal" && (
+            <form
+              onSubmit={handleCompleteLegal}
+              className="space-y-4"
+            >
+              {(
+                [
+                  {
+                    key: "terms" as const,
+                    type: "terms_of_use",
+                    fallback: "Condiciones de Uso",
+                    label: "He leído y acepto las Condiciones de Uso.",
+                  },
+                  {
+                    key: "privacy" as const,
+                    type: "worker_privacy_information",
+                    fallback: "Información de privacidad para personas trabajadoras",
+                    label: "He recibido y leído la información sobre el tratamiento de mis datos como persona trabajadora.",
+                  },
+                ]
+              ).map((item) => {
+                const document = legalDocuments.find(
+                  (doc) => doc.document_type === item.type
+                );
+                const isOpen = openDocument === item.type;
+                const regionId = `legal-${item.type}`;
+
+                return (
+                  <div
+                    key={item.key}
+                    className="rounded-[10px] border border-line-subtle"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3">
+                      <div className="min-w-0">
+                        <p className="text-[13px] font-semibold leading-[18px] text-ink">
+                          {document?.title || item.fallback}
+                        </p>
+                        {document?.version ? (
+                          <p className="text-xs leading-4 text-ink-muted">
+                            Versión {document.version}
+                          </p>
+                        ) : null}
+                      </div>
+
+                      {document?.content ? (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setOpenDocument(isOpen ? null : item.type)
+                          }
+                          aria-expanded={isOpen}
+                          aria-controls={regionId}
+                          className="text-[13px] font-semibold text-brand-ink hover:underline"
+                          disabled={isBusy}
+                        >
+                          {isOpen ? "Ocultar texto" : "Leer documento"}
+                        </button>
+                      ) : null}
+                    </div>
+
+                    {isOpen && document?.content ? (
+                      <div
+                        id={regionId}
+                        tabIndex={0}
+                        className="max-h-64 overflow-y-auto whitespace-pre-wrap border-t border-line-subtle px-4 py-3 text-xs leading-5 text-ink-2"
+                      >
+                        {document.content}
+                      </div>
+                    ) : null}
+
+                    <label className="flex cursor-pointer items-start gap-2.5 border-t border-line-subtle px-4 py-3 text-[13px] leading-[18px] text-ink">
+                      <input
+                        type="checkbox"
+                        className="mt-px h-4 w-4 shrink-0 accent-[var(--m-brand)]"
+                        checked={legalAccepted[item.key]}
+                        onChange={(e) => {
+                          setLegalAccepted((previous) => ({
+                            ...previous,
+                            [item.key]: e.target.checked,
+                          }));
+                          setError(null);
+                        }}
+                        disabled={isBusy}
+                      />
+                      <span>{item.label}</span>
+                    </label>
+                  </div>
+                );
+              })}
+
+              <Button
+                type="submit"
+                className="w-full bg-brand hover:bg-brand-hover/90 text-white font-semibold py-2"
+                disabled={
+                  isBusy ||
+                  !legalAccepted.terms ||
+                  !legalAccepted.privacy
+                }
+              >
+                {isBusy
+                  ? "Activando cuenta..."
+                  : "Aceptar y entrar"}
+              </Button>
+
+              <div className="text-center pt-4">
+                <button
+                  type="button"
+                  onClick={() => void cancelCompleteLegal()}
+                  className="text-sm text-brand-ink hover:underline"
+                  disabled={isBusy}
+                >
+                  Cerrar sesión
+                </button>
+              </div>
+            </form>
+          )}
+
         </div>
-      </Card>
-    </div>
+      </div>
+    </AuthLayout>
   );
 }

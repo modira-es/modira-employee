@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { ArrowLeft, FileText } from "lucide-react";
+import { Trash2 } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Page, PageHeader, StatusBadge } from "@/components/page";
 import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/lib/supabase";
 import { toast } from "sonner";
@@ -30,8 +32,13 @@ export default function QuotationCreate({
   draftId?: string;
   onDraftCreated?: (id: string) => void;
 }) {
-  const { user } = useAuth();
-  const [permissions, setPermissions] = useState({ create: false, update: false });
+  const { user, hasPermission } = useAuth();
+  // Permisos efectivos desde AuthContext; start/save/publish_quotation_workflow_draft
+  // exigen quotations.create o quotations.update.
+  const permissions = useMemo(
+    () => ({ create: hasPermission("quotations.create"), update: hasPermission("quotations.update") }),
+    [hasPermission],
+  );
   const [companies, setCompanies] = useState<Company[]>([]);
   const [projects, setProjects] = useState<Project[]>([]);
   const [form, setForm] = useState<QuotationForm>(emptyQuotationForm());
@@ -49,13 +56,8 @@ export default function QuotationCreate({
     setLoading(true);
     setError(null);
     try {
-      const [createPermission, updatePermission] = await Promise.all([
-        supabase.rpc("current_worker_has_permission", { p_permission_code: "quotations.create" }),
-        supabase.rpc("current_worker_has_permission", { p_permission_code: "quotations.update" }),
-      ]);
-      const canCreate = !createPermission.error && createPermission.data === true;
-      const canUpdate = !updatePermission.error && updatePermission.data === true;
-      setPermissions({ create: canCreate, update: canUpdate });
+      const canCreate = permissions.create;
+      const canUpdate = permissions.update;
 
       const [companiesResult, projectsResult] = await Promise.all([
         supabase.from("companies").select("id,company_name,iva_recomendado_aplicado,iva_recomendado_porcentaje,iva_aprobado_aplicado,iva_aprobado_porcentaje,iva_aprobado_at").order("company_name"),
@@ -114,7 +116,7 @@ export default function QuotationCreate({
     } finally {
       setLoading(false);
     }
-  }, [user?.id, draftId]);
+  }, [user?.id, draftId, permissions]);
 
   useEffect(() => { void load(); }, [load]);
 
@@ -284,17 +286,21 @@ export default function QuotationCreate({
     } finally { setSaving(false); }
   };
 
-  if (loading) return <div className="min-h-screen bg-[#F7F8FA] p-5 sm:p-6 lg:p-8"><Loading text="Preparando borrador de presupuesto…" /></div>;
+  if (loading) return <Loading text="Preparando borrador de presupuesto…" />;
   const canManageThisDraft = currentDraft ? (currentDraft.draft_kind === "initial" ? permissions.create : permissions.update) : permissions.create;
-  if (!canManageThisDraft) return <div className="min-h-screen bg-[#F7F8FA] p-5 sm:p-6 lg:p-8"><ErrorBox message="Este rol no tiene permiso para crear este presupuesto o gestionar este borrador." /><button onClick={onBack} className="mt-4 text-sm font-semibold text-[#1E3A8A]">Volver</button></div>;
+  if (!canManageThisDraft) return <Page><PageHeader title="Presupuesto" back={{ label: "Volver a presupuestos", onClick: onBack }} /><ErrorBox message="Este rol no tiene permiso para crear este presupuesto o gestionar este borrador." /></Page>;
 
   const title = currentDraft?.draft_kind === "correction" ? "Corrección interna" : currentDraft?.draft_kind === "requested_change" ? "Atender solicitud de cambios" : "Nuevo presupuesto";
   const publishLabel = currentDraft?.draft_kind === "correction" ? "Enviar actualización" : currentDraft?.draft_kind === "requested_change" ? "Enviar nueva versión" : "Enviar al cliente";
 
-  return <div className="min-h-screen bg-[#F7F8FA] text-[#172033]"><div className="mx-auto w-full max-w-[1540px] space-y-6 p-5 sm:p-6 lg:p-8">
-    <div><p className="text-sm font-semibold">Presupuestos</p><p className="text-xs text-gray-400">{title}</p></div>
-    <div className="flex flex-wrap items-center gap-4"><button onClick={leave} disabled={saving} className="inline-flex items-center gap-2 text-sm font-semibold text-gray-500 hover:text-gray-800"><ArrowLeft className="h-4 w-4" />Guardar y salir</button>{currentDraft&&<button onClick={discard} disabled={saving} className="text-sm font-semibold text-red-600 hover:text-red-700">Descartar borrador</button>}</div>
-    <div><div className="flex items-center gap-2 text-sm text-[#64748B]"><FileText className="h-4 w-4 text-[#1E3A8A]" />Gestión comercial</div><h1 className="mt-2 text-3xl font-bold tracking-tight">{title}</h1><p className="mt-1 max-w-3xl text-sm text-gray-500">Los cambios se guardan como borrador interno. El cliente solo verá esta versión cuando pulses «{publishLabel}» y el documento oficial quede registrado.</p></div>
+  return <Page>
+    <PageHeader
+      back={{ label: "Guardar y salir", onClick: () => { if (!saving) void leave(); } }}
+      title={title}
+      meta={currentDraft ? <StatusBadge tone="brand">Borrador interno</StatusBadge> : undefined}
+      description={`Los cambios se guardan como borrador interno. El cliente solo verá esta versión cuando pulses «${publishLabel}» y el documento oficial quede registrado.`}
+      actions={currentDraft ? <Button type="button" variant="destructiveSoft" onClick={discard} disabled={saving}><Trash2 strokeWidth={1.75} aria-hidden="true" />Descartar borrador</Button> : undefined}
+    />
     {error && <ErrorBox message={error} />}
     <QuotationEditor
       form={form} setForm={setForm} companies={companies} projects={availableProjects} saving={saving}
@@ -303,5 +309,5 @@ export default function QuotationCreate({
       saveLabel="Guardar borrador" hidePdf lockProject={Boolean(currentDraft)} workflowMode workerNotes={workerNotes}
       canManageDocument={false}
     />
-  </div></div>;
+  </Page>;
 }

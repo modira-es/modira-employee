@@ -77,14 +77,17 @@ Las rutas se definen en `client/src/App.tsx`:
 - `/employee/company-changes`, `/:id`.
 - `/employee/quotations`, `/new`, `/:id`, `/draft/:id`.
 - `/employee/billing`, `/new`, `/:id`.
-- `/employee/maintenance`, `/plan/:id`, `/contract/:id`, `/proposal/:id`.
+- `/employee/maintenance`, `/plan/:id`, `/contract/:id`, `/proposal/:id`: contratos comerciales de mantenimiento (Stripe, cobro).
+- `/employee/service-coverage`, `/:id` (`service_coverage.read`): operativa de mantenimientos y garantías. Incluye coberturas, elementos cubiertos, equipo, periodos y consumo, tareas, tiempo e incidencias (migración 216). Cada contrato genera su cobertura por trigger. Los elementos «Incluida por el proyecto» (`origin = 'project'`) no se quitan a mano. Panel «Notas» (`add_service_coverage_note`). «Registrar resultado» incluye «Visible para el cliente» (migración 226): el cliente ve título, tipo, fecha, resultado y tiempo de las tareas completadas; nunca descripciones de tiempo ni nombres.
+- `/employee/automations`, `/:id` (`automations.read`): registro de automatizaciones internas y de clientes sincronizadas desde n8n por el agente local (migración 215). Pestaña Integraciones con `automations.integrations.manage`.
 - `/employee/support`, `/:id`.
 - `/employee/tasks`, `/:id`.
 - `/employee/ai`, `/:id`.
 - `/employee/notifications`.
 - `/employee/financials`, `/marketing`, `/team`, `/expenses`.
+- `/employee/analytics`: analítica web GA4 + embudo comercial (`marketing.analytics.read`).
 - `/employee/roles`, `/audit`, `/payroll`.
-- `/employee/clients`, `/payments`, `/automations`, `/logs/errors`, `/webhooks`, `/settings` son interfaces preparadas o placeholders: verificar el componente antes de ampliar.
+- `/employee/clients`, `/payments`, `/logs/errors`, `/webhooks`, `/settings` son interfaces preparadas o placeholders: verificar el componente antes de ampliar.
 - `/admin` es una ruta heredada y no debe confundirse con el dashboard RBAC principal.
 
 ## Módulos funcionales
@@ -100,6 +103,9 @@ client/src/areas/shared/companies/
 client/src/areas/shared/quotations/
 client/src/areas/shared/billing/
 client/src/areas/shared/maintenance/
+client/src/areas/shared/service-coverage/
+client/src/areas/shared/automations/
+client/src/areas/shared/service-trace/   pestaña «Automatizaciones y coberturas» en ficha de proyecto y empresa (RPC get_project_service_trace / get_company_service_trace, migración 224)
 client/src/areas/shared/support/
 client/src/areas/shared/internal-tasks/
 client/src/areas/shared/project-tasks/
@@ -108,6 +114,7 @@ client/src/areas/shared/notifications/
 client/src/areas/shared/expenses/
 client/src/areas/shared/payroll/
 client/src/areas/shared/marketing/
+client/src/areas/shared/analytics/
 client/src/areas/shared/roles-permissions/
 client/src/areas/shared/audit-requests/
 client/src/areas/shared/worker-profiles/
@@ -142,6 +149,14 @@ supabase/config.toml
 ```
 
 El acceso de empleados debe alinearse con las RPC/RLS del proyecto Supabase que mantiene las tablas. Antes de cambiar nombres de permisos, consultar `get_worker_roles`, `get_current_worker_permissions` y las políticas correspondientes.
+
+## Analítica web y tracking (migración 201)
+
+- Migración: `supabase/migrations/201_web_analytics_ga4_and_tracking.sql`. El historial 001-200 del proyecto Supabase compartido vive en `modira-landing-clean/supabase/migrations`; las migraciones nuevas del backoffice se guardan aquí y se aplican al mismo proyecto.
+- Edge Functions propias: `supabase/functions/ga4-sync` (GA4 Data/Admin API, cron cada 6 h vía `pg_cron` + `pg_net` + secreto en Vault, o manual con `marketing.integrations.manage`) y `supabase/functions/web-tracking` (endpoint público de la web: eventos con consentimiento y leads con Turnstile). Tests: `deno test supabase/functions/`.
+- Secretos: `GA4_SERVICE_ACCOUNT_JSON` (cuenta de servicio con rol Lector en la propiedad GA4 `properties/553700072`), `WEB_TRACKING_ALLOWED_ORIGINS`, `WEB_TRACKING_IDENTITY_SALT`, `TURNSTILE_SECRET_KEY`. Nunca en la BD ni en el cliente.
+- Permisos: `marketing.analytics.read` (direction, commercial, developer) para el tráfico; `marketing.attribution.read` para el embudo; `marketing.integrations.read/manage` para el estado y la sincronización.
+- `analyticsMath.ts` (`presetRange`) y `ga4.ts` (`presetPeriods`) deben definir los mismos periodos: los usuarios exactos solo existen para ellos.
 
 ## Validación
 

@@ -2,35 +2,148 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useAuth } from "@/contexts/AuthContext";
 import { useLocation } from "wouter";
 import { supabase } from "@/lib/supabase";
-import { Search, RefreshCw, Plus, FileText, Clock3, CheckCircle2, AlertCircle, Calculator, CircleDollarSign, ChevronRight } from "lucide-react";
-import { Input } from "@/components/ui/input";
-import { InvoiceStatusBadge, InvoiceIcon, Loading, AccessDenied, MetricCard, InfoMini } from "./BillingUI";
+import { ChevronRight, Plus, ReceiptText } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import {
+  EmptyState,
+  FilterSelect,
+  Page,
+  PageHeader,
+  Panel,
+  RefreshButton,
+  SearchField,
+  StatCard,
+  StatGrid,
+  TableScroll,
+  tableClasses as t,
+} from "@/components/page";
+import { cn } from "@/lib/utils";
+import { InvoiceStatusBadge, Loading, AccessDenied } from "./BillingUI";
 import type { Company, Project, Invoice, InvoiceStatus } from "./billingTypes";
 import { dateLabel, getCompanyCurrency, getCompanyName, getProjectName, money, normalizedStatus, parseInvoiceDescription } from "./billingTypes";
 
 type SortOption = "recent" | "oldest" | "amount-high" | "amount-low" | "due-soon";
 export interface BillingProps { basePath: string; onOpen?: (invoice: Invoice) => void; onCreate?: () => void; }
 
+/** Vencimiento ya pasado y factura sin cobrar (solo presentación). */
+function isPastDue(invoice: Invoice) {
+  if (!invoice.fecha_vencimiento) return false;
+  const status = normalizedStatus(invoice.estado);
+  if (status === "pagada" || status === "cancelada") return false;
+  const due = new Date(invoice.fecha_vencimiento);
+  if (Number.isNaN(due.getTime())) return false;
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  return due.getTime() < today.getTime();
+}
+
 export default function Billing({ basePath, onOpen, onCreate }: BillingProps) {
-  const { user } = useAuth();
+  const { user, hasPermission, loading: permissionsLoading } = useAuth();
   const [, setLocation] = useLocation();
-  const [permissionsLoading,setPermissionsLoading]=useState(true); const [read,setRead]=useState(false); const [create,setCreate]=useState(false); const [refreshing,setRefreshing]=useState(false); const [loading,setLoading]=useState(true);
+  // Permisos efectivos desde AuthContext: invoices SELECT (RLS) y
+  // create_invoice_draft_by_worker exigen invoices.read / invoices.create.
+  const read = Boolean(user?.id) && hasPermission("invoices.read"); const create = Boolean(user?.id) && hasPermission("invoices.create"); const [refreshing,setRefreshing]=useState(false); const [loading,setLoading]=useState(true);
   const [invoices,setInvoices]=useState<Invoice[]>([]); const [companies,setCompanies]=useState<Company[]>([]); const [projects,setProjects]=useState<Project[]>([]); const [search,setSearch]=useState(""); const [companyFilter,setCompanyFilter]=useState("all"); const [projectFilter,setProjectFilter]=useState("all"); const [statusFilter,setStatusFilter]=useState<"all"|InvoiceStatus>("all"); const [sort,setSort]=useState<SortOption>("recent");
-  const checkPermissions=useCallback(async()=>{if(!user?.id){setPermissionsLoading(false);return;}try{const [r,c]=await Promise.all([supabase.rpc("current_worker_has_permission",{p_permission_code:"invoices.read"}),supabase.rpc("current_worker_has_permission",{p_permission_code:"invoices.create"})]);setRead(!r.error&&r.data===true);setCreate(!c.error&&c.data===true);}catch(e){console.error("[Billing] permission error",e);}finally{setPermissionsLoading(false);}},[user?.id]);
-  const loadData=useCallback(async(silent=false)=>{if(!read){setInvoices([]);setLoading(false);return;}try{silent?setRefreshing(true):setLoading(true);const [{data:i,error:ie},{data:c,error:ce},{data:p,error:pe}]=await Promise.all([supabase.from("invoices").select("*").order("created_at",{ascending:false}),supabase.from("companies").select("id, company_name, currency, iva_recomendado_aplicado, iva_recomendado_porcentaje").order("company_name",{ascending:true}),supabase.from("projects").select("id,nombre,company_id,client_id,user_id,estado").order("nombre",{ascending:true})]);if(ie)throw ie;if(ce)throw ce;if(pe)throw pe;setInvoices(i||[]);setCompanies(c||[]);setProjects(p||[]);}catch(e){console.error("[Billing] load error",e);}finally{setLoading(false);setRefreshing(false);}},[read]);
-  useEffect(()=>{checkPermissions();},[checkPermissions]);useEffect(()=>{if(!permissionsLoading)loadData();},[permissionsLoading,loadData]);
+  // Solo presentación: hora de la última carga correcta para el subtítulo.
+  const [loadedAt,setLoadedAt]=useState<Date|null>(null);
+  const loadData=useCallback(async(silent=false)=>{if(!read){setInvoices([]);setLoading(false);return;}try{silent?setRefreshing(true):setLoading(true);const [{data:i,error:ie},{data:c,error:ce},{data:p,error:pe}]=await Promise.all([supabase.from("invoices").select("*").order("created_at",{ascending:false}),supabase.from("companies").select("id, company_name, currency, iva_recomendado_aplicado, iva_recomendado_porcentaje").order("company_name",{ascending:true}),supabase.from("projects").select("id,nombre,company_id,client_id,user_id,estado").order("nombre",{ascending:true})]);if(ie)throw ie;if(ce)throw ce;if(pe)throw pe;setInvoices(i||[]);setCompanies(c||[]);setProjects(p||[]);setLoadedAt(new Date());}catch(e){console.error("[Billing] load error",e);}finally{setLoading(false);setRefreshing(false);}},[read]);
+  useEffect(()=>{if(!permissionsLoading)loadData();},[permissionsLoading,loadData]);
   const visibleProjects=useMemo(()=>companyFilter==="all"?projects.filter(p=>invoices.some(i=>i.project_id===p.id)):projects.filter(p=>String(p.company_id)===String(companyFilter)),[projects,invoices,companyFilter]);
   const filtered=useMemo(()=>{const q=search.trim().toLowerCase();return [...invoices].filter(i=>{const companyMatch=companyFilter==="all"||String(i.company_id)===String(companyFilter);const projectMatch=projectFilter==="all"||String(i.project_id)===String(projectFilter);const statusMatch=statusFilter==="all"||normalizedStatus(i.estado)===statusFilter;if(!companyMatch||!projectMatch||!statusMatch)return false;if(!q)return true;const title=parseInvoiceDescription(i.descripcion).title;return [i.numero_factura,title,getCompanyName(companies,i.company_id),getProjectName(projects,i.project_id)].filter(Boolean).some(v=>String(v).toLowerCase().includes(q));}).sort((a,b)=>{if(sort==="amount-high")return Number(b.importe_a_pagar??b.monto??0)-Number(a.importe_a_pagar??a.monto??0);if(sort==="amount-low")return Number(a.importe_a_pagar??a.monto??0)-Number(b.importe_a_pagar??b.monto??0);if(sort==="due-soon")return new Date(a.fecha_vencimiento||"9999-12-31").getTime()-new Date(b.fecha_vencimiento||"9999-12-31").getTime();const da=new Date(a.created_at||a.fecha_emision||0).getTime(),db=new Date(b.created_at||b.fecha_emision||0).getTime();return sort==="oldest"?da-db:db-da;});},[invoices,companies,projects,search,companyFilter,projectFilter,statusFilter,sort]);
   const metrics=useMemo(()=>({total:filtered.length,pending:filtered.filter(i=>normalizedStatus(i.estado)==="pendiente").length,overdue:filtered.filter(i=>normalizedStatus(i.estado)==="vencida").length,paid:filtered.filter(i=>normalizedStatus(i.estado)==="pagada").length,totalBilled:filtered.reduce((s,i)=>s+Number(i.monto||0),0),totalReceivable:filtered.filter(i=>!['pagada','cancelada'].includes(normalizedStatus(i.estado))).reduce((s,i)=>s+Number(i.importe_a_pagar||0),0)}),[filtered]);
-  if(permissionsLoading||loading)return <div className="min-h-screen bg-[#F7F8FA] p-5 sm:p-6 lg:p-8"><Loading text="Cargando facturación…"/></div>;if(!read)return <div className="min-h-screen bg-[#F7F8FA] p-5 sm:p-6 lg:p-8"><AccessDenied/></div>;
-  return <div className="min-h-screen bg-[#F7F8FA] text-[#172033]"><div className="mx-auto w-full max-w-[1540px] space-y-6 p-5 sm:p-6 lg:p-8"><div className="flex items-center justify-between"><div><p className="text-sm font-semibold text-[#263044]">Facturación</p><p className="text-xs text-[#939CAA]">Gestión financiera y consulta de facturas</p></div></div><section className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between"><div><div className="mb-2 flex items-center gap-2 text-sm text-gray-500"><FileText className="h-4 w-4"/>Gestión financiera</div><h1 className="text-2xl font-bold tracking-tight text-[#1E3A8A]">Facturación</h1><p className="mt-1 max-w-2xl text-sm text-gray-500">Gestiona facturas, fiscalidad, vencimientos y documentación desde un único espacio.</p></div><div className="flex flex-wrap gap-2"><button type="button" onClick={()=>loadData(true)} className="inline-flex items-center gap-2 rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm font-semibold text-gray-700 hover:bg-gray-50"><RefreshCw className={`h-4 w-4 ${refreshing?"animate-spin":""}`}/>Actualizar</button>{create&&<button type="button" onClick={onCreate||(()=>setLocation(`${basePath}/new`))} className="inline-flex items-center gap-2 rounded-lg bg-[#1E3A8A] px-4 py-2 text-sm font-semibold text-white hover:bg-[#162D6B]"><Plus className="h-4 w-4"/>Crear factura</button>}</div></section><div className="grid grid-cols-2 gap-3 lg:grid-cols-6"><MetricCard icon={<FileText className="h-4 w-4"/>} label="Facturas" value={metrics.total}/><MetricCard icon={<Clock3 className="h-4 w-4"/>} label="Pendientes" value={metrics.pending}/><MetricCard icon={<AlertCircle className="h-4 w-4"/>} label="Vencidas" value={metrics.overdue}/><MetricCard icon={<CheckCircle2 className="h-4 w-4"/>} label="Pagadas" value={metrics.paid}/><MetricCard icon={<Calculator className="h-4 w-4"/>} label="Facturado" value={money(metrics.totalBilled)}/><MetricCard icon={<CircleDollarSign className="h-4 w-4"/>} label="Por cobrar" value={money(metrics.totalReceivable)}/></div><div className="border border-gray-200 bg-white"><div className="flex flex-col gap-3 p-4 xl:flex-row"><div className="relative min-w-0 flex-1"><Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400"/><Input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Buscar por número, empresa, proyecto o título..." className="h-10 border-gray-200 pl-9"/></div><div className="flex flex-wrap gap-2"><FilterSelect value={companyFilter} onChange={v=>{setCompanyFilter(v);setProjectFilter("all")}} options={[{value:"all",label:"Todas las empresas"},...companies.map(c=>({value:c.id,label:c.company_name}))]}/><FilterSelect value={projectFilter} onChange={setProjectFilter} options={[{value:"all",label:"Todos los proyectos"},...visibleProjects.map(p=>({value:p.id,label:p.nombre}))]}/><FilterSelect value={statusFilter} onChange={v=>setStatusFilter(v as any)} options={[
-  { value: "all", label: "Todos los estados" },
-  { value: "borrador", label: "Borradores" },
-  { value: "pendiente", label: "Pendientes de pago" },
-  { value: "pagada", label: "Pagadas" },
-  { value: "vencida", label: "Vencidas" },
-  { value: "cancelada", label: "Canceladas" },
-]}
-/><FilterSelect value={sort} onChange={v=>setSort(v as SortOption)} options={[{value:"recent",label:"Más recientes"},{value:"oldest",label:"Más antiguas"},{value:"amount-high",label:"Mayor importe"},{value:"amount-low",label:"Menor importe"},{value:"due-soon",label:"Próximo vencimiento"}]}/></div></div></div>{!filtered.length?<div className="border border-gray-200 bg-white p-14 text-center"><InvoiceIcon large/><h3 className="mt-4 font-semibold text-gray-900">{search||companyFilter!=="all"||projectFilter!=="all"||statusFilter!=="all"?"No hay facturas que coincidan":"Todavía no hay facturas"}</h3><p className="mt-1 text-sm text-gray-500">{search||companyFilter!=="all"||projectFilter!=="all"||statusFilter!=="all"?"Prueba a cambiar los filtros o la búsqueda.":"Crea la primera factura para empezar a gestionar la facturación."}</p>{create&&!search&&companyFilter==="all"&&projectFilter==="all"&&statusFilter==="all"&&<button type="button" onClick={onCreate||(()=>setLocation(`${basePath}/new`))} className="mt-5 inline-flex items-center gap-2 rounded-lg bg-[#1E3A8A] px-4 py-2 text-sm font-semibold text-white"><Plus className="h-4 w-4"/>Crear factura</button>}</div>:<><div className="hidden overflow-hidden border border-gray-200 bg-white md:block"><div className="overflow-x-auto"><table className="w-full text-sm"><thead className="border-b border-gray-100 bg-gray-50/80 text-left text-xs font-semibold uppercase tracking-wide text-gray-500"><tr><th className="px-5 py-3">Factura</th><th className="px-5 py-3">Empresa / proyecto</th><th className="px-5 py-3">Emisión</th><th className="px-5 py-3">Vencimiento</th><th className="px-5 py-3">Importe</th><th className="px-5 py-3">Estado</th><th/></tr></thead><tbody className="divide-y divide-gray-100">{filtered.map(i=>{const parsed=parseInvoiceDescription(i.descripcion);const amount=Number(i.importe_a_pagar??i.monto??0);return <tr key={i.id} onClick={()=>onOpen?.(i)||setLocation(`${basePath}/${i.id}`)} className="cursor-pointer hover:bg-gray-50/80"><td className="px-5 py-4"><div className="flex items-start gap-3"><InvoiceIcon/><div><p className="font-semibold text-gray-900">{i.numero_factura||"Sin número"}</p><p className="mt-0.5 max-w-[240px] truncate text-xs text-gray-500">{parsed.title||"Sin título"}</p></div></div></td><td className="px-5 py-4"><p className="font-medium text-gray-800">{getCompanyName(companies,i.company_id)}</p><p className="mt-0.5 text-xs text-gray-500">{getProjectName(projects,i.project_id)}</p></td><td className="px-5 py-4 text-gray-600">{dateLabel(i.fecha_emision)}</td><td className="px-5 py-4 text-gray-600">{dateLabel(i.fecha_vencimiento)}</td><td className="px-5 py-4 font-semibold text-gray-900">{money(amount,getCompanyCurrency(companies,i.company_id))}</td><td className="px-5 py-4"><InvoiceStatusBadge status={i.estado}/></td><td className="px-5 py-4 text-right"><ChevronRight className="ml-auto h-4 w-4 text-gray-400"/></td></tr>})}</tbody></table></div></div><div className="grid gap-3 md:hidden">{filtered.map(i=>{const parsed=parseInvoiceDescription(i.descripcion);const amount=Number(i.importe_a_pagar??i.monto??0);return <button key={i.id} type="button" onClick={()=>onOpen?.(i)||setLocation(`${basePath}/${i.id}`)} className="w-full rounded-xl border border-gray-200 bg-white p-4 text-left hover:border-gray-300"><div className="flex items-start justify-between gap-3"><div className="flex min-w-0 items-start gap-3"><InvoiceIcon/><div><p className="font-semibold text-gray-900">{i.numero_factura||"Sin número"}</p><p className="truncate text-xs text-gray-500">{parsed.title||"Sin título"}</p></div></div><InvoiceStatusBadge status={i.estado}/></div><div className="mt-4 grid grid-cols-2 gap-3 border-t border-gray-100 pt-3 text-xs"><InfoMini label="Empresa" value={getCompanyName(companies,i.company_id)}/><InfoMini label="Proyecto" value={getProjectName(projects,i.project_id)}/><InfoMini label="Vencimiento" value={dateLabel(i.fecha_vencimiento)}/><InfoMini label="A pagar" value={money(amount,getCompanyCurrency(companies,i.company_id))} strong/></div></button>})}</div></>}<div className="flex justify-between text-xs text-gray-500"><span>Mostrando {filtered.length} de {invoices.length} facturas</span><span className="hidden sm:inline">La numeración de factura la genera el backend.</span></div></div></div>;
+  if(permissionsLoading||loading)return <Loading text="Cargando facturación…"/>;if(!read)return <AccessDenied/>;
+
+  const filtersActive=Boolean(search)||companyFilter!=="all"||projectFilter!=="all"||statusFilter!=="all";
+  const openInvoice=(i:Invoice)=>onOpen?.(i)||setLocation(`${basePath}/${i.id}`);
+  const goCreate=onCreate||(()=>setLocation(`${basePath}/new`));
+  const createButton=create?<Button type="button" onClick={goCreate}><Plus strokeWidth={1.75} aria-hidden="true"/>Crear factura</Button>:null;
+  const freshness=loadedAt?`actualizado a las ${loadedAt.toLocaleTimeString("es-ES",{hour:"2-digit",minute:"2-digit"})}`:null;
+
+  return <Page>
+    <PageHeader
+      title="Facturación"
+      description={[`${invoices.length} ${invoices.length===1?"factura registrada":"facturas registradas"}`,filtersActive?"cifras según los filtros aplicados":null,freshness].filter(Boolean).join(" · ")}
+      actions={<><RefreshButton onClick={()=>void loadData(true)} loading={refreshing}/>{createButton}</>}
+    />
+
+    <StatGrid label="Resumen de facturación">
+      <StatCard label="Facturado" value={money(metrics.totalBilled)} hint={`en ${metrics.total} ${metrics.total===1?"factura":"facturas"}`}/>
+      <StatCard label="Cobradas" value={metrics.paid} hint="facturas con pago confirmado"/>
+      <StatCard label="Por cobrar" value={money(metrics.totalReceivable)} hint={`${metrics.pending} ${metrics.pending===1?"factura pendiente":"facturas pendientes"} de pago`}/>
+      <StatCard label="Vencidas" value={metrics.overdue} tone={metrics.overdue>0?"danger":"neutral"} hint={metrics.overdue>0?<span className="font-semibold text-danger">{metrics.overdue===1?"1 factura fuera de plazo":`${metrics.overdue} facturas fuera de plazo`}</span>:"ninguna fuera de plazo"}/>
+    </StatGrid>
+
+    <Panel
+      title="Facturas"
+      count={filtered.length}
+      flush
+      toolbar={<>
+        <SearchField value={search} onChange={setSearch} placeholder="Buscar por número, empresa, proyecto o título…" label="Buscar facturas"/>
+        <FilterSelect label="Empresa" value={companyFilter} onChange={v=>{setCompanyFilter(v);setProjectFilter("all")}} options={[{value:"all",label:"Todas las empresas"},...companies.map(c=>({value:String(c.id),label:c.company_name}))]}/>
+        <FilterSelect label="Proyecto" value={projectFilter} onChange={setProjectFilter} options={[{value:"all",label:"Todos los proyectos"},...visibleProjects.map(p=>({value:String(p.id),label:p.nombre}))]}/>
+        <FilterSelect label="Estado" value={statusFilter} onChange={v=>setStatusFilter(v as "all"|InvoiceStatus)} options={[
+          { value: "all", label: "Todos los estados" },
+          { value: "borrador", label: "Borradores" },
+          { value: "pendiente", label: "Pendientes de pago" },
+          { value: "pagada", label: "Cobradas" },
+          { value: "vencida", label: "Vencidas" },
+          { value: "cancelada", label: "Canceladas" },
+        ]}/>
+        <FilterSelect label="Ordenar" value={sort} onChange={v=>setSort(v as SortOption)} options={[{value:"recent",label:"Más recientes"},{value:"oldest",label:"Más antiguas"},{value:"amount-high",label:"Mayor importe"},{value:"amount-low",label:"Menor importe"},{value:"due-soon",label:"Próximo vencimiento"}]}/>
+      </>}
+      footer={<><span className="tabular-nums">Mostrando {filtered.length} de {invoices.length} facturas</span><span className="hidden sm:inline">La numeración de factura la genera el backend.</span></>}
+    >
+      {!filtered.length?(
+        <EmptyState
+          icon={ReceiptText}
+          title={filtersActive?"No hay facturas que coincidan":"Todavía no hay facturas"}
+          description={filtersActive?"Prueba a cambiar los filtros o la búsqueda.":"Crea la primera factura para empezar a gestionar la facturación."}
+          action={!filtersActive?createButton:undefined}
+        />
+      ):(
+        <TableScroll label="Tabla de facturas" minWidth={920}>
+          <table className={t.table}>
+            <thead className={t.thead}>
+              <tr className={t.headRow}>
+                <th scope="col" className={t.th}>Documento</th>
+                <th scope="col" className={t.th}>Cliente / proyecto</th>
+                <th scope="col" className={t.th}>Emisión</th>
+                <th scope="col" className={t.th}>Vencimiento</th>
+                <th scope="col" className={t.th}>Estado</th>
+                <th scope="col" className={cn(t.th,t.thNum)}>Importe</th>
+                <th scope="col" className={t.th}><span className="sr-only">Abrir</span></th>
+              </tr>
+            </thead>
+            <tbody className={t.tbody}>
+              {filtered.map(i=>{
+                const parsed=parseInvoiceDescription(i.descripcion);
+                const amount=Number(i.importe_a_pagar??i.monto??0);
+                const pastDue=isPastDue(i);
+                const number=i.numero_factura||"Sin número";
+                return <tr key={i.id} onClick={()=>openInvoice(i)} className={t.rowLink}>
+                  <td className={t.td}>
+                    <span className={t.tdRef}>{number}</span>
+                    <span className={cn(t.sub,"max-w-[260px] truncate")} title={parsed.title||undefined}>{parsed.title||"Sin título"}</span>
+                  </td>
+                  <td className={t.td}>
+                    <span className="block max-w-[260px] truncate text-ink">{getCompanyName(companies,i.company_id)}</span>
+                    <span className={cn(t.sub,"max-w-[260px] truncate")}>{getProjectName(projects,i.project_id)}</span>
+                  </td>
+                  <td className={cn(t.td,t.tdDate)}>{dateLabel(i.fecha_emision)}</td>
+                  <td className={cn(t.td,t.tdDate,pastDue&&"font-semibold text-danger")}>{dateLabel(i.fecha_vencimiento)}</td>
+                  <td className={t.td}><InvoiceStatusBadge status={i.estado}/></td>
+                  <td className={cn(t.td,t.tdNum)}>{money(amount,getCompanyCurrency(companies,i.company_id))}</td>
+                  <td className={cn(t.td,t.tdActions)}>
+                    <Button type="button" variant="ghost" size="icon-sm" aria-label={`Abrir factura ${number}`} onClick={e=>{e.stopPropagation();openInvoice(i);}}>
+                      <ChevronRight strokeWidth={1.75} aria-hidden="true"/>
+                    </Button>
+                  </td>
+                </tr>;
+              })}
+            </tbody>
+          </table>
+        </TableScroll>
+      )}
+    </Panel>
+  </Page>;
 }
-function FilterSelect({value,onChange,options}:{value:string;onChange:(value:string)=>void;options:{value:string;label:string}[]}){return <select value={value} onChange={e=>onChange(e.target.value)} className="h-10 max-w-[210px] rounded-md border border-gray-200 bg-white px-3 text-sm text-gray-700 outline-none focus:border-blue-400 focus:ring-2 focus:ring-blue-100">{options.map(o=><option key={o.value} value={o.value}>{o.label}</option>)}</select>}

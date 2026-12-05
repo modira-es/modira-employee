@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useLocation } from "wouter";
-import { AlertCircle, ArrowLeft, ChevronRight, ReceiptText } from "lucide-react";
+import { ReceiptText } from "lucide-react";
+import { EmptyState, InlineAlert, Page, PageHeader, Panel } from "@/components/page";
 import { supabase } from "@/lib/supabase";
 import { useAuth } from "@/contexts/AuthContext";
 import InvoiceEditor, { type QuotationOption } from "./InvoiceEditor";
@@ -9,10 +10,11 @@ import type { Company, Invoice, Project, InvoiceForm } from "./billingTypes";
 import { Loading } from "./BillingUI";
 
 export default function InvoiceCreate({ basePath }: { basePath: string }) {
-  const { user } = useAuth();
+  const { user, hasPermission } = useAuth();
   const [, setLocation] = useLocation();
   const [permissionsLoading, setPermissionsLoading] = useState(true);
-  const [canCreate, setCanCreate] = useState(false);
+  // create_invoice_draft_by_worker exige invoices.create (AuthContext).
+  const canCreate = hasPermission("invoices.create");
   const [companies, setCompanies] = useState<Company[]>([]);
   const [projects, setProjects] = useState<Project[]>([]);
   const [rectifiableInvoices, setRectifiableInvoices] = useState<Invoice[]>([]);
@@ -67,16 +69,11 @@ const [quotationId, setQuotationId] = useState("");
 
       try {
         const [
-  createPermission,
   companyResult,
   projectResult,
   invoiceResult,
   quotationResult,
 ] = await Promise.all([
-  supabase.rpc("current_worker_has_permission", {
-    p_permission_code: "invoices.create",
-  }),
-
   supabase
     .from("companies")
     .select(
@@ -102,14 +99,12 @@ const [quotationId, setQuotationId] = useState("");
     .order("fecha_emision", { ascending: false }),
 ]);
 
-        if (createPermission.error) throw createPermission.error;
         if (companyResult.error) throw companyResult.error;
         if (projectResult.error) throw projectResult.error;
         if (invoiceResult.error) throw invoiceResult.error;
         if (quotationResult.error) throw quotationResult.error;
         if (!active) return;
 
-        setCanCreate(createPermission.data === true);
         setCompanies(companyResult.data || []);
         setProjects(projectResult.data || []);
         setRectifiableInvoices(invoiceResult.data || []);
@@ -224,6 +219,12 @@ const [quotationId, setQuotationId] = useState("");
   };
 
   const sendToClient = async () => {
+    // La emisión genera el PDF oficial con set-invoice-document-hash, que
+    // exige invoices.update (no basta con invoices.create).
+    if (!hasPermission("invoices.update")) {
+      setError("Para emitir la factura se requiere el permiso invoices.update. Puedes guardarla como borrador.");
+      return;
+    }
     let saved: any;
     try {
       setSaving(true);
@@ -266,78 +267,50 @@ const [quotationId, setQuotationId] = useState("");
   };
 
   if (permissionsLoading || loading) {
-    return (
-      <div className="min-h-screen bg-[#F7F8FA] p-5 sm:p-6 lg:p-8">
-        <Loading text="Cargando facturación…" />
-      </div>
-    );
+    return <Loading text="Cargando facturación…" />;
   }
 
   if (!canCreate) {
     return (
-      <div className="min-h-screen bg-[#F7F8FA] p-5 sm:p-6 lg:p-8">
-        <div className="mx-auto max-w-[1500px]">
-          <div className="border border-slate-200 bg-white p-10 text-center">
-            <ReceiptText className="mx-auto h-8 w-8 text-slate-400" />
-            <h2 className="mt-3 font-semibold text-slate-800">Sin permiso para crear facturas</h2>
-            <p className="mt-1 text-sm text-slate-500">
-              Tu rol puede consultar facturación, pero no crear nuevas facturas.
-            </p>
-          </div>
-        </div>
-      </div>
+      <Page>
+        <PageHeader title="Crear factura" back={{ label: "Volver a facturación", onClick: () => setLocation(basePath) }} />
+        <Panel>
+          <EmptyState
+            icon={ReceiptText}
+            title="Sin permiso para crear facturas"
+            description="Tu rol puede consultar facturación, pero no crear nuevas facturas."
+          />
+        </Panel>
+      </Page>
     );
   }
 
   return (
-    <div className="min-h-screen bg-[#F7F8FA] text-[#172033]">
-      <div className="mx-auto w-full max-w-[1500px] space-y-6 p-5 sm:p-6 lg:p-8">
-        <button
-          type="button"
-          onClick={() => setLocation(basePath)}
-          className="inline-flex items-center gap-2 text-sm font-semibold text-gray-500 hover:text-gray-800"
-        >
-          <ArrowLeft className="h-4 w-4" />
-          Volver a facturación
-        </button>
+    <Page>
+      <PageHeader
+        back={{ label: "Volver a facturación", onClick: () => setLocation(basePath) }}
+        title="Crear factura"
+        description="Completa los datos comerciales y fiscales. Puedes guardar un borrador interno o enviar la factura al cliente; el número se conserva y el PDF oficial solo se genera al enviarla."
+      />
 
-        <div>
-          <div className="mb-2 flex items-center gap-2 text-sm text-[#64748B]">
-            <ReceiptText className="h-4 w-4 text-[#1E3A8A]" />
-            <span>Operaciones</span>
-            <ChevronRight className="h-3.5 w-3.5" />
-            <span>Facturación</span>
-          </div>
-          <h1 className="text-3xl font-bold tracking-tight">Crear factura</h1>
-          <p className="mt-1 max-w-2xl text-sm text-gray-500">
-            Completa los datos comerciales y fiscales. Puedes guardar un borrador interno o enviar la factura al cliente; el número se conserva y el PDF oficial solo se genera al enviarla.
-          </p>
-        </div>
+      {error && <InlineAlert>{error}</InlineAlert>}
 
-        {error && (
-          <div className="flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">
-            <AlertCircle className="mt-0.5 h-4 w-4" />
-            <span>{error}</span>
-          </div>
-        )}
-
-        <InvoiceEditor
-          form={form}
-          setForm={setForm}
-          companies={companies}
-          projects={projects}
-          quotations={quotations}
-quotationId={quotationId}
-setQuotationId={setQuotationId}
-          rectifiableInvoices={rectifiableInvoices}
-          saving={saving}
-          onCancel={() => setLocation(basePath)}
-          onSaveDraft={saveDraft}
-          onSendToClient={sendToClient}
-          creationMode
-          workerNotes={workerNotes}
-        />
-      </div>
-    </div>
+      <InvoiceEditor
+        form={form}
+        setForm={setForm}
+        companies={companies}
+        projects={projects}
+        quotations={quotations}
+        quotationId={quotationId}
+        setQuotationId={setQuotationId}
+        rectifiableInvoices={rectifiableInvoices}
+        saving={saving}
+        onCancel={() => setLocation(basePath)}
+        onSaveDraft={saveDraft}
+        onSendToClient={sendToClient}
+        creationMode
+        workerNotes={workerNotes}
+      />
+    </Page>
   );
 }

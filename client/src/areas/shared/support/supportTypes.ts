@@ -13,7 +13,36 @@ export interface SupportTicket {
   fecha_cierre: string | null;
   created_at: string;
   updated_at: string;
+  // 236/240: categoría, vínculos y resolución
+  category?: TicketCategory;
+  project_id?: string | null;
+  automation_id?: string | null;
+  delivery_acceptance_id?: string | null;
+  request_kind?: "warranty" | "maintenance" | "quote" | null;
+  resolution?: string | null;
+  resolution_type?: string | null;
+  resolved_at?: string | null;
 }
+
+export type TicketCategory = "general" | "delivery_incident" | "automation";
+
+export const TICKET_CATEGORY_LABELS: Record<TicketCategory, string> = {
+  general: "General",
+  delivery_incident: "Incidencia de entrega",
+  automation: "Automatización",
+};
+
+export const ticketCategoryLabel = (value: unknown) =>
+  typeof value === "string" && value in TICKET_CATEGORY_LABELS ? TICKET_CATEGORY_LABELS[value as TicketCategory] : "General";
+
+export const REQUEST_KIND_LABELS: Record<string, string> = {
+  warranty: "Fallo en garantía (sin coste)",
+  maintenance: "Incidencia de mantenimiento (horas del plan)",
+  quote: "Presupuesto de corrección",
+};
+
+export const requestKindLabel = (value: unknown) =>
+  typeof value === "string" ? REQUEST_KIND_LABELS[value] ?? value : "—";
 
 export interface Company {
   id: string;

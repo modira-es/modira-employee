@@ -1,7 +1,9 @@
 import React, {
   createContext,
+  useCallback,
   useContext,
   useEffect,
+  useRef,
   useState,
 } from "react";
 
@@ -18,12 +20,51 @@ import { supabase } from "@/lib/supabase";
  * ============================================================
  */
 
-export type WorkerRoleCode =
+/**
+ * Códigos de los roles de sistema (worker_roles.code).
+ * Los roles personalizados tienen códigos arbitrarios, por eso
+ * el tipo admite cualquier texto además de los de sistema.
+ */
+export type SystemWorkerRoleCode =
   | "direction"
   | "commercial"
   | "developer"
   | "support"
-  | "accounting";
+  | "accounting"
+  | "human_resources"
+  | "employee";
+
+export type WorkerRoleCode =
+  | SystemWorkerRoleCode
+  | (string & {});
+
+/**
+ * Intervalo de recarga de RBAC en segundo plano y tiempo mínimo
+ * entre recargas al recuperar el foco de la ventana.
+ */
+const RBAC_REFRESH_INTERVAL_MS = 5 * 60 * 1000;
+const RBAC_FOCUS_REFRESH_MIN_MS = 60 * 1000;
+
+function sameStringSet(a: string[], b: string[]) {
+  if (a.length !== b.length) return false;
+  const set = new Set(a);
+  return b.every((value) => set.has(value));
+}
+
+function sameRoles(a: WorkerRole[], b: WorkerRole[]) {
+  if (a.length !== b.length) return false;
+  return a.every((role, index) => {
+    const other = b[index];
+    return (
+      role.role_id === other.role_id &&
+      role.role_code === other.role_code &&
+      role.role_name === other.role_name &&
+      role.role_description === other.role_description &&
+      role.is_system_role === other.is_system_role &&
+      role.is_active === other.is_active
+    );
+  });
+}
 
 export interface WorkerRole {
   role_id: string;
@@ -66,6 +107,19 @@ interface AuthContextType {
   hasPermission: (
     permission: WorkerPermission
   ) => boolean;
+
+  /**
+   * Comprueba un rol por su código (worker_roles.code), igual que
+   * las funciones de BD como current_worker_is_direction().
+   */
+  hasRole: (
+    roleCode: WorkerRoleCode
+  ) => boolean;
+
+  /**
+   * Vuelve a consultar trabajador, roles y permisos en Supabase.
+   */
+  refreshRBAC: () => Promise<void>;
 
   signIn: (
     email: string,
@@ -142,9 +196,18 @@ export function AuthProvider({
 
   const clearWorkerRBAC = () => {
     setWorker(null);
-    setRoles([]);
-    setPermissions([]);
+    setRoles((previous) =>
+      previous.length ? [] : previous
+    );
+    setPermissions((previous) =>
+      previous.length ? [] : previous
+    );
   };
+
+  /**
+   * Marca temporal de la última carga de RBAC completada.
+   */
+  const lastRBACLoadRef = useRef(0);
 
   /**
    * ==========================================================
@@ -155,11 +218,20 @@ export function AuthProvider({
    *
    * No se mantiene un catálogo de permisos por rol
    * duplicado en el frontend.
+   *
+   * En una recarga en segundo plano (background) un error
+   * transitorio (red, RPC) conserva el estado actual para no
+   * expulsar al trabajador; la BD sigue rechazando cualquier
+   * operación no autorizada. Si el trabajador ya no existe o
+   * está inactivo, el acceso se retira igualmente.
    */
 
   const loadWorkerRBAC = async (
-    authUser: User | null
+    authUser: User | null,
+    options: { background?: boolean } = {}
   ): Promise<void> => {
+    const background = options.background === true;
+
     if (!authUser) {
       clearWorkerRBAC();
       return;
@@ -192,7 +264,9 @@ export function AuthProvider({
           workerError
         );
 
-        clearWorkerRBAC();
+        if (!background) {
+          clearWorkerRBAC();
+        }
         return;
       }
 
@@ -209,11 +283,18 @@ export function AuthProvider({
         return;
       }
 
-      setWorker({
-        id: workerData.id,
-        auth_user_id: workerData.auth_user_id,
-        is_active: workerData.is_active,
-      });
+      setWorker((previous) =>
+        previous &&
+        previous.id === workerData.id &&
+        previous.auth_user_id === workerData.auth_user_id &&
+        previous.is_active === workerData.is_active
+          ? previous
+          : {
+              id: workerData.id,
+              auth_user_id: workerData.auth_user_id,
+              is_active: workerData.is_active,
+            }
+      );
 
       /**
        * ------------------------------------------------------
@@ -237,8 +318,10 @@ export function AuthProvider({
           rolesError
         );
 
-        setRoles([]);
-        setPermissions([]);
+        if (!background) {
+          setRoles([]);
+          setPermissions([]);
+        }
 
         return;
       }
@@ -284,7 +367,11 @@ export function AuthProvider({
               Boolean(role.role_name)
           );
 
-      setRoles(activeRoles);
+      setRoles((previous) =>
+        sameRoles(previous, activeRoles)
+          ? previous
+          : activeRoles
+      );
 
       /**
        * ------------------------------------------------------
@@ -315,7 +402,9 @@ export function AuthProvider({
          * no concedemos permisos por defecto.
          */
 
-        setPermissions([]);
+        if (!background) {
+          setPermissions([]);
+        }
         return;
       }
 
@@ -342,16 +431,25 @@ export function AuthProvider({
         }
       }
 
-      setPermissions(
-        Array.from(permissionSet)
+      const nextPermissions =
+        Array.from(permissionSet);
+
+      setPermissions((previous) =>
+        sameStringSet(previous, nextPermissions)
+          ? previous
+          : nextPermissions
       );
+
+      lastRBACLoadRef.current = Date.now();
     } catch (error) {
       console.error(
         "[Auth] Error loading worker RBAC:",
         error
       );
 
-      clearWorkerRBAC();
+      if (!background) {
+        clearWorkerRBAC();
+      }
     }
   };
 
@@ -367,11 +465,42 @@ export function AuthProvider({
    * estando en RLS y en las RPC del backend.
    */
 
-  const hasPermission = (
-    permission: WorkerPermission
-  ): boolean => {
-    return permissions.includes(permission);
-  };
+  const hasPermission = useCallback(
+    (permission: WorkerPermission): boolean =>
+      permissions.includes(permission),
+    [permissions]
+  );
+
+  const hasRole = useCallback(
+    (roleCode: WorkerRoleCode): boolean =>
+      roles.some(
+        (role) =>
+          role.is_active &&
+          role.role_code === roleCode
+      ),
+    [roles]
+  );
+
+  /**
+   * Recarga RBAC con la sesión actual. Se usa al recuperar el
+   * foco de la ventana y periódicamente, para que un cambio de
+   * rol o una desactivación se refleje sin esperar al refresco
+   * del token (~1 h).
+   */
+  const refreshRBAC = useCallback(async () => {
+    const {
+      data: { session: currentSession },
+    } = await supabase.auth.getSession();
+
+    if (!currentSession?.user) {
+      return;
+    }
+
+    await loadWorkerRBAC(currentSession.user, {
+      background: true,
+    });
+    // loadWorkerRBAC solo usa setters estables y refs.
+  }, []);
 
   /**
    * ==========================================================
@@ -513,6 +642,77 @@ export function AuthProvider({
 
   /**
    * ==========================================================
+   * RECARGA DE RBAC EN SEGUNDO PLANO
+   * ==========================================================
+   *
+   * Al volver el foco a la pestaña (como máximo una vez por
+   * minuto) y cada 5 minutos mientras la pestaña está visible.
+   */
+
+  const currentUserId = user?.id ?? null;
+
+  useEffect(() => {
+    if (!currentUserId) {
+      return;
+    }
+
+    let running = false;
+
+    const refreshIfDue = (minElapsedMs: number) => {
+      if (running) return;
+      if (document.visibilityState !== "visible") return;
+      if (
+        Date.now() - lastRBACLoadRef.current <
+        minElapsedMs
+      ) {
+        return;
+      }
+
+      running = true;
+      void refreshRBAC()
+        .catch((error) => {
+          console.error(
+            "[Auth] Error refreshing worker RBAC:",
+            error
+          );
+        })
+        .finally(() => {
+          running = false;
+        });
+    };
+
+    const handleFocus = () =>
+      refreshIfDue(RBAC_FOCUS_REFRESH_MIN_MS);
+
+    const handleVisibility = () => {
+      if (document.visibilityState === "visible") {
+        refreshIfDue(RBAC_FOCUS_REFRESH_MIN_MS);
+      }
+    };
+
+    const interval = window.setInterval(
+      () => refreshIfDue(RBAC_REFRESH_INTERVAL_MS - 1000),
+      RBAC_REFRESH_INTERVAL_MS
+    );
+
+    window.addEventListener("focus", handleFocus);
+    document.addEventListener(
+      "visibilitychange",
+      handleVisibility
+    );
+
+    return () => {
+      window.clearInterval(interval);
+      window.removeEventListener("focus", handleFocus);
+      document.removeEventListener(
+        "visibilitychange",
+        handleVisibility
+      );
+    };
+  }, [currentUserId, refreshRBAC]);
+
+  /**
+   * ==========================================================
    * LOGIN
    * ==========================================================
    */
@@ -548,9 +748,17 @@ export function AuthProvider({
         });
 
       if (error) {
+        // Mensaje único para credenciales incorrectas y cuentas sin
+        // confirmar: no revela si el correo existe (enumeración).
+        const raw = error.message ?? "";
+        const generic = /rate|too many|429/i.test(raw)
+          ? "Demasiados intentos. Espera unos minutos y vuelve a probar."
+          : /captcha/i.test(raw)
+            ? "No se ha podido verificar que no eres un robot. Recarga la página e inténtalo de nuevo."
+            : "Correo o contraseña incorrectos.";
         return {
           success: false,
-          error: error.message,
+          error: generic,
         };
       }
 
@@ -744,6 +952,8 @@ export function AuthProvider({
         roles,
         permissions,
         hasPermission,
+        hasRole,
+        refreshRBAC,
 
         signIn,
         signOut,

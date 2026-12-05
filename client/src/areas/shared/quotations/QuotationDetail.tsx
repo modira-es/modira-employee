@@ -1,6 +1,9 @@
 
-import { useCallback, useEffect, useMemo, useState, type Dispatch, type SetStateAction, type ReactNode } from "react";
-import { ArrowLeft, Building2, Calculator, CalendarDays, Check, CircleDollarSign, CreditCard, Download, ExternalLink, FileText, FolderKanban, Pencil, RefreshCw, ReceiptText, ShieldCheck, Trash2, User } from "lucide-react";
+import { useCallback, useEffect, useMemo, useState, type Dispatch, type SetStateAction } from "react";
+import { Button } from "@/components/ui/button";
+import { Download, ExternalLink, Loader2, Pencil, Send, Trash2 } from "lucide-react";
+import { DescriptionList, InlineAlert, Page, PageHeader, Panel, RefreshButton, StatusBadge, TableScroll, splitClass, splitMainClass, splitSideClass, tableClasses as t } from "@/components/page";
+import { cn } from "@/lib/utils";
 import { supabase } from "@/lib/supabase";
 import { useAuth } from "@/contexts/AuthContext";
 import { toast } from "sonner";
@@ -8,7 +11,8 @@ import type { Company, Profile, Project, Quotation, QuotationForm } from "./quot
 import { calculateQuotationFiscalAmounts, calculateSubtotal, cleanServices, formatDate, isExpired, money, toForm, toIsoDate } from "./quotationTypes";
 import QuotationEditor from "./QuotationEditor";
 import QuotationDocuments from "./QuotationDocuments";
-import { ErrorBox, Loading, QuotationStatusBadge, Section, TotalRow } from "./QuotationUI";
+import QuotationHostingPanel from "./QuotationHostingPanel";
+import { ErrorBox, Loading, QuotationStatusBadge, TotalRow, TotalsBlock, quotationStatusTone, workflowStatusLabel } from "./QuotationUI";
 
 interface Client {id:string;profile_id:string|null;nombre:string;email:string|null;company_id:string|null;}
 type WorkflowState = { quotation_id:string; current_version_id:string|null; workflow_status:"presented"|"in_review"|"accepted"|"rejected"; updated_at:string };
@@ -17,14 +21,18 @@ type ChangeRequest = { id:string; official_version_id:string; request_text:strin
 type WorkflowDraft = { id:string; draft_kind:"initial"|"correction"|"requested_change"; draft_status:"draft"|"published"|"discarded"; updated_at:string };
 
 export default function QuotationDetail({quotationId,onBack,onEditDraft}:{quotationId:string;onBack:()=>void;onEditDraft?:(draftId:string)=>void}) {
-  const {user}=useAuth();
-  const [permissions,setPermissions]=useState({
-  read: false,
-  update: false,
-  del: false,
-  documentRead: false,
+  const {user,hasPermission}=useAuth();
+  // Permisos efectivos desde AuthContext. Lectura de PDF: quotations.read
+  // (policy RBAC de Storage). documentManage queda deshabilitado: desde la
+  // migración 145 los workers no pueden subir PDFs al bucket quotations ni
+  // ejecutar attach_quotation_document (solo el backend genera el PDF oficial).
+  const permissions=useMemo(()=>({
+  read: Boolean(user?.id) && hasPermission("quotations.read"),
+  update: Boolean(user?.id) && hasPermission("quotations.update"),
+  del: Boolean(user?.id) && hasPermission("quotations.delete"),
+  documentRead: Boolean(user?.id) && hasPermission("quotations.read"),
   documentManage: false,
-});
+}),[user?.id,hasPermission]);
   const [q,setQ]=useState<Quotation|null>(null);
   const [companies,setCompanies]=useState<Company[]>([]);
   const [projects,setProjects]=useState<Project[]>([]);
@@ -39,25 +47,6 @@ export default function QuotationDetail({quotationId,onBack,onEditDraft}:{quotat
   const [changeRequests,setChangeRequests]=useState<ChangeRequest[]>([]);
   const [activeDraft,setActiveDraft]=useState<WorkflowDraft|null>(null);
 
-  const checkPermissions=useCallback(async()=>{
-    if(!user?.id)return;
-const codes = [
-  "quotations.read",
-  "quotations.update",
-  "quotations.delete",
-  "quotation_documents.read",
-  "quotation_documents.manage",
-] as const;
-    const entries=await Promise.all(codes.map(async code=>{const {data,error}=await supabase.rpc("current_worker_has_permission",{p_permission_code:code});return [code,!error&&data===true] as const;}));
-    const r=Object.fromEntries(entries) as Record<string,boolean>;
-setPermissions({
-  read: !!r["quotations.read"],
-  update: !!r["quotations.update"],
-  del: !!r["quotations.delete"],
-  documentRead: !!r["quotation_documents.read"],
-  documentManage: !!r["quotation_documents.manage"],
-});
-  },[user?.id]);
 
   const load=useCallback(async(silent=false)=>{
     if(!user?.id||!permissions.read)return;
@@ -81,7 +70,6 @@ setPermissions({
     finally{setLoading(false);setRefreshing(false);}
   },[user?.id,permissions.read,quotationId]);
 
-  useEffect(()=>{checkPermissions()},[checkPermissions]);
   useEffect(()=>{if(permissions.read)load()},[permissions.read,load]);
 
   useEffect(()=>{
@@ -201,45 +189,113 @@ if (selectedPdf) {
     }catch(e:any){setError(e?.message||"No se pudo eliminar el presupuesto.");}finally{setSaving(false);}
   };
 
-  if(loading)return <div className="min-h-screen bg-[#F7F8FA] p-5 sm:p-6 lg:p-8"><Loading text="Cargando presupuesto…"/></div>;
-  if(!permissions.read)return <div className="min-h-screen bg-[#F7F8FA] p-8"><ErrorBox message="Este rol no tiene permiso para consultar presupuestos."/><button onClick={onBack} className="mt-4 text-sm font-semibold text-[#1E3A8A]">Volver</button></div>;
-  if(!q||!fiscal)return <div className="min-h-screen bg-[#F7F8FA] p-8"><ErrorBox message={error||"Presupuesto no encontrado."}/><button onClick={onBack} className="mt-4 text-sm font-semibold text-[#1E3A8A]">Volver</button></div>;
+  if(loading)return <Loading text="Cargando presupuesto…"/>;
+  if(!permissions.read)return <Page><PageHeader title="Presupuesto" back={{label:"Volver a presupuestos",onClick:onBack}}/><ErrorBox message="Este rol no tiene permiso para consultar presupuestos."/></Page>;
+  if(!q||!fiscal)return <Page><PageHeader title="Presupuesto" back={{label:"Volver a presupuestos",onClick:onBack}}/><ErrorBox message={error||"Presupuesto no encontrado."}/></Page>;
 
-  return <div className="min-h-screen bg-[#F7F8FA] text-[#172033]"><div className="mx-auto w-full max-w-[1540px] space-y-6 p-5 sm:p-6 lg:p-8">
-    <div><p className="text-sm font-semibold">Presupuestos</p><p className="text-xs text-gray-400">Ficha del presupuesto</p></div>
-    <button onClick={onBack} className="inline-flex items-center gap-2 text-sm font-semibold text-gray-500"><ArrowLeft className="h-4 w-4"/>Volver a presupuestos</button>
-    <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between"><div><div className="mb-2 flex flex-wrap items-center gap-2"><WorkflowStatusBadge workflowState={workflowState} legacyStatus={q.estado}/>{q.document_path?<span className="rounded-full border border-green-200 bg-green-50 px-2.5 py-1 text-xs font-semibold text-green-700">PDF adjunto</span>:<span className="rounded-full border border-gray-200 px-2.5 py-1 text-xs text-gray-500">Sin PDF</span>}{expired&&<span className="rounded-full border border-red-200 bg-red-50 px-2.5 py-1 text-xs font-semibold text-red-700">Vencido</span>}</div><p className="text-sm font-semibold text-[#1E3A8A]">{q.numero_presupuesto}</p><h1 className="mt-1 text-2xl font-bold tracking-tight text-gray-900">{q.titulo||"Presupuesto"}</h1><p className="mt-1 text-sm text-gray-500">{company} · {project?.nombre||"Sin proyecto"}</p></div><div className="flex flex-wrap gap-2">{q.document_path&&permissions.documentRead&&<><button onClick={async()=>{const {data}=await supabase.storage.from("quotations").createSignedUrl(q.document_path!,300);if(data?.signedUrl)window.open(data.signedUrl,"_blank","noopener,noreferrer");}} className="inline-flex items-center gap-2 rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm font-semibold text-gray-700"><ExternalLink className="h-4 w-4"/>Ver PDF</button><button onClick={async()=>{const {data}=await supabase.storage.from("quotations").createSignedUrl(q.document_path!,300,{download:`${q.numero_presupuesto}.pdf`});if(data?.signedUrl){const a=document.createElement("a");a.href=data.signedUrl;a.download=`${q.numero_presupuesto}.pdf`;a.click();}}} className="inline-flex items-center gap-2 rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm font-semibold text-gray-700"><Download className="h-4 w-4"/>Descargar</button></>}{<button onClick={()=>load(true)} className="inline-flex items-center gap-2 rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm font-semibold text-gray-700"><RefreshCw className={refreshing?"h-4 w-4 animate-spin":"h-4 w-4"}/>Actualizar</button>}{permissions.update&&q.estado!=="Aceptado"&&!editing&&(workflowState?<button onClick={startOrResumeDraft} disabled={saving||workflowState.workflow_status==="accepted"||workflowState.workflow_status==="rejected"} className="inline-flex items-center gap-2 rounded-lg bg-[#1E3A8A] px-3 py-2 text-sm font-semibold text-white"><Pencil className="h-4 w-4"/>{activeDraft?"Continuar borrador":workflowState.workflow_status==="in_review"?"Atender solicitud":"Preparar corrección"}</button>:<button onClick={()=>{setForm(toForm(q));setEditing(true);setSelectedPdf(null)}} className="inline-flex items-center gap-2 rounded-lg bg-[#1E3A8A] px-3 py-2 text-sm font-semibold text-white"><Pencil className="h-4 w-4"/>Editar</button>)}</div></div>
+  const workflowLabel=workflowState?workflowStatusLabel(workflowState.workflow_status):null;
+  const currentWithoutPdf=officialVersions.find(v=>v.is_current&&!v.document_path);
+
+  return <Page>
+    <PageHeader
+      back={{label:"Volver a presupuestos",onClick:onBack}}
+      title={<span className="tabular-nums">{q.numero_presupuesto}</span>}
+      meta={<><WorkflowStatusBadge workflowState={workflowState} legacyStatus={q.estado}/>{q.document_path?<StatusBadge tone="success">PDF adjunto</StatusBadge>:<StatusBadge tone="neutral">Sin PDF</StatusBadge>}{expired&&<StatusBadge tone="danger">Vencido</StatusBadge>}</>}
+      description={[q.titulo||"Presupuesto",company,project?.nombre||"Sin proyecto"].join(" · ")}
+      actions={<>
+        {q.document_path&&permissions.documentRead&&<>
+          <Button type="button" variant="secondary" onClick={async()=>{const {data}=await supabase.storage.from("quotations").createSignedUrl(q.document_path!,300);if(data?.signedUrl)window.open(data.signedUrl,"_blank","noopener,noreferrer");}}><ExternalLink strokeWidth={1.75} aria-hidden="true"/>Ver PDF</Button>
+          <Button type="button" variant="secondary" onClick={async()=>{const {data}=await supabase.storage.from("quotations").createSignedUrl(q.document_path!,300,{download:`${q.numero_presupuesto}.pdf`});if(data?.signedUrl){const a=document.createElement("a");a.href=data.signedUrl;a.download=`${q.numero_presupuesto}.pdf`;a.click();}}}><Download strokeWidth={1.75} aria-hidden="true"/>Descargar</Button>
+        </>}
+        <RefreshButton onClick={()=>load(true)} loading={refreshing}/>
+        {permissions.update&&q.estado!=="Aceptado"&&!editing&&(workflowState
+          ?<Button type="button" onClick={startOrResumeDraft} disabled={saving||workflowState.workflow_status==="accepted"||workflowState.workflow_status==="rejected"} aria-busy={saving}><Pencil strokeWidth={1.75} aria-hidden="true"/>{activeDraft?"Continuar borrador":workflowState.workflow_status==="in_review"?"Atender solicitud":"Preparar corrección"}</Button>
+          :<Button type="button" onClick={()=>{setForm(toForm(q));setEditing(true);setSelectedPdf(null)}}><Pencil strokeWidth={1.75} aria-hidden="true"/>Editar</Button>)}
+      </>}
+    />
     {error&&<ErrorBox message={error}/>}
-    {workflowState&&<section className="border border-blue-100 bg-white p-5 space-y-4"><div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between"><div><h2 className="font-semibold text-gray-900">Flujo de versiones oficiales</h2><p className="mt-1 text-sm text-gray-500">Los borradores internos no sustituyen lo que ve el cliente. Solo una versión publicada con PDF registrado se comunica al cliente.</p></div><span className={`inline-flex w-fit rounded-full border px-3 py-1 text-xs font-semibold ${workflowState.workflow_status==="presented"?"border-amber-200 bg-amber-50 text-amber-700":workflowState.workflow_status==="in_review"?"border-blue-200 bg-blue-50 text-blue-700":workflowState.workflow_status==="accepted"?"border-emerald-200 bg-emerald-50 text-emerald-700":"border-red-200 bg-red-50 text-red-700"}`}>{workflowState.workflow_status==="presented"?"Presentado":workflowState.workflow_status==="in_review"?"En revisión":workflowState.workflow_status==="accepted"?"Aceptado":"Rechazado"}</span></div>
-      {workflowState.workflow_status==="in_review"&&<div className="rounded-lg border border-blue-200 bg-blue-50 p-3 text-sm text-blue-900">El cliente ha solicitado cambios. La respuesta está bloqueada hasta que se publique una nueva versión.</div>}
-      {workflowState.workflow_status==="accepted"&&<div className="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-900">Presupuesto aceptado. Se conservan las protecciones contractuales y no se puede modificar ni publicar otra versión.</div>}
-      {workflowState.workflow_status==="rejected"&&<div className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-900">La negociación ha quedado cerrada por rechazo del cliente.</div>}
-      {officialVersions.find(v=>v.is_current&&!v.document_path)&&<div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between rounded-lg border border-amber-200 bg-amber-50 p-3"><p className="text-sm text-amber-900">La versión actual está publicada en base de datos, pero todavía no tiene PDF registrado. El cliente no ha sido notificado.</p><button onClick={generateCurrentVersionPdf} disabled={saving} className="rounded-lg bg-[#1E3A8A] px-3 py-2 text-xs font-semibold text-white">Generar PDF y notificar</button></div>}
-      {changeRequests.length>0&&<div><h3 className="text-sm font-semibold text-gray-800">Solicitudes de cambio</h3><div className="mt-2 space-y-2">{changeRequests.map(r=><div key={r.id} className="rounded-lg border border-gray-200 p-3"><div className="flex flex-wrap items-center justify-between gap-2"><span className="text-xs font-semibold text-gray-700">{r.request_status==="open"?"Pendiente de resolver":r.request_status==="resolved"?"Resuelta":"Cancelada"}</span><span className="text-xs text-gray-400">{formatDate(r.requested_at)}</span></div><p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-gray-700">{r.request_text}</p></div>)}</div></div>}
-      <div><h3 className="text-sm font-semibold text-gray-800">Historial oficial</h3><p className="mt-1 text-xs text-gray-500">Solo se muestran versiones publicadas; los borradores internos no aparecen en este historial.</p><div className="mt-3 space-y-2">{officialVersions.map(v=><div key={v.id} className="flex flex-col gap-3 rounded-lg border border-gray-200 p-3 sm:flex-row sm:items-center sm:justify-between"><div><div className="flex flex-wrap items-center gap-2"><span className="font-semibold text-gray-900">{v.version_label}</span>{v.is_current&&<span className="rounded-full bg-blue-50 px-2 py-0.5 text-[11px] font-semibold text-blue-700">Actual</span>}{v.client_response&&<span className="text-xs text-gray-500">Respuesta: {v.client_response}</span>}</div><p className="mt-1 text-xs text-gray-500">Publicada: {formatDate(v.published_at)}{v.client_notified_at?" · Notificada al cliente":" · Pendiente de notificación"}</p><p className="mt-1 text-xs text-gray-500">{v.document_sha256?`SHA-256: ${v.document_sha256.slice(0,16)}…`:"Sin documento registrado"}</p></div>{v.document_path&&permissions.documentRead&&<div className="flex gap-2"><button onClick={()=>openOfficialPdf(v,false)} className="inline-flex items-center gap-1.5 rounded-lg border border-gray-200 px-3 py-2 text-xs font-semibold text-gray-700"><ExternalLink className="h-3.5 w-3.5"/>Ver PDF</button><button onClick={()=>openOfficialPdf(v,true)} className="inline-flex items-center gap-1.5 rounded-lg border border-gray-200 px-3 py-2 text-xs font-semibold text-gray-700"><Download className="h-3.5 w-3.5"/>Descargar</button></div>}</div>)}</div></div>
-    </section>}
-    {editing?<QuotationEditor form={form||toForm(q)} setForm={setForm as Dispatch<SetStateAction<QuotationForm>>} companies={companies} projects={projects} saving={saving} selectedPdf={selectedPdf} setSelectedPdf={setSelectedPdf} creationMode={false} onCancel={()=>{setEditing(false);setSelectedPdf(null);setForm(toForm(q))}} onSave={save} canManageDocument={permissions.documentManage} workerNotes={workerNotes}/>:
-    <>
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">{[[Calculator,"Base imponible",money(q.precio_base)],[CircleDollarSign,"IVA",money(fiscal.ivaImporte)],[ReceiptText,"Total bruto",money(q.precio_total)],[ShieldCheck,"IRPF",q.irpf_aplicado?money(q.irpf_importe):"No aplicado"],[CreditCard,"A pagar",money(fiscal.importeAPagar)]].map(([Icon,label,value],i)=><div key={String(label)} className="border border-slate-200 bg-white p-4"><p className="text-xs font-semibold uppercase tracking-wide text-slate-400">{String(label)}</p><p className="mt-2 truncate text-2xl font-bold text-slate-800">{String(value)}</p><Icon className="mt-2 h-4 w-4 text-[#1E3A8A]"/></div>)}</div>
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px]"><div className="space-y-6">
-        <Section title="Información del presupuesto" icon={<FileText className="h-4 w-4"/>}><div className="grid gap-5 sm:grid-cols-2"><Info icon={<FileText/>} label="Número" value={q.numero_presupuesto}/><Info icon={<Building2/>} label="Empresa" value={company}/><Info icon={<FolderKanban/>} label="Proyecto" value={project?.nombre||"Sin proyecto"}/><Info icon={<User/>} label="Cliente" value={client?.nombre||"Sin cliente"} secondary={client?.email||profile?.email}/><Info icon={<CalendarDays/>} label="Fecha de emisión" value={formatDate(q.fecha_emision)}/><Info icon={<CalendarDays/>} label="Fecha de validez" value={formatDate(q.fecha_validez)}/><Info icon={<Check/>} label="Estado" value={<QuotationStatusBadge status={q.estado}/>} /></div></Section>
-        <Section title="Concepto y servicios" icon={<FileText className="h-4 w-4"/>}>{q.descripcion_detallada&&<div className="mb-5 rounded-lg bg-gray-50 p-4"><p className="mb-1 text-xs font-semibold uppercase tracking-wide text-gray-500">Descripción</p><p className="whitespace-pre-wrap text-sm leading-6 text-gray-700">{q.descripcion_detallada}</p></div>}<div className="overflow-hidden rounded-lg border border-gray-200"><div className="grid grid-cols-[minmax(0,1fr)_90px_120px_130px] bg-gray-50 px-4 py-3 text-xs font-semibold uppercase tracking-wide text-gray-500"><span>Concepto</span><span className="text-right">Cantidad</span><span className="text-right">Precio</span><span className="text-right">Importe</span></div>{services.map((s,i)=><div key={i} className="grid grid-cols-[minmax(0,1fr)_90px_120px_130px] px-4 py-3 text-sm border-t border-gray-100"><span>{s.descripcion}</span><span className="text-right text-gray-600">{s.cantidad}</span><span className="text-right text-gray-600">{money(s.precio)}</span><span className="text-right font-semibold">{money(s.cantidad*s.precio)}</span></div>)}</div></Section>
-        {q.notas&&<Section title="Notas" icon={<FileText className="h-4 w-4"/>}><p className="whitespace-pre-wrap text-sm leading-6 text-gray-700">{q.notas}</p></Section>}
-        <Section title="Resumen económico" icon={<Calculator className="h-4 w-4"/>}><div className="space-y-3 text-sm"><TotalRow label="Base imponible" value={money(q.precio_base)}/><TotalRow label={`IVA (${q.iva_porcentaje}%)`} value={money(fiscal.ivaImporte)}/><TotalRow label="Total bruto" value={money(q.precio_total)} strong/><TotalRow label={q.irpf_aplicado?`IRPF (${q.irpf_porcentaje}%)`:"IRPF"} value={q.irpf_aplicado?`− ${money(q.irpf_importe)}`:"No aplicado"}/><div className="border-t border-gray-200 pt-3"><TotalRow label="Importe a pagar" value={money(fiscal.importeAPagar)} strong emphasized/></div></div></Section>
-{!workflowState&&<QuotationDocuments
-  quotation={q}
-  canManage={
-    permissions.documentManage &&
-    q.estado !== "Aceptado"
-  }
-  canRead={permissions.documentRead}
-  onChanged={() => load(true)}
-/>}
-      </div>
-      <aside className="space-y-6"><div className="border border-gray-200 bg-white"><div className="p-4 border-b border-gray-100"><p className="text-sm font-semibold">Estado del presupuesto</p><p className="mt-1 text-xs text-gray-500">La aceptación contractual la registra el cliente mediante el flujo seguro.</p></div><div className="p-4 space-y-4"><div className="flex justify-between"><span className="text-sm text-gray-500">Estado contractual</span><QuotationStatusBadge status={q.estado}/></div>{workflowState&&<div className="flex justify-between"><span className="text-sm text-gray-500">Estado del flujo</span><span className="text-sm font-semibold">{workflowState.workflow_status==="presented"?"Presentado":workflowState.workflow_status==="in_review"?"En revisión":workflowState.workflow_status==="accepted"?"Aceptado":"Rechazado"}</span></div>}{q.estado==="Pendiente"&&<div className="rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">Pendiente de aceptación por el cliente. El trabajador no puede forzar la aceptación.</div>}{q.quotation_version&&<div className="flex justify-between"><span className="text-sm text-gray-500">Versión</span><span className="font-semibold">{q.quotation_version}</span></div>}</div></div><div className="border border-blue-100 bg-blue-50/60"><div className="flex gap-3 p-4"><ShieldCheck className="h-5 w-5 text-[#1E3A8A]"/><div><p className="text-sm font-semibold text-[#1E3A8A]">Presupuesto protegido</p><p className="mt-1 text-xs leading-5 text-gray-600">Los aceptados quedan congelados y el PDF asociado queda protegido frente a modificaciones.</p></div></div></div>{permissions.del&&q.estado!=="Aceptado"&&<div className="border border-red-200 bg-white"><div className="p-4"><p className="text-sm font-semibold text-red-700">Zona de eliminación</p><p className="mt-1 text-xs text-gray-500">La eliminación está sujeta a las protecciones del backend.</p><button onClick={deleteQuotation} disabled={saving} className="mt-4 inline-flex w-full items-center justify-center gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm font-semibold text-red-700"><Trash2 className="h-4 w-4"/>Eliminar presupuesto</button></div></div>}</aside></div>
-    </>}
-  </div></div>;
-}
-function Info({icon,label,value,secondary}:{icon:ReactNode;label:string;value:ReactNode;secondary?:ReactNode}){return <div className="flex gap-3"><div className="mt-0.5 text-gray-400">{icon}</div><div><p className="text-xs font-medium text-gray-500">{label}</p><p className="mt-1 break-words text-sm font-semibold text-gray-800">{value}</p>{secondary&&<p className="mt-0.5 text-xs text-gray-500">{secondary}</p>}</div></div>}
 
-function WorkflowStatusBadge({workflowState,legacyStatus}:{workflowState:WorkflowState|null;legacyStatus:Quotation["estado"]}){if(!workflowState)return <QuotationStatusBadge status={legacyStatus}/>;const status=workflowState.workflow_status;const label=status==="presented"?"Presentado":status==="in_review"?"En revisión":status==="accepted"?"Aceptado":"Rechazado";const cls=status==="presented"?"border-amber-200 bg-amber-50 text-amber-700":status==="in_review"?"border-blue-200 bg-blue-50 text-blue-700":status==="accepted"?"border-emerald-200 bg-emerald-50 text-emerald-700":"border-red-200 bg-red-50 text-red-700";return <span className={`inline-flex items-center rounded-full border px-2.5 py-1 text-xs font-semibold ${cls}`}>{label}</span>; }
+    {workflowState&&<Panel title="Flujo de versiones oficiales" description="Los borradores internos no sustituyen lo que ve el cliente. Solo una versión publicada con PDF registrado se comunica al cliente." actions={workflowLabel?<StatusBadge tone={quotationStatusTone(workflowLabel)}>{workflowLabel}</StatusBadge>:null} flush>
+      <div className="flex flex-col gap-2.5 p-5 empty:hidden">
+        {workflowState.workflow_status==="in_review"&&<InlineAlert tone="brand">El cliente ha solicitado cambios. La respuesta está bloqueada hasta que se publique una nueva versión.</InlineAlert>}
+        {workflowState.workflow_status==="accepted"&&<InlineAlert tone="success">Presupuesto aceptado. Se conservan las protecciones contractuales y no se puede modificar ni publicar otra versión.</InlineAlert>}
+        {workflowState.workflow_status==="rejected"&&<InlineAlert tone="danger">La negociación ha quedado cerrada por rechazo del cliente.</InlineAlert>}
+        {currentWithoutPdf&&<div className="flex flex-col gap-2.5 rounded-lg border border-warning-line bg-warning-bg p-3 sm:flex-row sm:items-center sm:justify-between"><p className="text-[13px] leading-[18px] text-ink-2">La versión actual está publicada en base de datos, pero todavía no tiene PDF registrado. El cliente no ha sido notificado.</p><Button type="button" size="sm" onClick={generateCurrentVersionPdf} disabled={saving} aria-busy={saving} className="shrink-0">{saving?<Loader2 className="animate-spin" aria-hidden="true"/>:<Send strokeWidth={1.75} aria-hidden="true"/>}Generar PDF y notificar</Button></div>}
+      </div>
+      {changeRequests.length>0&&<div className="border-t border-line-subtle">
+        <h3 className="m-h3 px-5 pt-4 text-ink">Solicitudes de cambio <span className="ml-1 text-xs font-medium tabular-nums text-ink-muted">{changeRequests.length}</span></h3>
+        <ul className="mt-2 divide-y divide-divider">{changeRequests.map(r=><li key={r.id} className="px-5 py-3"><div className="flex flex-wrap items-center justify-between gap-2"><StatusBadge tone={r.request_status==="open"?"warning":r.request_status==="resolved"?"success":"neutral"}>{r.request_status==="open"?"Pendiente de resolver":r.request_status==="resolved"?"Resuelta":"Cancelada"}</StatusBadge><span className="text-xs tabular-nums text-ink-muted">{formatDate(r.requested_at)}</span></div><p className="mt-2 whitespace-pre-wrap text-[13px] leading-5 text-ink-2">{r.request_text}</p></li>)}</ul>
+      </div>}
+      <div className="border-t border-line-subtle">
+        <div className="px-5 pb-3 pt-4"><h3 className="m-h3 text-ink">Historial oficial</h3><p className="mt-0.5 text-xs text-ink-muted">Solo se muestran versiones publicadas; los borradores internos no aparecen en este historial.</p></div>
+        {officialVersions.length>0&&<TableScroll label="Historial de versiones oficiales" minWidth={760}><table className={t.table}><thead className={t.thead}><tr className={t.headRow}><th scope="col" className={t.th}>Versión</th><th scope="col" className={t.th}>Publicada</th><th scope="col" className={t.th}>Notificación</th><th scope="col" className={t.th}>Documento</th><th scope="col" className={t.th}><span className="sr-only">Acciones</span></th></tr></thead><tbody className={t.tbody}>{officialVersions.map(v=><tr key={v.id} className={t.row}><td className={t.td}><span className={t.tdRef}>{v.version_label}</span>{v.is_current&&<StatusBadge tone="brand" className="ml-2 align-middle">Actual</StatusBadge>}{v.client_response&&<span className={t.sub}>Respuesta: {v.client_response}</span>}</td><td className={cn(t.td,t.tdDate)}>{formatDate(v.published_at)}</td><td className={cn(t.td,"text-ink-2")}>{v.client_notified_at?"Notificada al cliente":"Pendiente de notificación"}</td><td className={t.td}>{v.document_sha256?<span className="block max-w-[16ch] truncate font-mono text-xs text-ink-muted" title={v.document_sha256}>SHA-256: {v.document_sha256.slice(0,16)}…</span>:<span className="text-xs text-ink-muted">Sin documento registrado</span>}</td><td className={cn(t.td,t.tdActions)}>{v.document_path&&permissions.documentRead&&<div className="inline-flex gap-2"><Button type="button" variant="secondary" size="sm" onClick={()=>openOfficialPdf(v,false)}><ExternalLink strokeWidth={1.75} aria-hidden="true"/>Ver PDF</Button><Button type="button" variant="secondary" size="sm" onClick={()=>openOfficialPdf(v,true)}><Download strokeWidth={1.75} aria-hidden="true"/>Descargar</Button></div>}</td></tr>)}</tbody></table></TableScroll>}
+      </div>
+    </Panel>}
+
+    {editing?<QuotationEditor form={form||toForm(q)} setForm={setForm as Dispatch<SetStateAction<QuotationForm>>} companies={companies} projects={projects} saving={saving} selectedPdf={selectedPdf} setSelectedPdf={setSelectedPdf} creationMode={false} onCancel={()=>{setEditing(false);setSelectedPdf(null);setForm(toForm(q))}} onSave={save} canManageDocument={permissions.documentManage} hidePdf={!permissions.documentManage} workerNotes={workerNotes}/>:
+    <>
+      <div className={splitClass}>
+        <div className={cn(splitMainClass,"flex flex-col gap-4")}>
+          <Panel title="Datos del presupuesto">
+            <DescriptionList items={[
+              {label:"Número",value:<span className="m-ref">{q.numero_presupuesto}</span>},
+              {label:"Estado",value:<QuotationStatusBadge status={q.estado}/>},
+              {label:"Empresa",value:company},
+              {label:"Proyecto",value:project?.nombre||"Sin proyecto"},
+              {label:"Cliente",value:<>{client?.nombre||"Sin cliente"}{(client?.email||profile?.email)&&<span className="mt-0.5 block text-xs text-ink-muted">{client?.email||profile?.email}</span>}</>},
+              {label:"Fecha de emisión",value:<span className="tabular-nums">{formatDate(q.fecha_emision)}</span>},
+              {label:"Fecha de validez",value:<span className={cn("tabular-nums",expired&&"font-semibold text-danger")}>{formatDate(q.fecha_validez)}</span>},
+            ]}/>
+          </Panel>
+
+          <Panel title="Conceptos" count={services.length} flush>
+            {q.descripcion_detallada&&<div className="border-b border-line-subtle px-5 py-4"><p className="m-label text-ink-muted">Descripción</p><p className="mt-1 whitespace-pre-wrap text-[13px] leading-5 text-ink-2">{q.descripcion_detallada}</p></div>}
+            <TableScroll label="Conceptos del presupuesto" minWidth={560} stickyFirst={false}><table className={t.table}><thead className={t.thead}><tr className={t.headRow}><th scope="col" className={t.th}>Concepto</th><th scope="col" className={cn(t.th,t.thNum)}>Cantidad</th><th scope="col" className={cn(t.th,t.thNum)}>Precio unitario</th><th scope="col" className={cn(t.th,t.thNum)}>Importe</th></tr></thead><tbody className={t.tbody}>{services.map((s,i)=><tr key={i} className={t.row}><td className={cn(t.td,"break-words text-ink")}>{s.descripcion}</td><td className={cn(t.td,t.tdNum)}>{s.cantidad}</td><td className={cn(t.td,t.tdNum)}>{money(s.precio)}</td><td className={cn(t.td,t.tdNum)}>{money(s.cantidad*s.precio)}</td></tr>)}</tbody></table></TableScroll>
+            <div className="border-t border-line-subtle px-5 py-4">
+              <TotalsBlock total={<TotalRow label="Importe a pagar" value={money(fiscal.importeAPagar)} emphasized/>}>
+                <TotalRow label="Base imponible" value={money(q.precio_base)}/>
+                <TotalRow label={`IVA (${q.iva_porcentaje}%)`} value={money(fiscal.ivaImporte)}/>
+                <TotalRow label="Total bruto" value={money(q.precio_total)} strong/>
+                <TotalRow label={q.irpf_aplicado?`IRPF (${q.irpf_porcentaje}%)`:"IRPF"} value={q.irpf_aplicado?`− ${money(q.irpf_importe)}`:"No aplicado"}/>
+              </TotalsBlock>
+            </div>
+          </Panel>
+
+          {q.notas&&<Panel title="Notas"><p className="whitespace-pre-wrap text-[13px] leading-5 text-ink-2">{q.notas}</p></Panel>}
+
+          {!workflowState&&<QuotationDocuments
+            quotation={q}
+            canManage={
+              permissions.documentManage &&
+              q.estado !== "Aceptado"
+            }
+            canRead={permissions.documentRead}
+            onChanged={() => load(true)}
+          />}
+        </div>
+
+        <aside className={cn(splitSideClass,"flex flex-col gap-4")}>
+          <Panel title="Estado del presupuesto" description="La aceptación contractual la registra el cliente mediante el flujo seguro.">
+            <dl className="flex flex-col gap-3 text-[13px]">
+              <div className="flex items-center justify-between gap-3"><dt className="text-ink-muted">Estado contractual</dt><dd><QuotationStatusBadge status={q.estado}/></dd></div>
+              {workflowState&&<div className="flex items-center justify-between gap-3"><dt className="text-ink-muted">Estado del flujo</dt><dd className="font-semibold text-ink">{workflowLabel||"Rechazado"}</dd></div>}
+              {q.quotation_version&&<div className="flex items-center justify-between gap-3"><dt className="text-ink-muted">Versión</dt><dd className="font-semibold tabular-nums text-ink">{q.quotation_version}</dd></div>}
+            </dl>
+            {q.estado==="Pendiente"&&<div className="mt-4"><InlineAlert tone="warning">Pendiente de aceptación por el cliente. El trabajador no puede forzar la aceptación.</InlineAlert></div>}
+          </Panel>
+          <QuotationHostingPanel quotation={q} canEdit={permissions.update||hasPermission("quotations.create")} onChanged={()=>load(true)}/>
+          <Panel title="Presupuesto protegido">
+            <p className="text-xs leading-5 text-ink-2">Los aceptados quedan congelados y el PDF asociado queda protegido frente a modificaciones.</p>
+          </Panel>
+        </aside>
+      </div>
+
+      {permissions.del&&q.estado!=="Aceptado"&&<div className="flex flex-wrap items-center justify-end gap-x-4 gap-y-2.5">
+        <p className="text-xs text-ink-muted">La eliminación está sujeta a las protecciones del backend.</p>
+        <Button type="button" variant="destructiveSoft" onClick={deleteQuotation} disabled={saving}><Trash2 strokeWidth={1.75} aria-hidden="true"/>Eliminar presupuesto</Button>
+      </div>}
+    </>}
+  </Page>;
+}
+
+function WorkflowStatusBadge({workflowState,legacyStatus}:{workflowState:WorkflowState|null;legacyStatus:Quotation["estado"]}){if(!workflowState)return <QuotationStatusBadge status={legacyStatus}/>;const label=workflowStatusLabel(workflowState.workflow_status)||"Rechazado";return <StatusBadge tone={quotationStatusTone(label)}>{label}</StatusBadge>;}

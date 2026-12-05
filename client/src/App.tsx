@@ -1,5 +1,7 @@
 import { useEffect } from "react";
+import { SlidersHorizontal } from "lucide-react";
 import { Route, Switch, useLocation } from "wouter";
+import { EmptyState, Page, PageHeader, Panel } from "@/components/page";
 
 import ResetPassword from "./pages/ResetPassword";
 import EmployeeAuth from "./pages/EmployeeAuth";
@@ -16,12 +18,15 @@ import AccountingDashboard from "./areas/accounting/AccountingDashboard";
 import DeveloperDashboard from "./areas/developer/DeveloperDashboard";
 import SupportDashboard from "./areas/support/SupportDashboard";
 import MarketingDashboard from "./areas/shared/marketing/Marketing";
+import WebAnalytics from "./areas/shared/analytics/WebAnalytics";
 
 import Projects from "./areas/shared/projects/Projects";
 import CompaniesArea from "./areas/shared/companies/CompaniesArea";
 import QuotationsArea from "./areas/shared/quotations/QuotationsArea";
 import BillingArea from "./areas/shared/billing/BillingArea";
 import MaintenanceArea from "./areas/shared/maintenance/MaintenanceArea";
+import ServiceCoverage from "./areas/shared/service-coverage/ServiceCoverage";
+import ServiceCoverageDetail from "./areas/shared/service-coverage/ServiceCoverageDetail";
 import EmployeeNotifications from "./areas/shared/notifications/EmployeeNotifications";
 import Expenses from "./areas/shared/expenses/Expenses";
 import AIConversations from "./areas/shared/AIConversations/AIConversations";
@@ -30,79 +35,62 @@ import InternalTasksArea from "./areas/shared/internal-tasks/InternalTasksArea";
 import ProjectTasksArea from "./areas/shared/project-tasks/ProjectTasksArea";
 import WorkersProfilesArea from "./areas/shared/worker-profiles/WorkersProfilesArea";
 import RolesPermissions from "./areas/shared/roles-permissions/RolesPermissions";
+import UserAccounts from "./areas/shared/user-accounts/UserAccounts";
+import WorkCalendar from "./areas/shared/calendar/WorkCalendar";
+import MySpace from "./areas/shared/hr/MySpace";
+import HumanResources from "./areas/shared/hr/HumanResources";
+import HrEmployeeDetail from "./areas/shared/hr/HrEmployeeDetail";
 import AuditRequestsPage from "./areas/shared/audit-requests/AuditRequestsPage";
 import EmployeePayroll from "./areas/shared/payroll/EmployeePayroll";
+import AccountDeletionRequests from "./areas/shared/account-deletions/AccountDeletionRequests";
+import Automations from "./areas/shared/automations/Automations";
+import AutomationDetail from "./areas/shared/automations/AutomationDetail";
+import { ActivityLogView, ClientsView, PaymentsView, WebhooksView } from "./areas/shared/data-views/DataViews";
 
 import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import ErrorBoundary from "./components/ErrorBoundary";
 import { ThemeProvider } from "./contexts/ThemeContext";
 import { AuthProvider, useAuth } from "./contexts/AuthContext";
+import SessionSecurityGate from "./components/SessionSecurityGate";
 import { ProjectDetail } from "./areas/shared/projects";
+import {
+  getDashboardRoleByPermissions,
+  getPrimarySystemRole,
+} from "./lib/workerRoles";
 
 
-function normalizeRole(value: unknown): string {
-  return String(value ?? "")
-    .trim()
-    .toLowerCase()
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "");
-}
-
+/**
+ * Dashboard por C\u00d3DIGO de rol (worker_roles.code v\u00eda get_worker_roles).
+ * Un trabajador con solo roles personalizados recibe un dashboard
+ * existente seg\u00fan sus permisos y, si ninguno encaja, su bandeja de
+ * notificaciones (accesible a cualquier trabajador activo).
+ */
 function RoleDashboard() {
-  const { roles } = useAuth();
-  const roleNames = roles.map((role) => normalizeRole(role.role_name));
+  const { roles, hasPermission } = useAuth();
+  const role =
+    getPrimarySystemRole(roles) ??
+    getDashboardRoleByPermissions(hasPermission);
 
-  if (
-    roleNames.some(
-      (role) =>
-        role.includes("direction") ||
-        role.includes("ceo") ||
-        role.includes("direccion"),
-    )
-  ) {
-    return <DirectionDashboard />;
+  switch (role) {
+    case "direction":
+      return <DirectionDashboard />;
+    case "developer":
+      return <DeveloperDashboard />;
+    case "commercial":
+      return <CommercialDashboard />;
+    case "accounting":
+      return <AccountingDashboard />;
+    case "support":
+      return <SupportDashboard />;
+    case "human_resources":
+      return <HumanResources />;
+    case "employee":
+      // Rol sin acceso al CRM: su inicio es el espacio personal.
+      return <MySpace />;
+    default:
+      return <EmployeeNotifications />;
   }
-
-  if (
-    roleNames.some(
-      (role) =>
-        role.includes("developer") ||
-        role.includes("develop") ||
-        role.includes("automation"),
-    )
-  ) {
-    return <DeveloperDashboard />;
-  }
-
-  if (
-    roleNames.some(
-      (role) => role.includes("commercial") || role.includes("comercial"),
-    )
-  ) {
-    return <CommercialDashboard />;
-  }
-
-  if (
-    roleNames.some(
-      (role) =>
-        role.includes("accounting") ||
-        role.includes("administrativ") ||
-        role.includes("contab"),
-    )
-  ) {
-    return <AccountingDashboard />;
-  }
-
-  if (
-    roleNames.some(
-      (role) => role.includes("support") || role.includes("soporte"),
-    )
-  ) {
-    return <SupportDashboard />;
-  }
-
-  return <NotFound />;
 }
 
 function ModuleComingSoon({
@@ -112,28 +100,19 @@ function ModuleComingSoon({
   title: string;
   description: string;
 }) {
+  // Misma gramática que el resto de pestañas: cabecera de página + panel
+  // con estado vacío (no una pantalla centrada distinta).
   return (
-    <div className="min-h-screen bg-[#F7F8FA] px-6 py-10 md:px-10">
-      <div className="mx-auto flex min-h-[70vh] max-w-5xl items-center justify-center">
-        <div className="w-full max-w-xl rounded-3xl border border-[#E6E9EE] bg-white p-8 text-center shadow-[0_18px_60px_rgba(15,23,42,0.06)]">
-          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-[#F1F3F5] text-[#344154]">
-            <span className="text-xl">⋯</span>
-          </div>
-
-          <h1 className="mt-5 text-2xl font-semibold tracking-[-0.03em] text-[#172033]">
-            {title}
-          </h1>
-
-          <p className="mx-auto mt-3 max-w-md text-sm leading-6 text-[#697586]">
-            {description}
-          </p>
-
-          <p className="mt-5 text-xs font-medium uppercase tracking-[0.14em] text-[#9AA2AE]">
-            Módulo preparado · interfaz en desarrollo
-          </p>
-        </div>
-      </div>
-    </div>
+    <Page>
+      <PageHeader title={title} description={description} />
+      <Panel>
+        <EmptyState
+          icon={SlidersHorizontal}
+          title="Sin ajustes disponibles todavía"
+          description="La base de datos todavía no tiene una tabla de configuración que gestionar desde aquí."
+        />
+      </Panel>
+    </Page>
   );
 }
 
@@ -394,6 +373,26 @@ function Router() {
       />
 
       {/* ==========================================================
+          MANTENIMIENTOS Y GARANTÍAS — coberturas, tareas y tiempo (mig. 216)
+         ========================================================== */}
+      <Route
+        path="/employee/service-coverage/:id"
+        component={({ params }) => (
+          <EmployeeRoute requiredPermission="service_coverage.read">
+            <ServiceCoverageDetail key={params.id} id={params.id} />
+          </EmployeeRoute>
+        )}
+      />
+      <Route
+        path="/employee/service-coverage"
+        component={() => (
+          <EmployeeRoute requiredPermission="service_coverage.read">
+            <ServiceCoverage />
+          </EmployeeRoute>
+        )}
+      />
+
+      {/* ==========================================================
           SOPORTE — módulo existente
          ========================================================== */}
       <Route
@@ -485,6 +484,20 @@ function Router() {
         )}
       />
 
+      {/* ANALÍTICA WEB — GA4 + embudo comercial (migraciones 201 y 202). Las RPC
+          vuelven a exigir marketing.analytics.read y cada desglose el permiso
+          de su sección (marketing.analytics.<sección>.read); el embudo exige
+          marketing.attribution.read y la sincronización
+          marketing.integrations.manage (Edge Function ga4-sync). */}
+      <Route
+        path="/employee/analytics"
+        component={() => (
+          <EmployeeRoute requiredPermission="marketing.analytics.read">
+            <WebAnalytics />
+          </EmployeeRoute>
+        )}
+      />
+
 
       <Route
   path="/employee/team"
@@ -502,10 +515,7 @@ function Router() {
         path="/employee/clients"
         component={() => (
           <EmployeeRoute requiredPermission="clients.read">
-            <ModuleComingSoon
-              title="Clientes"
-              description="El acceso de Clientes está definido en RBAC. La interfaz específica de gestión de clientes se incorporará en este módulo."
-            />
+            <ClientsView />
           </EmployeeRoute>
         )}
       />
@@ -514,10 +524,7 @@ function Router() {
         path="/employee/payments"
         component={() => (
           <EmployeeRoute requiredPermission="payments.read">
-            <ModuleComingSoon
-              title="Pagos"
-              description="El módulo de Pagos está preparado a nivel de permisos. La interfaz independiente de gestión y consulta se incorporará próximamente."
-            />
+            <PaymentsView />
           </EmployeeRoute>
         )}
       />
@@ -532,13 +539,18 @@ function Router() {
 />
 
       <Route
+        path="/employee/automations/:id"
+        component={({ params }) => (
+          <EmployeeRoute requiredPermission="automations.read">
+            <AutomationDetail key={params.id} id={params.id} />
+          </EmployeeRoute>
+        )}
+      />
+      <Route
         path="/employee/automations"
         component={() => (
           <EmployeeRoute requiredPermission="automations.read">
-            <ModuleComingSoon
-              title="Automatizaciones"
-              description="El acceso de Automatizaciones está definido para Dirección y Developer. La interfaz de gestión se incorporará en este módulo."
-            />
+            <Automations />
           </EmployeeRoute>
         )}
       />
@@ -553,11 +565,76 @@ function Router() {
         )}
       />
 
+      {/* CALENDARIO — cualquier trabajador activo. get_worker_calendar
+          (migración 200) solo devuelve lo que su rol permite ver. */}
+      <Route
+        path="/employee/calendar"
+        component={() => (
+          <EmployeeRoute>
+            <WorkCalendar />
+          </EmployeeRoute>
+        )}
+      />
+
+      {/* ESPACIO PERSONAL — cualquier trabajador activo; la BD solo
+          devuelve sus propios datos (migración 197). */}
+      <Route
+        path="/employee/me"
+        component={() => (
+          <EmployeeRoute>
+            <MySpace />
+          </EmployeeRoute>
+        )}
+      />
+
+      {/* RECURSOS HUMANOS — hr.read. La ficha individual también la abre
+          el responsable directo de la persona: la BD decide el nivel de
+          acceso (propio, responsable o RRHH) y deniega el resto. */}
+      <Route
+        path="/employee/hr/:id"
+        component={({ params }: { params: { id: string } }) => (
+          <EmployeeRoute>
+            <HrEmployeeDetail workerId={params.id} />
+          </EmployeeRoute>
+        )}
+      />
+      <Route
+        path="/employee/hr"
+        component={() => (
+          <EmployeeRoute requiredPermission="hr.read">
+            <HumanResources />
+          </EmployeeRoute>
+        )}
+      />
+
+      {/* ALTA DE USUARIOS — Dirección (clientes y trabajadores) o RRHH con
+          hr.accounts.create (solo trabajadores). La Edge Function
+          create-user-account y las RPC de las migraciones 194/199 lo
+          vuelven a comprobar en el servidor. */}
+      <Route
+        path="/employee/accounts"
+        component={() => (
+          <EmployeeRoute requiredAnyOf={{ roles: ["direction"], permissions: ["hr.accounts.create"] }}>
+            <UserAccounts />
+          </EmployeeRoute>
+        )}
+      />
+
    <Route
   path="/employee/audit"
   component={() => (
     <EmployeeRoute requiredPermission="system.audit.read">
       <AuditRequestsPage />
+    </EmployeeRoute>
+  )}
+/>
+{/* BAJAS DE CUENTAS DE CLIENTE — system.data.delete o system.workers.manage
+    (la página comprueba ambos; RLS/RPC/Edge Function son la autoridad) */}
+<Route
+  path="/employee/account-deletions"
+  component={() => (
+    <EmployeeRoute>
+      <AccountDeletionRequests />
     </EmployeeRoute>
   )}
 />
@@ -574,10 +651,7 @@ function Router() {
         path="/employee/logs/errors"
         component={() => (
           <EmployeeRoute requiredPermission="system.error_logs.read">
-            <ModuleComingSoon
-              title="Logs de errores"
-              description="Los logs de errores están disponibles para Dirección y Developer."
-            />
+            <ActivityLogView />
           </EmployeeRoute>
         )}
       />
@@ -586,10 +660,7 @@ function Router() {
         path="/employee/webhooks"
         component={() => (
           <EmployeeRoute requiredPermission="system.webhooks.read">
-            <ModuleComingSoon
-              title="Webhooks"
-              description="La consulta de webhooks está preparada para Dirección y Developer."
-            />
+            <WebhooksView />
           </EmployeeRoute>
         )}
       />
@@ -640,10 +711,12 @@ function App() {
   return (
     <ErrorBoundary>
       <AuthProvider>
-        <ThemeProvider defaultTheme="light">
+        <ThemeProvider defaultTheme="system" switchable>
           <TooltipProvider>
             <Toaster />
-            <Router />
+            <SessionSecurityGate>
+              <Router />
+            </SessionSecurityGate>
           </TooltipProvider>
         </ThemeProvider>
       </AuthProvider>

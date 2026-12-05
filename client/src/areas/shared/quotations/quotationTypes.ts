@@ -63,6 +63,8 @@ export interface Quotation {
   workflow_status?: "presented" | "in_review" | "accepted" | "rejected" | null;
   current_version_id?: string | null;
   current_version_label?: string | null;
+  hosting_tier?: string | null;
+  hosting_monthly_price?: number | null;
 }
 
 export interface QuotationForm {

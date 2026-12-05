@@ -2,9 +2,8 @@ import { useCallback, useEffect, useState } from "react";
 import { useLocation } from "wouter";
 import { supabase } from "@/lib/supabase";
 import { useAuth } from "@/contexts/AuthContext";
-import { Button } from "@/components/ui/button";
-import { Loader2, RefreshCw } from "lucide-react";
-import { ErrorBox, SupportTicketIcon } from "./SupportUI";
+import { ErrorBox } from "./SupportUI";
+import { AccessDenied, Page, PageHeader, RefreshButton } from "@/components/page";
 import {
   SUPPORT_PERMISSIONS,
   type Company,
@@ -103,13 +102,7 @@ export default function SupportArea({
   }, [ticketId, loadTickets]);
 
   if (!hasPermission(SUPPORT_PERMISSIONS.read)) {
-    return (
-      <div className="min-h-screen bg-white text-[#172033]">
-        <div className="mx-auto w-full max-w-[1500px] p-5 sm:p-6 lg:p-8">
-          <ErrorBox message="No tienes permiso para consultar los tickets de soporte." />
-        </div>
-      </div>
-    );
+    return <AccessDenied description="No tienes permiso para consultar los tickets de soporte." />;
   }
 
   const normalizedBase = basePath.replace(/\/+$/, "") || "/employee/support";
@@ -124,38 +117,12 @@ export default function SupportArea({
   }
 
   return (
-    <div className="min-h-screen bg-white text-[#172033]">
-      <div className="mx-auto w-full max-w-[1500px] space-y-6 p-5 sm:p-6 lg:p-8">
-        <div className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
-          <div>
-            <div className="mb-2 flex items-center gap-2 text-sm text-[#64748B]">
-              <SupportTicketIcon />
-              <span>Gestión de soporte</span>
-            </div>
-            <h1 className="text-2xl font-bold tracking-tight text-[#1E3A8A]">
-              Tickets
-            </h1>
-            <p className="mt-1 max-w-2xl text-sm text-gray-500">
-              Gestiona las solicitudes de soporte, su prioridad, estado y
-              seguimiento desde un único espacio.
-            </p>
-          </div>
-
-          <Button
-            type="button"
-            variant="outline"
-            onClick={() => void loadTickets(true)}
-            disabled={refreshing}
-            className="h-10 border-gray-200 bg-white shadow-none"
-          >
-            {refreshing ? (
-              <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-            ) : (
-              <RefreshCw className="mr-2 h-4 w-4" />
-            )}
-            Actualizar
-          </Button>
-        </div>
+    <Page>
+        <PageHeader
+          title="Soporte"
+          description="Gestiona las solicitudes de soporte de los clientes: prioridad, estado y seguimiento desde un único espacio."
+          actions={<RefreshButton onClick={() => void loadTickets(true)} loading={refreshing} />}
+        />
 
         {error ? <ErrorBox message={error} /> : null}
 
@@ -169,16 +136,8 @@ export default function SupportArea({
           setStatusFilter={setStatusFilter}
           priorityFilter={priorityFilter}
           setPriorityFilter={setPriorityFilter}
-          onOpen={(ticket) => {
-            const path = `${normalizedBase}/${ticket.id}`;
-            const opened = window.open(path, "_blank", "noopener,noreferrer");
-
-            if (!opened) {
-              setLocation(path);
-            }
-          }}
+          onOpen={(ticket) => setLocation(`${normalizedBase}/${ticket.id}`)}
         />
-      </div>
-    </div>
+    </Page>
   );
 }

@@ -61,18 +61,18 @@ export default function FreeAuditConditions() {
     switch (block.type) {
       case "p":
         return (
-          <p key={index} className="text-[15px] md:text-base text-gray-600 leading-7">
+          <p key={index} className="text-[15px] md:text-base text-ink-2 leading-7">
             {block.text}
           </p>
         );
 
       case "list":
         return (
-          <div key={index} className="my-1 rounded-xl border border-gray-100 bg-[#FBFCFE] overflow-hidden divide-y divide-gray-100">
+          <div key={index} className="my-1 rounded-xl border border-divider bg-surface-2 overflow-hidden divide-y divide-divider">
             {block.items.map((item, itemIndex) => (
               <div key={itemIndex} className="flex items-start gap-3 px-4 md:px-5 py-3.5">
-                <span className="mt-[9px] w-1.5 h-1.5 rounded-full bg-[#1E3A8A] flex-shrink-0" />
-                <span className="text-[15px] md:text-base text-gray-600 leading-7">
+                <span className="mt-[9px] w-1.5 h-1.5 rounded-full bg-brand flex-shrink-0" />
+                <span className="text-[15px] md:text-base text-ink-2 leading-7">
                   {item}
                 </span>
               </div>
@@ -82,8 +82,8 @@ export default function FreeAuditConditions() {
 
       case "highlight":
         return (
-          <div key={index} className="rounded-xl border border-blue-100 bg-[#F3F7FF] px-5 py-4 md:px-6 md:py-5">
-            <p className="font-semibold text-[#173B8F] text-[15px] md:text-base leading-7">
+          <div key={index} className="rounded-xl border border-brand-line bg-brand-soft px-5 py-4 md:px-6 md:py-5">
+            <p className="font-semibold text-brand-ink text-[15px] md:text-base leading-7">
               {block.text}
             </p>
           </div>
@@ -91,9 +91,9 @@ export default function FreeAuditConditions() {
 
       case "quote":
         return (
-          <div key={index} className="relative rounded-2xl border border-blue-100 bg-gradient-to-br from-[#F3F7FF] to-white px-5 py-5 md:px-7 md:py-6">
-            <div className="absolute left-0 top-5 bottom-5 w-1 rounded-r-full bg-[#1E3A8A]" />
-            <p className="pl-3 text-[15px] md:text-base font-semibold text-gray-700 leading-7">
+          <div key={index} className="relative rounded-2xl border border-brand-line bg-brand-soft px-5 py-5 md:px-7 md:py-6">
+            <div className="absolute left-0 top-5 bottom-5 w-1 rounded-r-full bg-brand" />
+            <p className="pl-3 text-[15px] md:text-base font-semibold text-ink-2 leading-7">
               {block.text}
             </p>
           </div>
@@ -101,8 +101,8 @@ export default function FreeAuditConditions() {
 
       case "sub":
         return (
-          <div key={index} className="pt-5 mt-2 border-t border-gray-100">
-            <h3 className="text-base md:text-lg font-semibold text-[#1E3A8A]">
+          <div key={index} className="pt-5 mt-2 border-t border-divider">
+            <h3 className="text-base md:text-lg font-semibold text-brand-ink">
               {block.text}
             </h3>
           </div>
@@ -110,8 +110,8 @@ export default function FreeAuditConditions() {
 
       case "example":
         return (
-          <div key={index} className="rounded-lg bg-gray-50 border-l-2 border-gray-200 px-4 py-3">
-            <p className="text-sm md:text-[15px] text-gray-500 italic leading-6">
+          <div key={index} className="rounded-lg bg-surface-2 border-l-2 border-line-subtle px-4 py-3">
+            <p className="text-sm md:text-[15px] text-ink-muted italic leading-6">
               {block.text}
             </p>
           </div>
@@ -119,23 +119,23 @@ export default function FreeAuditConditions() {
 
       case "process":
         return (
-          <div key={index} className="rounded-2xl border border-blue-100 bg-[#F8FAFC] p-4 md:p-6">
+          <div key={index} className="rounded-2xl border border-brand-line bg-surface-2 p-4 md:p-6">
             <div className="flex flex-col items-stretch">
               {block.items.map((item, stepIndex) => (
                 <div key={stepIndex}>
-                  <div className="flex items-center gap-3 md:gap-4 rounded-xl border border-gray-100 bg-white px-4 md:px-5 py-4 shadow-sm">
-                    <span className="flex-shrink-0 w-8 h-8 rounded-full bg-[#EFF6FF] text-[#1E3A8A] flex items-center justify-center text-xs font-bold">
+                  <div className="flex items-center gap-3 md:gap-4 rounded-xl border border-divider bg-surface px-4 md:px-5 py-4 shadow-sm">
+                    <span className="flex-shrink-0 w-8 h-8 rounded-full bg-brand-soft text-brand-ink flex items-center justify-center text-xs font-bold">
                       {String(stepIndex + 1).padStart(2, "0")}
                     </span>
-                    <span className="text-[14px] md:text-[15px] font-medium text-gray-700 leading-6">
+                    <span className="text-[14px] md:text-[15px] font-medium text-ink-2 leading-6">
                       {item}
                     </span>
                   </div>
 
                   {stepIndex < block.items.length - 1 && (
                     <div className="flex justify-center h-8 items-center" aria-hidden="true">
-                      <div className="h-8 w-px bg-blue-100 relative">
-                        <ChevronDown size={14} className="absolute left-1/2 -translate-x-1/2 bottom-[-3px] text-[#1E3A8A] bg-[#F8FAFC]" />
+                      <div className="h-8 w-px bg-brand-soft relative">
+                        <ChevronDown size={14} className="absolute left-1/2 -translate-x-1/2 bottom-[-3px] text-brand-ink bg-surface-2" />
                       </div>
                     </div>
                   )}
@@ -147,11 +147,11 @@ export default function FreeAuditConditions() {
 
       case "doc":
         return (
-          <div key={index} className="rounded-xl border border-gray-100 bg-[#F8FAFC] px-5 py-4 md:px-6">
-            <h3 className="text-sm md:text-base font-semibold text-[#1E3A8A] mb-1.5">
+          <div key={index} className="rounded-xl border border-divider bg-surface-2 px-5 py-4 md:px-6">
+            <h3 className="text-sm md:text-base font-semibold text-brand-ink mb-1.5">
               {block.title}
             </h3>
-            <p className="text-sm md:text-[15px] text-gray-600 leading-6">
+            <p className="text-sm md:text-[15px] text-ink-2 leading-6">
               {block.text}
             </p>
           </div>
@@ -160,18 +160,18 @@ export default function FreeAuditConditions() {
       case "contact":
       case "meta":
         return (
-          <div key={index} className="rounded-xl border border-gray-100 bg-[#F8FAFC] px-5 py-4">
+          <div key={index} className="rounded-xl border border-divider bg-surface-2 px-5 py-4">
             <div className="grid sm:grid-cols-[190px_1fr] gap-2 sm:gap-6">
-              <span className="text-sm font-semibold text-gray-700">{block.title}</span>
+              <span className="text-sm font-semibold text-ink-2">{block.title}</span>
               {block.type === "contact" ? (
                 <a
                   href="mailto:info@modira.es"
-                  className="text-sm text-[#1E3A8A] hover:underline break-words"
+                  className="text-sm text-brand-ink hover:underline break-words"
                 >
                   {block.text}
                 </a>
               ) : (
-                <span className="text-sm text-gray-500 break-words">{block.text}</span>
+                <span className="text-sm text-ink-muted break-words">{block.text}</span>
               )}
             </div>
           </div>
@@ -180,7 +180,7 @@ export default function FreeAuditConditions() {
   };
 
   return (
-    <div className="min-h-screen bg-[#F8FAFC]">
+    <div className="min-h-screen bg-canvas">
       <div
         className={`audit-header-wrapper ${
           isScrolled ? "audit-header-scrolled" : "audit-header-transparent"
@@ -190,7 +190,7 @@ export default function FreeAuditConditions() {
       </div>
 
       {/* Header / title */}
-      <section className="pt-32 pb-14 md:pt-36 md:pb-16 bg-white border-b border-gray-100">
+      <section className="pt-32 pb-14 md:pt-36 md:pb-16 bg-surface border-b border-divider">
         <div className="container-lg mx-auto px-6 md:px-10 lg:px-12">
           <div className="max-w-5xl mx-auto">
             <button
@@ -212,30 +212,30 @@ export default function FreeAuditConditions() {
       window.location.href = "/";
     }
   }}
-  className="inline-flex items-center gap-2 text-sm font-medium text-[#1E3A8A] hover:text-[#16306F] transition-colors mb-8"
+  className="inline-flex items-center gap-2 text-sm font-medium text-brand-ink hover:text-brand-ink transition-colors mb-8"
 >
   <ArrowLeft size={18} />
   Volver
 </button>
 
             <div className="max-w-4xl">
-              <p className="text-sm font-semibold uppercase tracking-wider text-[#1E3A8A] mb-3">
+              <p className="text-sm font-semibold uppercase tracking-wider text-brand-ink mb-3">
                 Área legal
               </p>
 
               <div className="flex items-start gap-4">
-                <div className="hidden sm:flex flex-shrink-0 w-12 h-12 rounded-xl bg-[#EFF6FF] items-center justify-center mt-1">
-                  <FileText size={24} className="text-[#1E3A8A]" />
+                <div className="hidden sm:flex flex-shrink-0 w-12 h-12 rounded-xl bg-brand-soft items-center justify-center mt-1">
+                  <FileText size={24} className="text-brand-ink" />
                 </div>
 
                 <div>
-                  <h1 className="text-4xl md:text-5xl font-bold tracking-tight text-[#1E3A8A] mb-5">
+                  <h1 className="text-4xl md:text-5xl font-bold tracking-tight text-brand-ink mb-5">
                     Condiciones de la Auditoría Gratuita
                   </h1>
-                  <p className="text-base md:text-lg text-gray-500 leading-relaxed max-w-3xl">
+                  <p className="text-base md:text-lg text-ink-muted leading-relaxed max-w-3xl">
                     Condiciones aplicables a la solicitud y realización de la auditoría inicial gratuita ofrecida por MODIRA.
                   </p>
-                  <div className="mt-6 text-sm text-gray-400">
+                  <div className="mt-6 text-sm text-ink-muted">
                     Última actualización: 14 de septiembre de 2026
                   </div>
                 </div>
@@ -246,10 +246,10 @@ export default function FreeAuditConditions() {
       </section>
 
       {/* Intro / statement of intent */}
-      <section className="relative overflow-hidden bg-[#102A66] text-white">
+      <section className="relative overflow-hidden bg-brand-hover text-white">
         <div className="absolute inset-0 pointer-events-none" aria-hidden="true">
-          <div className="absolute -top-32 -right-24 w-80 h-80 rounded-full bg-blue-400/10 blur-3xl" />
-          <div className="absolute -bottom-40 -left-20 w-96 h-96 rounded-full bg-blue-300/10 blur-3xl" />
+          <div className="absolute -top-32 -right-24 w-80 h-80 rounded-full bg-brand-line/10 blur-3xl" />
+          <div className="absolute -bottom-40 -left-20 w-96 h-96 rounded-full bg-brand-line/10 blur-3xl" />
           <div className="absolute inset-0 opacity-[0.07]" style={{
             backgroundImage: "radial-gradient(circle at 1px 1px, white 1px, transparent 0)",
             backgroundSize: "28px 28px"
@@ -258,7 +258,7 @@ export default function FreeAuditConditions() {
 
         <div className="relative container-lg mx-auto px-6 md:px-10 lg:px-12 py-16 md:py-20">
           <div className="max-w-3xl mx-auto text-center">
-            <div className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/10 px-4 py-2 text-[11px] font-semibold uppercase tracking-[0.16em] text-blue-100 mb-7">
+            <div className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/10 px-4 py-2 text-xs font-semibold uppercase tracking-[0.16em] text-on-navy-2 mb-7">
               <CheckCircle2 size={15} />
               Antes de empezar
             </div>
@@ -267,7 +267,7 @@ export default function FreeAuditConditions() {
               Una auditoría gratuita. De verdad.
             </h2>
 
-            <p className="text-base md:text-lg text-blue-100 leading-7 max-w-2xl mx-auto mb-8">
+            <p className="text-base md:text-lg text-on-navy-2 leading-7 max-w-2xl mx-auto mb-8">
               La finalidad de esta auditoría es sencilla: analizar el caso planteado,
               identificar posibles oportunidades de mejora y explicar qué puede tener
               sentido hacer a continuación.
@@ -276,15 +276,15 @@ export default function FreeAuditConditions() {
             <div className="grid sm:grid-cols-3 gap-3 max-w-2xl mx-auto mb-8">
               <div className="rounded-xl border border-white/10 bg-white/[0.07] px-4 py-4">
                 <p className="text-sm font-semibold text-white">Sin coste</p>
-                <p className="text-xs text-blue-100/80 mt-1">La auditoría es gratuita.</p>
+                <p className="text-xs text-on-navy-2/80 mt-1">La auditoría es gratuita.</p>
               </div>
               <div className="rounded-xl border border-white/10 bg-white/[0.07] px-4 py-4">
                 <p className="text-sm font-semibold text-white">Sin contratación</p>
-                <p className="text-xs text-blue-100/80 mt-1">No obliga a contratar.</p>
+                <p className="text-xs text-on-navy-2/80 mt-1">No obliga a contratar.</p>
               </div>
               <div className="rounded-xl border border-white/10 bg-white/[0.07] px-4 py-4">
                 <p className="text-sm font-semibold text-white">Sin marketing automático</p>
-                <p className="text-xs text-blue-100/80 mt-1">La solicitud no suscribe publicidad.</p>
+                <p className="text-xs text-on-navy-2/80 mt-1">La solicitud no suscribe publicidad.</p>
               </div>
             </div>
 
@@ -299,11 +299,11 @@ export default function FreeAuditConditions() {
       <main className="container-lg mx-auto px-6 md:px-10 lg:px-12 py-14 md:py-20">
         <div className="max-w-6xl mx-auto">
           {/* Mobile contents */}
-          <div className="lg:hidden mb-8 rounded-2xl border border-gray-100 bg-white shadow-sm overflow-hidden">
+          <div className="lg:hidden mb-8 rounded-2xl border border-divider bg-surface shadow-sm overflow-hidden">
             <button
               type="button"
               onClick={() => setOpenMobileToc((v) => !v)}
-              className="w-full flex items-center justify-between px-5 py-4 text-sm font-semibold text-[#1E3A8A]"
+              className="w-full flex items-center justify-between px-5 py-4 text-sm font-semibold text-brand-ink"
               aria-expanded={openMobileToc}
             >
               <span>Contenido del documento</span>
@@ -311,15 +311,15 @@ export default function FreeAuditConditions() {
             </button>
 
             {openMobileToc && (
-              <nav className="border-t border-gray-100 px-5 py-4 space-y-1">
+              <nav className="border-t border-divider px-5 py-4 space-y-1">
                 {sections.map((section) => (
                   <a
                     key={section.id}
                     href={`#${section.id}`}
                     onClick={() => setOpenMobileToc(false)}
-                    className="flex gap-3 py-2 text-xs text-gray-500 hover:text-[#1E3A8A]"
+                    className="flex gap-3 py-2 text-xs text-ink-muted hover:text-brand-ink"
                   >
-                    <span className="w-5 flex-shrink-0 text-gray-400">{section.number}.</span>
+                    <span className="w-5 flex-shrink-0 text-ink-muted">{section.number}.</span>
                     <span>{section.title}</span>
                   </a>
                 ))}
@@ -331,7 +331,7 @@ export default function FreeAuditConditions() {
             {/* Desktop contents */}
             <aside className="hidden lg:block">
               <div className="sticky top-28">
-                <p className="text-xs font-semibold uppercase tracking-[0.14em] text-gray-400 mb-4">
+                <p className="text-xs font-semibold uppercase tracking-[0.14em] text-ink-muted mb-4">
                   Contenido
                 </p>
                 <nav className="space-y-0.5 max-h-[calc(100vh-160px)] overflow-y-auto pr-3">
@@ -339,9 +339,9 @@ export default function FreeAuditConditions() {
                     <a
                       key={section.id}
                       href={`#${section.id}`}
-                      className="group flex items-start gap-2.5 py-1.5 text-[11px] text-gray-500 hover:text-[#1E3A8A] transition-colors"
+                      className="group flex items-start gap-2.5 py-1.5 text-xs text-ink-muted hover:text-brand-ink transition-colors"
                     >
-                      <span className="w-5 flex-shrink-0 text-gray-400 group-hover:text-[#1E3A8A]">
+                      <span className="w-5 flex-shrink-0 text-ink-muted group-hover:text-brand-ink">
                         {section.number}.
                       </span>
                       <span className="leading-[1.45]">{section.title}</span>
@@ -352,17 +352,17 @@ export default function FreeAuditConditions() {
             </aside>
 
             <div className="min-w-0">
-              <article className="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden">
+              <article className="bg-surface rounded-2xl border border-divider shadow-sm overflow-hidden">
                 <div className="px-6 py-8 md:px-10 md:py-12 lg:px-14">
                   {/* Document metadata */}
-                  <div className="pb-10 mb-10 border-b border-gray-100">
-                    <p className="text-sm font-semibold text-[#1E3A8A] mb-2">
+                  <div className="pb-10 mb-10 border-b border-divider">
+                    <p className="text-sm font-semibold text-brand-ink mb-2">
                       CONDICIONES DE LA AUDITORÍA GRATUITA DE MODIRA
                     </p>
-                    <div className="grid sm:grid-cols-3 gap-3 text-sm leading-7 text-gray-500">
-                      <p><span className="font-medium text-gray-700">Versión:</span> 1.0</p>
-                      <p><span className="font-medium text-gray-700">Elaboración:</span> 14 de septiembre de 2026</p>
-                      <p><span className="font-medium text-gray-700">Entrada en vigor:</span> 14 de septiembre de 2026</p>
+                    <div className="grid sm:grid-cols-3 gap-3 text-sm leading-7 text-ink-muted">
+                      <p><span className="font-medium text-ink-2">Versión:</span> 1.0</p>
+                      <p><span className="font-medium text-ink-2">Elaboración:</span> 14 de septiembre de 2026</p>
+                      <p><span className="font-medium text-ink-2">Entrada en vigor:</span> 14 de septiembre de 2026</p>
                     </div>
                   </div>
 
@@ -370,10 +370,10 @@ export default function FreeAuditConditions() {
                     {sections.map((section) => (
                       <section key={section.id} id={section.id} className="scroll-mt-28">
                         <div className="flex items-start gap-4 mb-6">
-                          <div className="flex-shrink-0 w-9 h-9 rounded-lg bg-[#EFF6FF] flex items-center justify-center">
-                            <span className="text-xs font-bold text-[#1E3A8A]">{section.number}</span>
+                          <div className="flex-shrink-0 w-9 h-9 rounded-lg bg-brand-soft flex items-center justify-center">
+                            <span className="text-xs font-bold text-brand-ink">{section.number}</span>
                           </div>
-                          <h2 className="text-xl md:text-2xl font-bold text-[#1E3A8A] leading-tight pt-1">
+                          <h2 className="text-xl md:text-2xl font-bold text-brand-ink leading-tight pt-1">
                             {section.title}
                           </h2>
                         </div>
@@ -387,8 +387,8 @@ export default function FreeAuditConditions() {
                     ))}
                   </div>
 
-                  <div className="mt-16 pt-8 border-t border-gray-100">
-                    <p className="text-sm text-gray-400 leading-6">
+                  <div className="mt-16 pt-8 border-t border-divider">
+                    <p className="text-sm text-ink-muted leading-6">
                       Versión 1.0 · Elaborado el 14 de septiembre de 2026 · Entrada en vigor el 14 de septiembre de 2026.
                     </p>
                   </div>

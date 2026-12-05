@@ -1,4 +1,5 @@
 import { useAuth } from "@/contexts/AuthContext";
+import { buttonVariants } from "@/components/ui/button";
 import { supabase } from "@/lib/supabase";
 import { useLocation } from "wouter";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -589,15 +590,15 @@ function SectionTitle({
     <div className="flex items-end justify-between gap-4">
       <div>
         {eyebrow ? (
-          <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[#8A93A3]">
+          <p className="text-xs font-semibold uppercase tracking-[0.16em] text-ink-muted">
             {eyebrow}
           </p>
         ) : null}
-        <h2 className="mt-1 text-[18px] font-semibold tracking-[-0.015em] text-[#172033]">
+        <h2 className="mt-1 text-[18px] font-semibold tracking-[-0.015em] text-ink">
           {title}
         </h2>
         {description ? (
-          <p className="mt-1 text-sm text-[#7C8798]">{description}</p>
+          <p className="mt-1 text-sm text-ink-muted">{description}</p>
         ) : null}
       </div>
 
@@ -605,7 +606,7 @@ function SectionTitle({
         <button
           type="button"
           onClick={onAction}
-          className="inline-flex shrink-0 items-center gap-1.5 text-sm font-medium text-[#344154] transition-colors hover:text-[#172033]"
+          className="inline-flex shrink-0 items-center gap-1.5 text-sm font-medium text-ink transition-colors hover:text-ink"
         >
           {action}
           <ArrowRight className="h-4 w-4" strokeWidth={1.8} />
@@ -631,15 +632,15 @@ function PrimaryMetric({
   const content = (
     <>
       <div className="flex items-center gap-2.5">
-        <Icon className="h-4 w-4 text-[#667285]" strokeWidth={1.7} />
-        <span className="text-[11px] font-semibold uppercase tracking-[0.13em] text-[#7F8998]">
+        <Icon className="h-4 w-4 text-ink-2" strokeWidth={1.7} />
+        <span className="text-xs font-semibold uppercase tracking-[0.13em] text-ink-muted">
           {label}
         </span>
       </div>
-      <p className="mt-4 text-[25px] font-semibold tracking-[-0.035em] text-[#172033] sm:text-[28px]">
+      <p className="mt-4 text-[25px] font-semibold tracking-[-0.035em] text-ink sm:text-[28px]">
         {value}
       </p>
-      <p className="mt-1 text-xs text-[#8993A2]">{detail}</p>
+      <p className="mt-1 text-xs text-ink-muted">{detail}</p>
     </>
   );
 
@@ -651,7 +652,7 @@ function PrimaryMetric({
     <button
       type="button"
       onClick={onClick}
-      className="min-w-0 px-5 py-5 text-left transition-colors hover:bg-[#FAFBFC] sm:px-6"
+      className="min-w-0 px-5 py-5 text-left transition-colors hover:bg-surface-2 sm:px-6"
     >
       {content}
     </button>
@@ -672,13 +673,13 @@ function SecondaryMetric({
   return (
     <div className="min-w-0 py-4 sm:px-5">
       <div className="flex items-center gap-2">
-        <Icon className="h-4 w-4 text-[#778293]" strokeWidth={1.65} />
-        <span className="text-xs font-medium text-[#697486]">{label}</span>
+        <Icon className="h-4 w-4 text-ink-muted" strokeWidth={1.65} />
+        <span className="text-xs font-medium text-ink-2">{label}</span>
       </div>
-      <p className="mt-2 text-xl font-semibold tracking-[-0.025em] text-[#263044]">
+      <p className="mt-2 text-xl font-semibold tracking-[-0.025em] text-ink">
         {value}
       </p>
-      <p className="mt-0.5 truncate text-xs text-[#929AAA]">{detail}</p>
+      <p className="mt-0.5 truncate text-xs text-ink-muted">{detail}</p>
     </div>
   );
 }
@@ -686,7 +687,7 @@ function SecondaryMetric({
 function SkeletonBlock({ className = "" }: { className?: string }) {
   return (
     <div
-      className={`animate-pulse rounded-md bg-[#EEF1F5] ${className}`}
+      className={`animate-pulse rounded-md bg-surface-3 ${className}`}
       aria-hidden="true"
     />
   );
@@ -709,33 +710,33 @@ function AttentionRow({
 }) {
   const toneClass =
     tone === "danger"
-      ? "text-[#B54747]"
+      ? "text-danger"
       : tone === "warning"
-        ? "text-[#9A6B18]"
-        : "text-[#526073]";
+        ? "text-warning"
+        : "text-ink-2";
 
   return (
     <button
       type="button"
       onClick={onClick}
-      className="group flex w-full items-center gap-3 border-b border-[#EEF1F4] py-3.5 text-left last:border-b-0"
+      className="group flex w-full items-center gap-3 border-b border-divider py-3.5 text-left last:border-b-0"
     >
       <span className={`mt-0.5 shrink-0 ${toneClass}`}>
         <Icon className="h-4 w-4" strokeWidth={1.75} />
       </span>
       <span className="min-w-0 flex-1">
-        <span className="block text-sm font-medium text-[#303B4E] group-hover:text-[#172033]">
+        <span className="block text-sm font-medium text-ink group-hover:text-ink">
           {title}
         </span>
-        <span className="mt-0.5 block truncate text-xs text-[#8A94A4]">
+        <span className="mt-0.5 block truncate text-xs text-ink-muted">
           {detail}
         </span>
       </span>
-      <span className="shrink-0 text-right text-sm font-semibold text-[#263044]">
+      <span className="shrink-0 text-right text-sm font-semibold text-ink">
         {value}
       </span>
       <ArrowRight
-        className="h-3.5 w-3.5 shrink-0 text-[#A0A8B5] opacity-0 transition-opacity group-hover:opacity-100"
+        className="h-3.5 w-3.5 shrink-0 text-ink-muted opacity-0 transition-opacity group-hover:opacity-100"
         strokeWidth={1.7}
       />
     </button>
@@ -815,7 +816,7 @@ function RevenueChart({
                 x={left - 9}
                 y={y + 4}
                 textAnchor="end"
-                className="fill-[#9AA3AF] text-[9px]"
+                className="fill-ink-muted text-xs"
               >
                 {value >= 1000
                   ? `${Math.round(value / 1000)}k`
@@ -826,7 +827,7 @@ function RevenueChart({
         })}
 
         {areaPath ? (
-          <path d={areaPath} fill="currentColor" className="text-[#F2F5F8]" />
+          <path d={areaPath} fill="currentColor" className="text-on-navy-2" />
         ) : null}
 
         {linePath ? (
@@ -850,7 +851,7 @@ function RevenueChart({
               cx={point.x}
               cy={point.y}
               r={hovered === index ? 5 : 3}
-              className="fill-white stroke-[#344154]"
+              className="fill-white stroke-ink"
               strokeWidth="2"
             />
           </g>
@@ -862,7 +863,7 @@ function RevenueChart({
             x={point.x}
             y={height - 13}
             textAnchor="middle"
-            className="fill-[#969EAA] text-[9px]"
+            className="fill-ink-muted text-xs"
           >
             {point.label}
           </text>
@@ -871,7 +872,7 @@ function RevenueChart({
 
       {hovered !== null && points[hovered] ? (
         <div
-          className="pointer-events-none absolute top-2 rounded-lg border border-[#E4E8EE] bg-white px-3 py-2 text-xs"
+          className="pointer-events-none absolute top-2 rounded-lg border border-line-subtle bg-surface px-3 py-2 text-xs"
           style={{
             left: `${Math.min(
               82,
@@ -883,16 +884,16 @@ function RevenueChart({
             transform: "translateX(-50%)",
           }}
         >
-          <p className="font-medium text-[#596476]">
+          <p className="font-medium text-ink-2">
             {points[hovered].label}
           </p>
-          <p className="mt-0.5 font-semibold text-[#172033]">
+          <p className="mt-0.5 font-semibold text-ink">
             {euro.format(points[hovered].collected)}
           </p>
         </div>
       ) : null}
 
-      <p className="mt-1 text-xs text-[#98A1AE]">
+      <p className="mt-1 text-xs text-ink-muted">
         {chartGranularityLabels[granularity]} · ingresos efectivamente cobrados
       </p>
     </div>
@@ -1127,6 +1128,7 @@ export default function EmployeeHome() {
             .select(
               "id, company_id, nombre_plan, precio, periodicidad, estado, fecha_inicio, fecha_fin, created_at"
             )
+            .eq("contract_kind", "maintenance") // 242: el hosting va en su panel
             .order("fecha_fin", { ascending: true }),
 
           // Esta RPC ya forma parte del flujo actual de EmployeeArea y
@@ -1334,8 +1336,9 @@ export default function EmployeeHome() {
       (project) => normalizeStatus(project.estado) === "pausado"
     ).length;
 
+    // 236: el desarrollo ha terminado en todos los estados posteriores a la entrega.
     const completedProjects = data.projects.filter((project) =>
-      ["entregado", "completado"].includes(
+      ["entregado", "aprobación pendiente", "aprobado", "en servicio", "completado"].includes(
         normalizeStatus(project.estado)
       )
     ).length;
@@ -1790,27 +1793,27 @@ export default function EmployeeHome() {
     : "";
 
   return (
-    <div className="min-h-screen bg-white text-[#172033]">
+    <div className="min-h-screen bg-canvas text-ink">
       {menuOpen ? (
         <div
-          className="fixed inset-0 z-40 bg-[#172033]/20 backdrop-blur-[1px]"
+          className="fixed inset-0 z-40 bg-scrim backdrop-blur-[1px]"
           onClick={() => setMenuOpen(false)}
           aria-hidden="true"
         />
       ) : null}
 
       <aside
-        className={`fixed inset-y-0 left-0 z-50 flex w-[300px] max-w-[86vw] flex-col border-r border-[#E6E9EE] bg-white transition-transform duration-200 ease-out ${
+        className={`fixed inset-y-0 left-0 z-50 flex w-[300px] max-w-[86vw] flex-col border-r border-line-subtle bg-surface transition-transform duration-200 ease-out ${
           menuOpen ? "translate-x-0" : "-translate-x-full"
         }`}
         aria-hidden={!menuOpen}
       >
-        <div className="flex h-[72px] items-center justify-between border-b border-[#EEF1F4] px-6">
+        <div className="flex h-[72px] items-center justify-between border-b border-divider px-6">
           <div>
-            <p className="text-lg font-semibold tracking-[-0.025em] text-[#172033]">
+            <p className="text-lg font-semibold tracking-[-0.025em] text-ink">
               MODIRA
             </p>
-            <p className="mt-0.5 text-[10px] font-semibold uppercase tracking-[0.15em] text-[#9AA2AE]">
+            <p className="mt-0.5 text-xs font-semibold uppercase tracking-[0.15em] text-ink-muted">
               Operaciones
             </p>
           </div>
@@ -1818,7 +1821,7 @@ export default function EmployeeHome() {
           <button
             type="button"
             onClick={() => setMenuOpen(false)}
-            className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-[#7B8594] transition-colors hover:bg-[#F6F7F9] hover:text-[#172033]"
+            className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-ink-muted transition-colors hover:bg-surface-2 hover:text-ink"
             aria-label="Cerrar menú"
           >
             <X className="h-5 w-5" strokeWidth={1.7} />
@@ -1911,33 +1914,33 @@ export default function EmployeeHome() {
           </div>
         </nav>
 
-        <div className="border-t border-[#EEF1F4] px-6 py-5">
-          <p className="text-xs text-[#8A94A4]">
+        <div className="border-t border-divider px-6 py-5">
+          <p className="text-xs text-ink-muted">
             Sesión de trabajador interno
           </p>
-          <p className="mt-1 truncate text-sm font-medium text-[#344154]">
+          <p className="mt-1 truncate text-sm font-medium text-ink">
             {data.workerName || "Trabajador"}
           </p>
         </div>
       </aside>
 
-      <main className="mx-auto w-full max-w-[1500px] px-5 pb-12 pt-5 sm:px-7 lg:px-10 xl:px-12">
+      <div className="m-page">
         <header className="flex min-h-[52px] items-center justify-between gap-4">
           <div className="flex items-center gap-3">
             <button
               type="button"
               onClick={() => setMenuOpen(true)}
-              className="inline-flex h-10 w-10 items-center justify-center rounded-lg text-[#5F6B7C] transition-colors hover:bg-[#F5F7F9] hover:text-[#172033]"
+              className="inline-flex h-10 w-10 items-center justify-center rounded-lg text-ink-2 transition-colors hover:bg-surface-3 hover:text-ink"
               aria-label="Abrir menú de navegación"
             >
               <Menu className="h-5 w-5" strokeWidth={1.7} />
             </button>
 
             <div className="hidden sm:block">
-              <p className="text-sm font-semibold text-[#263044]">
+              <p className="text-sm font-semibold text-ink">
                 Dashboard
               </p>
-              <p className="text-xs text-[#939CAA]">
+              <p className="text-xs text-ink-muted">
                 Centro de operaciones
               </p>
             </div>
@@ -1948,14 +1951,14 @@ export default function EmployeeHome() {
               <button
                 type="button"
                 onClick={() => setNewMenuOpen((value) => !value)}
-                className="inline-flex h-10 items-center gap-2 rounded-lg border border-[#DDE2E8] px-3.5 text-sm font-medium text-[#344154] transition-colors hover:bg-[#F8F9FA]"
+                className={buttonVariants({ variant: "secondary", size: "default" })}
               >
                 Nuevo
                 <ChevronDown className="h-3.5 w-3.5" strokeWidth={1.8} />
               </button>
 
               {newMenuOpen ? (
-                <div className="absolute right-0 top-12 z-30 w-48 rounded-xl border border-[#E1E5EA] bg-white p-1.5">
+                <div className="absolute right-0 top-12 z-30 w-48 rounded-xl border border-line-subtle bg-surface p-1.5">
                   <NewMenuItem
                     icon={FileText}
                     label="Presupuesto"
@@ -1979,7 +1982,7 @@ export default function EmployeeHome() {
               type="button"
               onClick={() => void loadDashboard(true)}
               disabled={refreshing}
-              className="inline-flex h-10 w-10 items-center justify-center rounded-lg text-[#7A8595] transition-colors hover:bg-[#F5F7F9] hover:text-[#344154] disabled:cursor-wait disabled:opacity-60"
+              className="inline-flex h-10 w-10 items-center justify-center rounded-lg text-ink-muted transition-colors hover:bg-surface-3 hover:text-ink disabled:cursor-wait disabled:opacity-60"
               aria-label="Actualizar dashboard"
               title="Actualizar"
             >
@@ -1989,19 +1992,19 @@ export default function EmployeeHome() {
               />
             </button>
 
-            <div className="hidden h-9 w-9 items-center justify-center rounded-full bg-[#F0F2F5] text-xs font-semibold text-[#566173] sm:flex">
+            <div className="hidden h-9 w-9 items-center justify-center rounded-full bg-surface-3 text-xs font-semibold text-ink-2 sm:flex">
               {firstName.slice(0, 1).toUpperCase()}
             </div>
           </div>
         </header>
 
         <section className="mt-5">
-          <div className="flex flex-col gap-5 border-b border-[#E9ECF0] pb-7 lg:flex-row lg:items-end lg:justify-between">
+          <div className="flex flex-col gap-5 border-b border-line-subtle pb-7 lg:flex-row lg:items-end lg:justify-between">
             <div>
-              <p className="text-sm font-medium text-[#7C8797]">
+              <p className="text-sm font-medium text-ink-muted">
                 {greeting}, {firstName}
               </p>
-              <h1 className="mt-1.5 text-[28px] font-semibold tracking-[-0.04em] text-[#172033] sm:text-[32px]">
+              <h1 className="m-page-title">
                 Estado general de Modira
               </h1>
             </div>
@@ -2010,18 +2013,18 @@ export default function EmployeeHome() {
               <button
                 type="button"
                 onClick={() => setPeriodMenuOpen((value) => !value)}
-                className="inline-flex h-10 items-center gap-2 rounded-lg border border-[#DDE2E8] bg-white px-3.5 text-sm font-medium text-[#344154]"
+                className={buttonVariants({ variant: "secondary", size: "default" })}
               >
-                <Clock3 className="h-4 w-4 text-[#7C8797]" strokeWidth={1.7} />
+                <Clock3 className="h-4 w-4 text-ink-muted" strokeWidth={1.7} />
                 {periodRange.label}
                 <ChevronDown
-                  className="h-3.5 w-3.5 text-[#8A94A3]"
+                  className="h-3.5 w-3.5 text-ink-muted"
                   strokeWidth={1.8}
                 />
               </button>
 
               {periodMenuOpen ? (
-                <div className="absolute right-0 top-12 z-30 w-56 rounded-xl border border-[#E1E5EA] bg-white p-1.5">
+                <div className="absolute right-0 top-12 z-30 w-56 rounded-xl border border-line-subtle bg-surface p-1.5">
                   {(
                     [
                       "today",
@@ -2040,14 +2043,14 @@ export default function EmployeeHome() {
                       onClick={() => handlePeriodChange(option)}
                       className={`flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-sm ${
                         period === option
-                          ? "bg-[#F5F7F9] font-medium text-[#172033]"
-                          : "text-[#596577] hover:bg-[#F8F9FA]"
+                          ? "bg-surface-3 font-medium text-ink"
+                          : "text-ink-2 hover:bg-surface-2"
                       }`}
                     >
                       <span>{periodLabels[option]}</span>
                       {period === option ? (
                         <CheckCircle2
-                          className="h-3.5 w-3.5 text-[#667386]"
+                          className="h-3.5 w-3.5 text-ink-2"
                           strokeWidth={1.8}
                         />
                       ) : null}
@@ -2055,8 +2058,8 @@ export default function EmployeeHome() {
                   ))}
 
                   {period === "custom" ? (
-                    <div className="mt-1 border-t border-[#EEF1F4] p-2">
-                      <label className="block text-[11px] font-medium text-[#7D8797]">
+                    <div className="mt-1 border-t border-divider p-2">
+                      <label className="block text-xs font-medium text-ink-muted">
                         Desde
                       </label>
                       <input
@@ -2066,10 +2069,10 @@ export default function EmployeeHome() {
                           const next = toDate(event.target.value);
                           if (next) setCustomStart(startOfDay(next));
                         }}
-                        className="mt-1 h-9 w-full rounded-lg border border-[#DDE2E8] bg-white px-2.5 text-xs text-[#344154] outline-none focus:border-[#B9C2CF]"
+                        className="mt-1 h-9 w-full rounded-lg border border-line-subtle bg-surface px-2.5 text-xs text-ink outline-none focus:border-line-strong"
                       />
 
-                      <label className="mt-3 block text-[11px] font-medium text-[#7D8797]">
+                      <label className="mt-3 block text-xs font-medium text-ink-muted">
                         Hasta
                       </label>
                       <input
@@ -2079,7 +2082,7 @@ export default function EmployeeHome() {
                           const next = toDate(event.target.value);
                           if (next) setCustomEnd(endOfDay(next));
                         }}
-                        className="mt-1 h-9 w-full rounded-lg border border-[#DDE2E8] bg-white px-2.5 text-xs text-[#344154] outline-none focus:border-[#B9C2CF]"
+                        className="mt-1 h-9 w-full rounded-lg border border-line-subtle bg-surface px-2.5 text-xs text-ink outline-none focus:border-line-strong"
                       />
                     </div>
                   ) : null}
@@ -2090,7 +2093,7 @@ export default function EmployeeHome() {
         </section>
 
         {errors.length > 0 ? (
-          <div className="mt-5 flex items-start gap-2 border-b border-[#F0E2D2] pb-4 text-xs text-[#8C6A3E]">
+          <div className="mt-5 flex items-start gap-2 border-b border-warning-line pb-4 text-xs text-warning">
             <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" strokeWidth={1.7} />
             <span>
               Algunos bloques no han podido actualizarse: {errors.join(", ")}.
@@ -2099,8 +2102,8 @@ export default function EmployeeHome() {
         ) : null}
 
         <section className="mt-6">
-          <div className="overflow-hidden rounded-xl border border-[#E2E6EB]">
-            <div className="grid divide-y divide-[#E8EBEF] sm:grid-cols-2 sm:divide-x sm:divide-y-0 xl:grid-cols-4">
+          <div className="overflow-hidden rounded-xl border border-line-subtle">
+            <div className="grid divide-y divide-line-subtle sm:grid-cols-2 sm:divide-x sm:divide-y-0 xl:grid-cols-4">
               {loading ? (
                 Array.from({ length: 4 }).map((_, index) => (
                   <div key={index} className="px-5 py-5 sm:px-6">
@@ -2146,7 +2149,7 @@ export default function EmployeeHome() {
         </section>
 
         <section className="mt-3">
-          <div className="grid border-t border-[#E8EBEF] sm:grid-cols-2 lg:grid-cols-4 lg:divide-x lg:divide-[#E8EBEF]">
+          <div className="grid border-t border-line-subtle sm:grid-cols-2 lg:grid-cols-4 lg:divide-x lg:divide-line-subtle">
             {loading ? (
               Array.from({ length: 4 }).map((_, index) => (
                 <div key={index} className="py-4 sm:px-5">
@@ -2190,10 +2193,10 @@ export default function EmployeeHome() {
           <div className="min-w-0">
             <div className="flex items-end justify-between gap-4">
               <div>
-                <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[#8A93A3]">
+                <p className="text-xs font-semibold uppercase tracking-[0.16em] text-ink-muted">
                   Cobros
                 </p>
-                <h2 className="mt-1 text-[18px] font-semibold tracking-[-0.015em] text-[#172033]">
+                <h2 className="mt-1 text-[18px] font-semibold tracking-[-0.015em] text-ink">
                   Ingresos cobrados
                 </h2>
               </div>
@@ -2202,17 +2205,17 @@ export default function EmployeeHome() {
                 <button
                   type="button"
                   onClick={() => setChartMenuOpen((value) => !value)}
-                  className="inline-flex h-9 items-center gap-2 rounded-lg border border-[#E0E4E9] px-3 text-xs font-medium text-[#566274]"
+                  className={buttonVariants({ variant: "secondary", size: "sm" })}
                 >
                   {chartGranularityLabels[chartGranularity]}
                   <ChevronDown
-                    className="h-3.5 w-3.5 text-[#8E97A4]"
+                    className="h-3.5 w-3.5 text-ink-muted"
                     strokeWidth={1.8}
                   />
                 </button>
 
                 {chartMenuOpen ? (
-                  <div className="absolute right-0 top-11 z-20 w-40 rounded-xl border border-[#E1E5EA] bg-white p-1.5">
+                  <div className="absolute right-0 top-11 z-20 w-40 rounded-xl border border-line-subtle bg-surface p-1.5">
                     {(
                       ["auto", "day", "week", "month", "quarter"] as ChartGranularity[]
                     ).map((option) => (
@@ -2223,7 +2226,7 @@ export default function EmployeeHome() {
                           setChartGranularity(option);
                           setChartMenuOpen(false);
                         }}
-                        className="flex w-full rounded-lg px-3 py-2 text-left text-xs text-[#596577] hover:bg-[#F7F8FA]"
+                        className="flex w-full rounded-lg px-3 py-2 text-left text-xs text-ink-2 hover:bg-surface-2"
                       >
                         {chartGranularityLabels[option]}
                       </button>
@@ -2233,7 +2236,7 @@ export default function EmployeeHome() {
               </div>
             </div>
 
-            <div className="mt-4 min-h-[330px] border-y border-[#E8EBEF] py-3">
+            <div className="mt-4 min-h-[330px] border-y border-line-subtle py-3">
               {loading ? (
                 <div className="space-y-4 px-2 py-8">
                   <SkeletonBlock className="h-3 w-full" />
@@ -2241,7 +2244,7 @@ export default function EmployeeHome() {
                   <SkeletonBlock className="h-3 w-2/3" />
                 </div>
               ) : chartData.buckets.length === 0 ? (
-                <div className="flex min-h-[300px] items-center justify-center text-sm text-[#8B95A4]">
+                <div className="flex min-h-[300px] items-center justify-center text-sm text-ink-muted">
                   No hay datos de cobros para el periodo seleccionado.
                 </div>
               ) : (
@@ -2253,10 +2256,10 @@ export default function EmployeeHome() {
             </div>
           </div>
 
-          <div className="min-w-0 xl:border-l xl:border-[#E8EBEF] xl:pl-8">
+          <div className="min-w-0 xl:border-l xl:border-line-subtle xl:pl-8">
             <SectionTitle title="Requiere atención" />
 
-            <div className="mt-3 border-t border-[#E8EBEF]">
+            <div className="mt-3 border-t border-line-subtle">
               {loading ? (
                 <div className="space-y-5 py-5">
                   <SkeletonBlock className="h-9 w-full" />
@@ -2266,14 +2269,14 @@ export default function EmployeeHome() {
                 </div>
               ) : attention.length === 0 ? (
                 <div className="py-8">
-                  <div className="flex items-center gap-2 text-sm font-medium text-[#445165]">
+                  <div className="flex items-center gap-2 text-sm font-medium text-ink-2">
                     <CheckCircle2
-                      className="h-4 w-4 text-[#6F7D8E]"
+                      className="h-4 w-4 text-ink-2"
                       strokeWidth={1.7}
                     />
                     No hay asuntos pendientes destacados.
                   </div>
-                  <p className="mt-1 pl-6 text-xs leading-5 text-[#9099A7]">
+                  <p className="mt-1 pl-6 text-xs leading-5 text-ink-muted">
                     El estado operativo no presenta incidencias de las categorías
                     monitorizadas.
                   </p>
@@ -2305,7 +2308,7 @@ export default function EmployeeHome() {
               onAction={() => navigate("activity")}
             />
 
-            <div className="mt-4 border-y border-[#E8EBEF]">
+            <div className="mt-4 border-y border-line-subtle">
               {loading ? (
                 <div className="space-y-5 py-5">
                   {Array.from({ length: 5 }).map((_, index) => (
@@ -2316,7 +2319,7 @@ export default function EmployeeHome() {
                   ))}
                 </div>
               ) : latestActivity.length === 0 ? (
-                <div className="py-9 text-sm text-[#8B95A4]">
+                <div className="py-9 text-sm text-ink-muted">
                   Todavía no hay actividad registrada para mostrar.
                 </div>
               ) : (
@@ -2334,16 +2337,16 @@ export default function EmployeeHome() {
                       key={item.id}
                       type="button"
                       onClick={() => navigate("activity")}
-                      className="group flex w-full items-center gap-4 border-b border-[#EEF1F4] py-4 text-left last:border-b-0"
+                      className="group flex w-full items-center gap-4 border-b border-divider py-4 text-left last:border-b-0"
                     >
                       <span className="min-w-0 flex-1">
-                        <span className="block truncate text-sm font-medium text-[#344154] group-hover:text-[#172033]">
+                        <span className="block truncate text-sm font-medium text-ink group-hover:text-ink">
                           {safeText(
                             item.description,
                             safeText(item.action, "Actividad registrada")
                           )}
                         </span>
-                        <span className="mt-1 block truncate text-xs text-[#919AA8]">
+                        <span className="mt-1 block truncate text-xs text-ink-muted">
                           {actor ? `${actor} · ` : ""}
                           {companyName ? `${companyName} · ` : ""}
                           {time
@@ -2355,7 +2358,7 @@ export default function EmployeeHome() {
                         </span>
                       </span>
 
-                      <span className="hidden items-center gap-1 text-xs font-medium text-[#8A94A2] sm:flex">
+                      <span className="hidden items-center gap-1 text-xs font-medium text-ink-muted sm:flex">
                         {item.resource_type}
                         <ArrowRight
                           className="h-3.5 w-3.5 opacity-0 transition-opacity group-hover:opacity-100"
@@ -2369,11 +2372,11 @@ export default function EmployeeHome() {
             </div>
           </div>
 
-          <div className="min-w-0 lg:border-l lg:border-[#E8EBEF] lg:pl-8">
+          <div className="min-w-0 lg:border-l lg:border-line-subtle lg:pl-8">
             <div className="flex items-end justify-between gap-3">
               <div>
                 <SectionTitle eyebrow="Seguimiento" title="Próximos vencimientos" />
-                <p className="mt-1 text-xs text-[#929AAA]">
+                <p className="mt-1 text-xs text-ink-muted">
                   Fechas previstas para los próximos 3 días.
                 </p>
               </div>
@@ -2384,7 +2387,7 @@ export default function EmployeeHome() {
                   setCalendarSelectedDay(startOfDay(now));
                   setCalendarOpen(true);
                 }}
-                className="mb-0.5 inline-flex shrink-0 items-center gap-1.5 text-xs font-medium text-[#667285] transition-colors hover:text-[#172033]"
+                className="mb-0.5 inline-flex shrink-0 items-center gap-1.5 text-xs font-medium text-ink-2 transition-colors hover:text-ink"
                 title="Ver calendario"
               >
                 <CalendarDays className="h-3.5 w-3.5" strokeWidth={1.7} />
@@ -2392,7 +2395,7 @@ export default function EmployeeHome() {
               </button>
             </div>
 
-            <div className="mt-4 max-h-[360px] overflow-y-auto border-y border-[#E8EBEF] pr-1">
+            <div className="mt-4 max-h-[360px] overflow-y-auto border-y border-line-subtle pr-1">
               {loading ? (
                 <div className="space-y-5 py-5">
                   {Array.from({ length: 5 }).map((_, index) => (
@@ -2403,7 +2406,7 @@ export default function EmployeeHome() {
                   ))}
                 </div>
               ) : upcomingEvents.length === 0 ? (
-                <div className="py-8 text-sm text-[#8B95A4]">
+                <div className="py-8 text-sm text-ink-muted">
                   No hay vencimientos en los próximos 3 días.
                 </div>
               ) : (
@@ -2412,39 +2415,39 @@ export default function EmployeeHome() {
                     key={event.id}
                     type="button"
                     onClick={() => navigate(event.section)}
-                    className="group flex w-full items-center justify-between gap-4 border-b border-[#EEF1F4] py-3.5 text-left last:border-b-0"
+                    className="group flex w-full items-center justify-between gap-4 border-b border-divider py-3.5 text-left last:border-b-0"
                   >
                     <span className="min-w-0">
                       <span className="flex items-center gap-2">
                         <span
                           className={`h-1.5 w-1.5 shrink-0 rounded-full ${
                             event.kind === "invoice"
-                              ? "bg-[#B54747]"
+                              ? "bg-danger-fill"
                               : event.kind === "project"
-                                ? "bg-[#9A6B18]"
-                                : "bg-[#9AA3AF]"
+                                ? "bg-warning-fill"
+                                : "bg-ink-faint"
                           }`}
                         />
-                        <span className="truncate text-sm font-medium text-[#344154] group-hover:text-[#172033]">
+                        <span className="truncate text-sm font-medium text-ink group-hover:text-ink">
                           {event.title}
                         </span>
                       </span>
-                      <span className="mt-1 block truncate pl-3.5 text-xs text-[#919AA8]">
+                      <span className="mt-1 block truncate pl-3.5 text-xs text-ink-muted">
                         {event.subtitle} · {format(event.date, "d MMM", { locale: es })}
                       </span>
                     </span>
 
                     <span className="shrink-0 text-right">
                       {event.kind === "invoice" && event.value != null ? (
-                        <span className="block text-sm font-semibold text-[#263044]">
+                        <span className="block text-sm font-semibold text-ink">
                           {euro.format(event.value)}
                         </span>
                       ) : event.kind === "quotation" && event.value != null ? (
-                        <span className="block text-xs font-medium text-[#667285]">
+                        <span className="block text-xs font-medium text-ink-2">
                           {euro.format(event.value)}
                         </span>
                       ) : (
-                        <span className="block text-xs font-medium capitalize text-[#7C8797]">
+                        <span className="block text-xs font-medium capitalize text-ink-muted">
                           {event.kind === "project"
                             ? "Proyecto"
                             : event.kind === "milestone"
@@ -2462,7 +2465,7 @@ export default function EmployeeHome() {
 
         {calendarOpen ? (
           <div
-            className="fixed inset-0 z-50 flex items-center justify-center bg-[#172033]/20 p-4"
+            className="fixed inset-0 z-50 flex items-center justify-center bg-scrim p-4"
             role="dialog"
             aria-modal="true"
             aria-label="Calendario de fechas importantes"
@@ -2472,13 +2475,13 @@ export default function EmployeeHome() {
               }
             }}
           >
-            <div className="w-full max-w-4xl overflow-hidden rounded-xl border border-[#E1E5EA] bg-white">
-              <div className="flex items-center justify-between gap-4 border-b border-[#E8EBEF] px-5 py-4">
+            <div className="w-full max-w-4xl overflow-hidden rounded-xl border border-line-subtle bg-surface">
+              <div className="flex items-center justify-between gap-4 border-b border-line-subtle px-5 py-4">
                 <div>
-                  <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-[#9AA2AE]">
+                  <p className="text-xs font-semibold uppercase tracking-[0.16em] text-ink-muted">
                     Fechas importantes
                   </p>
-                  <h2 className="mt-1 text-base font-semibold capitalize text-[#263044]">
+                  <h2 className="mt-1 text-base font-semibold capitalize text-ink">
                     {format(calendarMonth, "MMMM yyyy", { locale: es })}
                   </h2>
                 </div>
@@ -2489,7 +2492,7 @@ export default function EmployeeHome() {
                     onClick={() =>
                       setCalendarMonth((month) => addMonths(month, -1))
                     }
-                    className="rounded-md p-2 text-[#687486] hover:bg-[#F5F6F8] hover:text-[#263044]"
+                    className="rounded-md p-2 text-ink-2 hover:bg-surface-3 hover:text-ink"
                     aria-label="Mes anterior"
                   >
                     <ChevronDown
@@ -2504,7 +2507,7 @@ export default function EmployeeHome() {
                       setCalendarMonth(startOfMonth(today));
                       setCalendarSelectedDay(today);
                     }}
-                    className="px-2.5 py-1.5 text-xs font-medium text-[#687486] hover:text-[#263044]"
+                    className="px-2.5 py-1.5 text-xs font-medium text-ink-2 hover:text-ink"
                   >
                     Hoy
                   </button>
@@ -2513,7 +2516,7 @@ export default function EmployeeHome() {
                     onClick={() =>
                       setCalendarMonth((month) => addMonths(month, 1))
                     }
-                    className="rounded-md p-2 text-[#687486] hover:bg-[#F5F6F8] hover:text-[#263044]"
+                    className="rounded-md p-2 text-ink-2 hover:bg-surface-3 hover:text-ink"
                     aria-label="Mes siguiente"
                   >
                     <ChevronDown
@@ -2524,7 +2527,7 @@ export default function EmployeeHome() {
                   <button
                     type="button"
                     onClick={() => setCalendarOpen(false)}
-                    className="ml-1 rounded-md p-2 text-[#687486] hover:bg-[#F5F6F8] hover:text-[#263044]"
+                    className="ml-1 rounded-md p-2 text-ink-2 hover:bg-surface-3 hover:text-ink"
                     aria-label="Cerrar calendario"
                   >
                     <X className="h-4 w-4" strokeWidth={1.7} />
@@ -2534,7 +2537,7 @@ export default function EmployeeHome() {
 
               <div className="grid lg:grid-cols-[minmax(0,1fr)_280px]">
                 <div className="p-5">
-                  <div className="grid grid-cols-7 border-b border-[#E8EBEF] pb-2 text-center text-[10px] font-semibold uppercase tracking-[0.12em] text-[#9AA2AE]">
+                  <div className="grid grid-cols-7 border-b border-line-subtle pb-2 text-center text-xs font-semibold uppercase tracking-[0.12em] text-ink-muted">
                     {["dom", "lun", "mar", "mié", "jue", "vie", "sáb"].map(
                       (day) => (
                         <span key={day}>{day}</span>
@@ -2542,7 +2545,7 @@ export default function EmployeeHome() {
                     )}
                   </div>
 
-                  <div className="mt-2 grid grid-cols-7 overflow-hidden rounded-lg border border-[#E8EBEF]">
+                  <div className="mt-2 grid grid-cols-7 overflow-hidden rounded-lg border border-line-subtle">
                     {calendarDays.map((day) => {
                       const dayKey = format(day, "yyyy-MM-dd");
                       const dayEvents = allUpcomingEvents.filter(
@@ -2563,16 +2566,16 @@ export default function EmployeeHome() {
                           key={dayKey}
                           type="button"
                           onClick={() => setCalendarSelectedDay(day)}
-                          className={`relative min-h-[72px] border-b border-r border-[#EEF1F4] p-2 text-left transition-colors hover:bg-[#F8F9FA] ${
+                          className={`relative min-h-[72px] border-b border-r border-divider p-2 text-left transition-colors hover:bg-surface-2 ${
                             !isCurrentMonth
-                              ? "bg-[#FAFBFC] text-[#B1B8C2]"
-                              : "text-[#526073]"
-                          } ${isSelected ? "bg-[#F3F5F7]" : ""}`}
+                              ? "bg-surface-2 text-ink-muted"
+                              : "text-ink-2"
+                          } ${isSelected ? "bg-surface-3" : ""}`}
                         >
                           <span
                             className={`text-xs ${
                               isToday
-                                ? "font-semibold text-[#172033]"
+                                ? "font-semibold text-ink"
                                 : "font-medium"
                             }`}
                           >
@@ -2586,16 +2589,16 @@ export default function EmployeeHome() {
                                   key={event.id}
                                   className={`h-1.5 w-1.5 rounded-full ${
                                     event.kind === "invoice"
-                                      ? "bg-[#B54747]"
+                                      ? "bg-danger-fill"
                                       : event.kind === "project"
-                                        ? "bg-[#9A6B18]"
-                                        : "bg-[#9AA3AF]"
+                                        ? "bg-warning-fill"
+                                        : "bg-ink-faint"
                                   }`}
                                   aria-hidden="true"
                                 />
                               ))}
                               {dayEvents.length > 3 ? (
-                                <span className="text-[9px] text-[#8A94A2]">
+                                <span className="text-xs text-ink-muted">
                                   +{dayEvents.length - 3}
                                 </span>
                               ) : null}
@@ -2607,19 +2610,19 @@ export default function EmployeeHome() {
                   </div>
                 </div>
 
-                <aside className="border-t border-[#E8EBEF] bg-[#FCFCFD] p-5 lg:border-l lg:border-t-0">
-                  <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-[#9AA2AE]">
+                <aside className="border-t border-line-subtle bg-surface-2 p-5 lg:border-l lg:border-t-0">
+                  <p className="text-xs font-semibold uppercase tracking-[0.16em] text-ink-muted">
                     Seleccionado
                   </p>
-                  <h3 className="mt-1 text-sm font-semibold capitalize text-[#344154]">
+                  <h3 className="mt-1 text-sm font-semibold capitalize text-ink">
                     {format(calendarSelectedDay, "EEEE, d MMMM", {
                       locale: es,
                     })}
                   </h3>
 
-                  <div className="mt-4 max-h-[340px] overflow-y-auto border-y border-[#E8EBEF]">
+                  <div className="mt-4 max-h-[340px] overflow-y-auto border-y border-line-subtle">
                     {selectedCalendarEvents.length === 0 ? (
-                      <p className="py-6 text-sm leading-6 text-[#8B95A4]">
+                      <p className="py-6 text-sm leading-6 text-ink-muted">
                         No hay fechas importantes registradas para este día.
                       </p>
                     ) : (
@@ -2631,13 +2634,13 @@ export default function EmployeeHome() {
                             setCalendarOpen(false);
                             navigate(event.section);
                           }}
-                          className="group flex w-full items-start justify-between gap-3 border-b border-[#EEF1F4] py-3 text-left last:border-b-0"
+                          className="group flex w-full items-start justify-between gap-3 border-b border-divider py-3 text-left last:border-b-0"
                         >
                           <span className="min-w-0">
-                            <span className="block truncate text-sm font-medium text-[#344154] group-hover:text-[#172033]">
+                            <span className="block truncate text-sm font-medium text-ink group-hover:text-ink">
                               {event.title}
                             </span>
-                            <span className="mt-1 block text-xs text-[#8E98A6]">
+                            <span className="mt-1 block text-xs text-ink-muted">
                               {event.kind === "invoice"
                                 ? "Factura"
                                 : event.kind === "project"
@@ -2650,7 +2653,7 @@ export default function EmployeeHome() {
                             </span>
                           </span>
                           {event.value != null ? (
-                            <span className="shrink-0 text-xs font-semibold text-[#526073]">
+                            <span className="shrink-0 text-xs font-semibold text-ink-2">
                               {euro.format(event.value)}
                             </span>
                           ) : null}
@@ -2664,10 +2667,10 @@ export default function EmployeeHome() {
           </div>
         ) : null}
 
-        <footer className="mt-8 border-t border-[#EEF1F4] pt-5 text-xs text-[#A0A8B3]">
+        <footer className="mt-8 border-t border-divider pt-5 text-xs text-ink-muted">
           Dashboard operativo · Modira
         </footer>
-      </main>
+      </div>
     </div>
   );
 }
@@ -2689,7 +2692,7 @@ function MenuGroup({
 }) {
   return (
     <section>
-      <p className="px-2 text-[10px] font-semibold uppercase tracking-[0.16em] text-[#9AA2AE]">
+      <p className="px-2 text-xs font-semibold uppercase tracking-[0.16em] text-ink-muted">
         {title}
       </p>
       <div className="mt-2 space-y-0.5">
@@ -2704,8 +2707,8 @@ function MenuGroup({
               onClick={() => onNavigate(item.id)}
               className={`flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sm transition-colors ${
                 isActive
-                  ? "bg-[#F2F4F7] font-medium text-[#172033]"
-                  : "text-[#596577] hover:bg-[#F7F8FA] hover:text-[#263044]"
+                  ? "bg-surface-3 font-medium text-ink"
+                  : "text-ink-2 hover:bg-surface-2 hover:text-ink"
               }`}
             >
               <Icon
@@ -2734,9 +2737,9 @@ function NewMenuItem({
     <button
       type="button"
       onClick={onClick}
-      className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2.5 text-left text-sm text-[#596577] hover:bg-[#F7F8FA] hover:text-[#263044]"
+      className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2.5 text-left text-sm text-ink-2 hover:bg-surface-2 hover:text-ink"
     >
-      <Icon className="h-4 w-4 text-[#788394]" strokeWidth={1.7} />
+      <Icon className="h-4 w-4 text-ink-muted" strokeWidth={1.7} />
       <span>{label}</span>
     </button>
   );

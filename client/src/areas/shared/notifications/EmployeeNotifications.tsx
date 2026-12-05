@@ -1,25 +1,38 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { Button } from "@/components/ui/button";
 import { useLocation } from "wouter";
 import {
   Activity,
-  AlertCircle,
   Bell,
   Check,
   CheckCheck,
   ChevronRight,
-  Clock3,
   FileText,
   History,
-  Filter,
   FolderKanban,
-  RefreshCw,
-  Search,
+  Loader2,
   ShieldCheck,
-  X,
+  Zap,
 } from "lucide-react";
 
 import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/lib/supabase";
+import {
+  EmptyState,
+  FilterSelect,
+  InlineAlert,
+  LoadingState,
+  Page,
+  PageHeader,
+  Panel,
+  RefreshButton,
+  SearchField,
+  StatCard,
+  StatGrid,
+  StatusBadge,
+  ViewTabs,
+} from "@/components/page";
+import { cn } from "@/lib/utils";
 
 type NotificationType =
   | "milestone_completed"
@@ -30,6 +43,8 @@ type NotificationType =
   | "invoice"
   | "project_change_request"
   | "maintenance_proposal"
+  | "automation"
+  | "service_coverage"
   | "system"
   | string;
 
@@ -154,30 +169,12 @@ function getTypeLabel(type: NotificationType): string {
     invoice: "Factura",
     project_change_request: "Solicitud de cambio",
     maintenance_proposal: "Mantenimiento",
+    automation: "Automatización",
+    service_coverage: "Mantenimiento y garantía",
     system: "Sistema",
   };
 
   return labels[type] ?? "Notificación";
-}
-
-function getTypeStyle(type: NotificationType): string {
-  switch (type) {
-    case "quotation":
-      return "bg-violet-50 text-violet-700 ring-violet-200";
-    case "invoice":
-      return "bg-emerald-50 text-emerald-700 ring-emerald-200";
-    case "project_change_request":
-    case "information_requested":
-      return "bg-amber-50 text-amber-800 ring-amber-200";
-    case "maintenance_proposal":
-      return "bg-sky-50 text-sky-700 ring-sky-200";
-    case "milestone_completed":
-      return "bg-green-50 text-green-700 ring-green-200";
-    case "document_available":
-      return "bg-indigo-50 text-indigo-700 ring-indigo-200";
-    default:
-      return "bg-slate-100 text-slate-700 ring-slate-200";
-  }
 }
 
 /**
@@ -215,13 +212,37 @@ function getAllowedDestination(
         ? "/employee/maintenance"
         : null;
 
+    // Migración 215: fallos, incidencias asignadas y sincronización obsoleta.
+    case "automation": {
+      if (!hasPermission("automations.read")) return null;
+      const automationId = metadataId(notification.metadata, "automation_id");
+      return automationId ? `/employee/automations/${automationId}` : "/employee/automations";
+    }
+
+    // Migración 216: vencimientos, consumo de bolsa y asignaciones.
+    case "service_coverage": {
+      if (!hasPermission("service_coverage.read")) return null;
+      const coverageId = metadataId(notification.metadata, "coverage_id");
+      return coverageId ? `/employee/service-coverage/${coverageId}` : "/employee/service-coverage";
+    }
+
     default:
       return null;
   }
 }
 
+/** Solo UUID: la metadata no se usa como ruta sin validar. */
+function metadataId(metadata: Record<string, unknown> | null, key: string): string | null {
+  const value = metadata?.[key];
+  return typeof value === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value) ? value : null;
+}
+
 function getTypeIcon(type: NotificationType) {
   switch (type) {
+    case "automation":
+      return Zap;
+    case "service_coverage":
+      return ShieldCheck;
     case "quotation":
     case "invoice":
     case "document_available":
@@ -586,472 +607,372 @@ const openNotification = useCallback(
 
   if (!user?.id) {
     return (
-      <div className="mx-auto max-w-5xl p-6">
-        <div className="rounded-2xl border border-amber-200 bg-amber-50 p-5 text-sm text-amber-900">
+      <Page>
+        <InlineAlert tone="warning">
           Inicia sesión para consultar tus notificaciones.
-        </div>
-      </div>
+        </InlineAlert>
+      </Page>
     );
   }
 
   if (!isActiveWorker) {
     return (
-      <div className="mx-auto max-w-5xl p-6">
-        <div className="rounded-2xl border border-rose-200 bg-rose-50 p-5 text-sm text-rose-900">
+      <Page>
+        <InlineAlert tone="danger">
           Esta sección está disponible para trabajadores activos.
-        </div>
-      </div>
+        </InlineAlert>
+      </Page>
     );
   }
 
-  return (
-    <main className="mx-auto w-full max-w-7xl space-y-6 p-4 sm:p-6 lg:p-8">
-      <header className="flex flex-col justify-between gap-4 md:flex-row md:items-end">
-        <div>
-          <div className="mb-2 inline-flex items-center gap-2 rounded-full border border-blue-100 bg-blue-50 px-3 py-1 text-xs font-semibold text-blue-800">
-            <ShieldCheck className="h-3.5 w-3.5" />
-            Bandeja personal
-          </div>
-          <h1 className="text-2xl font-semibold tracking-tight text-slate-950 sm:text-3xl">
-            {activeTab === "activity" && canViewActivity ? "Actividad" : "Notificaciones"}
-          </h1>
-          <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-500">
-            {activeTab === "activity" && canViewActivity
-              ? "Consulta la actividad reciente registrada en Modira a la que tu cuenta tiene permiso de acceso."
-              : "Avisos relevantes para tu trabajo. Los permisos de tu cuenta determinan a qué módulos puedes acceder desde cada notificación."}
-          </p>
-        </div>
+  const showingActivity = activeTab === "activity" && canViewActivity;
+  const hasNotificationFilters = Boolean(search) || filter !== "all";
 
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={() => activeTab === "activity" ? void loadActivity(true) : void loadNotifications(true)}
-            disabled={activeTab === "activity" ? activityRefreshing || activityLoading : refreshing || loading}
-            className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm font-medium text-slate-700 shadow-sm transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-60"
-          >
-            <RefreshCw className={`h-4 w-4 ${(activeTab === "activity" ? activityRefreshing : refreshing) ? "animate-spin" : ""}`} />
-            Actualizar
-          </button>
-          {activeTab === "notifications" && (
-            <button
-              type="button"
-              onClick={() => void markAllAsRead()}
-              disabled={unreadCount === 0 || markingAll}
-              className="inline-flex items-center gap-2 rounded-xl bg-blue-700 px-3.5 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-blue-800 disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              <CheckCheck className="h-4 w-4" />
-              {markingAll ? "Marcando…" : "Marcar todo como leído"}
-            </button>
-          )}
-        </div>
-      </header>
+  return (
+    <Page>
+      <PageHeader
+        title={showingActivity ? "Actividad" : "Notificaciones"}
+        description={
+          showingActivity
+            ? "Consulta la actividad reciente registrada en Modira a la que tu cuenta tiene permiso de acceso."
+            : "Bandeja personal. Avisos relevantes para tu trabajo. Los permisos de tu cuenta determinan a qué módulos puedes acceder desde cada notificación."
+        }
+        actions={
+          <>
+            <RefreshButton
+              onClick={() => activeTab === "activity" ? void loadActivity(true) : void loadNotifications(true)}
+              loading={activeTab === "activity" ? activityRefreshing || activityLoading : refreshing || loading}
+            />
+            {activeTab === "notifications" && (
+              <Button
+                type="button"
+                variant="secondary"
+                onClick={() => void markAllAsRead()}
+                disabled={unreadCount === 0 || markingAll}
+                aria-busy={markingAll}
+              >
+                {markingAll ? (
+                  <Loader2 className="animate-spin" aria-hidden="true" />
+                ) : (
+                  <CheckCheck strokeWidth={1.75} aria-hidden="true" />
+                )}
+                {markingAll ? "Marcando…" : "Marcar todo como leído"}
+              </Button>
+            )}
+          </>
+        }
+      />
 
       {canViewActivity && (
-        <div
-          role="tablist"
-          aria-label="Panel de notificaciones y actividad"
-          className="inline-flex max-w-full items-center gap-1 rounded-xl border border-slate-200 bg-slate-100 p-1"
-        >
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeTab === "notifications"}
-            onClick={() => setActiveTab("notifications")}
-            className={`inline-flex items-center gap-2 rounded-lg px-4 py-2.5 text-sm font-semibold transition ${
-              activeTab === "notifications"
-                ? "bg-white text-slate-950 shadow-sm"
-                : "text-slate-600 hover:bg-white/70 hover:text-slate-900"
-            }`}
-          >
-            <Bell className="h-4 w-4" />
-            Notificaciones
-            {unreadCount > 0 && (
-              <span className={`inline-flex min-w-5 items-center justify-center rounded-full px-1.5 py-0.5 text-[10px] font-bold ${activeTab === "notifications" ? "bg-blue-100 text-blue-800" : "bg-slate-200 text-slate-700"}`}>
-                {unreadCount > 99 ? "99+" : unreadCount}
-              </span>
-            )}
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeTab === "activity"}
-            onClick={() => setActiveTab("activity")}
-            className={`inline-flex items-center gap-2 rounded-lg px-4 py-2.5 text-sm font-semibold transition ${
-              activeTab === "activity"
-                ? "bg-white text-slate-950 shadow-sm"
-                : "text-slate-600 hover:bg-white/70 hover:text-slate-900"
-            }`}
-          >
-            <Activity className="h-4 w-4" />
-            Actividad
-          </button>
-        </div>
+        <ViewTabs
+          label="Panel de notificaciones y actividad"
+          value={activeTab}
+          onChange={setActiveTab}
+          items={[
+            {
+              value: "notifications",
+              label: "Notificaciones",
+              icon: Bell,
+              count: unreadCount > 0 ? unreadCount : undefined,
+            },
+            { value: "activity", label: "Actividad", icon: Activity },
+          ]}
+        />
       )}
 
       {activeTab === "notifications" && (
-      <>
-      <section className="grid gap-3 sm:grid-cols-3">
-        <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-          <div className="flex items-center justify-between">
-            <span className="text-sm font-medium text-slate-500">Total</span>
-            <Bell className="h-4 w-4 text-slate-400" />
-          </div>
-          <p className="mt-3 text-3xl font-semibold tracking-tight text-slate-950">
-            {totalCount}
-          </p>
-          <p className="mt-1 text-xs text-slate-500">Notificaciones disponibles</p>
-        </div>
+        <>
+          <StatGrid>
+            <StatCard label="Total" value={totalCount} hint="Notificaciones disponibles" />
+            <StatCard
+              label="Sin leer"
+              value={unreadCount}
+              hint="Pendientes de revisar"
+              tone={unreadCount > 0 ? "warning" : "neutral"}
+            />
+            <StatCard label="Retención" value="90 días" hint="Limpieza automática de avisos antiguos" />
+          </StatGrid>
 
-        <div className="rounded-2xl border border-blue-100 bg-blue-50/60 p-4 shadow-sm">
-          <div className="flex items-center justify-between">
-            <span className="text-sm font-medium text-blue-800">Sin leer</span>
-            <span className="flex h-7 min-w-7 items-center justify-center rounded-full bg-blue-700 px-2 text-xs font-bold text-white">
-              {unreadCount}
-            </span>
-          </div>
-          <p className="mt-3 text-3xl font-semibold tracking-tight text-blue-950">
-            {unreadCount}
-          </p>
-          <p className="mt-1 text-xs text-blue-800/75">Pendientes de revisar</p>
-        </div>
+          {error && (
+            <InlineAlert tone="danger" onDismiss={() => setError(null)}>
+              {error}
+            </InlineAlert>
+          )}
 
-        <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-          <div className="flex items-center justify-between">
-            <span className="text-sm font-medium text-slate-500">Retención</span>
-            <Clock3 className="h-4 w-4 text-slate-400" />
-          </div>
-          <p className="mt-3 text-3xl font-semibold tracking-tight text-slate-950">90 días</p>
-          <p className="mt-1 text-xs text-slate-500">Limpieza automática de avisos antiguos</p>
-        </div>
-      </section>
+          {notice && (
+            <InlineAlert tone="success" onDismiss={() => setNotice(null)}>
+              {notice}
+            </InlineAlert>
+          )}
 
-      {error && (
-        <div
-          role="alert"
-          className="flex items-start gap-3 rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800"
-        >
-          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
-          <div className="flex-1">{error}</div>
-          <button
-            type="button"
-            aria-label="Cerrar error"
-            onClick={() => setError(null)}
-            className="rounded p-1 hover:bg-rose-100"
+          <Panel
+            title="Bandeja"
+            count={visibleNotifications.length}
+            flush
+            toolbar={
+              <>
+                <SearchField
+                  value={search}
+                  onChange={setSearch}
+                  label="Buscar notificaciones"
+                  placeholder="Buscar por título, contenido o tipo…"
+                />
+                <FilterSelect
+                  label="Mostrar"
+                  value={filter}
+                  onChange={(value) => setFilter(value as FilterValue)}
+                  options={[
+                    { value: "all", label: "Todas" },
+                    { value: "unread", label: "Sin leer" },
+                    { value: "read", label: "Leídas" },
+                  ]}
+                />
+              </>
+            }
+            footer={
+              <div className="flex flex-col gap-1">
+                <span className="tabular-nums">
+                  Mostrando {visibleNotifications.length} de {notifications.length} cargadas
+                  {totalCount > notifications.length ? ` · ${totalCount} en total` : ""}.
+                </span>
+                {!loading && totalCount > PAGE_SIZE && (
+                  <span className="text-xs leading-4">
+                    Se muestran las {PAGE_SIZE} notificaciones más recientes. Las anteriores
+                    no se han borrado; puedes consultar las últimas y la limpieza automática
+                    solo elimina registros con más de 90 días.
+                  </span>
+                )}
+              </div>
+            }
           >
-            <X className="h-4 w-4" />
-          </button>
-        </div>
-      )}
-
-      {notice && (
-        <div
-          role="status"
-          className="flex items-start gap-3 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-800"
-        >
-          <Check className="mt-0.5 h-4 w-4 shrink-0" />
-          <div className="flex-1">{notice}</div>
-          <button
-            type="button"
-            aria-label="Cerrar aviso"
-            onClick={() => setNotice(null)}
-            className="rounded p-1 hover:bg-emerald-100"
-          >
-            <X className="h-4 w-4" />
-          </button>
-        </div>
-      )}
-
-      <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-        <div className="border-b border-slate-200 p-4 sm:p-5">
-          <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-            <div className="relative w-full lg:max-w-md">
-              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-              <input
-                type="search"
-                value={search}
-                onChange={(event) => setSearch(event.target.value)}
-                placeholder="Buscar por título, contenido o tipo…"
-                aria-label="Buscar notificaciones"
-                className="w-full rounded-xl border border-slate-200 bg-slate-50 py-2.5 pl-9 pr-3 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-blue-500 focus:bg-white focus:ring-4 focus:ring-blue-100"
-              />
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2" aria-label="Filtrar notificaciones">
-              <span className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-500">
-                <Filter className="h-3.5 w-3.5" />
-                Mostrar:
-              </span>
-              {(
-                [
-                  ["all", "Todas"],
-                  ["unread", "Sin leer"],
-                  ["read", "Leídas"],
-                ] as const
-              ).map(([value, label]) => (
-                <button
-                  key={value}
-                  type="button"
-                  onClick={() => setFilter(value)}
-                  aria-pressed={filter === value}
-                  className={`rounded-lg px-3 py-2 text-sm font-medium transition ${
-                    filter === value
-                      ? "bg-slate-900 text-white"
-                      : "border border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
-                  }`}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
-          </div>
-          <p className="mt-3 text-xs text-slate-500">
-            Mostrando {visibleNotifications.length} de {notifications.length} cargadas
-            {totalCount > notifications.length ? ` · ${totalCount} en total` : ""}.
-          </p>
-        </div>
-
-        {loading ? (
-          <div className="flex min-h-56 items-center justify-center gap-3 text-sm text-slate-500">
-            <RefreshCw className="h-4 w-4 animate-spin" />
-            Cargando notificaciones…
-          </div>
-        ) : visibleNotifications.length === 0 ? (
-          <div className="flex min-h-72 flex-col items-center justify-center px-6 py-12 text-center">
-            <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-slate-100">
-              <Bell className="h-6 w-6 text-slate-400" />
-            </div>
-            <h2 className="mt-4 text-base font-semibold text-slate-900">
-              {search || filter !== "all"
-                ? "No hay resultados"
-                : "Todo al día"}
-            </h2>
-            <p className="mt-1 max-w-md text-sm leading-6 text-slate-500">
-              {search || filter !== "all"
-                ? "Prueba con otro término de búsqueda o cambia el filtro."
-                : "Cuando haya avisos relevantes para tu cuenta, aparecerán aquí."}
-            </p>
-            {(search || filter !== "all") && (
-              <button
-                type="button"
-                onClick={() => {
-                  setSearch("");
-                  setFilter("all");
-                }}
-                className="mt-4 rounded-lg px-3 py-2 text-sm font-semibold text-blue-700 hover:bg-blue-50"
-              >
-                Limpiar filtros
-              </button>
-            )}
-          </div>
-        ) : (
-          <ul className="divide-y divide-slate-100">
-            {visibleNotifications.map((notification) => {
-              const TypeIcon = getTypeIcon(notification.tipo);
-              const destination = getAllowedDestination(notification, hasPermission);
-
-              return (
-                <li key={notification.id}>
-                  <article
-                    className={`group flex gap-3 p-4 transition sm:gap-4 sm:px-5 ${
-                      notification.read_at ? "bg-white" : "bg-blue-50/40"
-                    }`}
-                  >
-                    <div
-                      className={`mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ring-1 ring-inset ${getTypeStyle(
-                        notification.tipo,
-                      )}`}
-                    >
-                      <TypeIcon className="h-4.5 w-4.5" />
-                    </div>
-
-                    <button
+            {loading ? (
+              <LoadingState variant="panel" label="Cargando notificaciones…" />
+            ) : visibleNotifications.length === 0 ? (
+              <EmptyState
+                icon={Bell}
+                title={hasNotificationFilters ? "No hay resultados" : "Todo al día"}
+                description={
+                  hasNotificationFilters
+                    ? "Prueba con otro término de búsqueda o cambia el filtro."
+                    : "Cuando haya avisos relevantes para tu cuenta, aparecerán aquí."
+                }
+                action={
+                  hasNotificationFilters ? (
+                    <Button
                       type="button"
-                      onClick={() => void openNotification(notification)}
-                      className="min-w-0 flex-1 text-left outline-none focus-visible:rounded-lg focus-visible:ring-2 focus-visible:ring-blue-500"
+                      variant="tertiary"
+                      onClick={() => {
+                        setSearch("");
+                        setFilter("all");
+                      }}
                     >
-                      <div className="flex flex-wrap items-center gap-2">
-                        <h3
-                          className={`text-sm ${
-                            notification.read_at
-                              ? "font-medium text-slate-800"
-                              : "font-semibold text-slate-950"
-                          }`}
-                        >
-                          {notification.titulo}
-                        </h3>
-                        {!notification.read_at && (
-                          <span className="inline-flex items-center gap-1 rounded-full bg-blue-100 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-blue-800">
-                            <span className="h-1.5 w-1.5 rounded-full bg-blue-600" />
-                            Nueva
+                      Limpiar filtros
+                    </Button>
+                  ) : undefined
+                }
+              />
+            ) : (
+              <ul className="divide-y divide-divider">
+                {visibleNotifications.map((notification) => {
+                  const TypeIcon = getTypeIcon(notification.tipo);
+                  const destination = getAllowedDestination(notification, hasPermission);
+                  const unread = !notification.read_at;
+
+                  return (
+                    <li key={notification.id} className="flex items-start gap-3 px-5 py-3">
+                      <TypeIcon
+                        className="mt-px h-4 w-4 shrink-0 text-ink-muted"
+                        strokeWidth={1.75}
+                        aria-hidden="true"
+                      />
+
+                      <button
+                        type="button"
+                        onClick={() => void openNotification(notification)}
+                        className="min-w-0 flex-1 rounded-sm text-left"
+                      >
+                        <span className="flex min-w-0 items-center gap-2">
+                          {unread && (
+                            <>
+                              <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-brand" aria-hidden="true" />
+                              <span className="sr-only">No leída:</span>
+                            </>
+                          )}
+                          <span
+                            className={cn(
+                              "min-w-0 break-words text-[13px] leading-[18px] text-ink",
+                              unread ? "font-semibold" : "font-normal",
+                            )}
+                          >
+                            {notification.titulo}
                           </span>
-                        )}
-                      </div>
-
-                      <p className="mt-1 whitespace-pre-wrap break-words text-sm leading-6 text-slate-600">
-                        {notification.mensaje}
-                      </p>
-
-                      <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1">
-                        <span
-                          className={`inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-medium ring-1 ring-inset ${getTypeStyle(
-                            notification.tipo,
-                          )}`}
-                        >
-                          {getTypeLabel(notification.tipo)}
                         </span>
+
+                        <span className="mt-0.5 block whitespace-pre-wrap break-words text-xs leading-[17px] text-ink-2">
+                          {notification.mensaje}
+                        </span>
+
+                        <span className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-ink-muted">
+                          <span>{getTypeLabel(notification.tipo)}</span>
+                          {destination && (
+                            <span className="inline-flex items-center gap-1 font-semibold text-brand-ink">
+                              Abrir módulo
+                              <ChevronRight className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
+                            </span>
+                          )}
+                        </span>
+                      </button>
+
+                      <div className="flex shrink-0 items-center gap-2">
                         <span
-                          className="text-xs text-slate-400"
+                          className="whitespace-nowrap text-xs tabular-nums text-ink-muted"
                           title={formatDate(notification.created_at)}
                         >
                           {relativeDate(notification.created_at)}
                         </span>
-                        {destination && (
-                          <span className="inline-flex items-center gap-1 text-xs font-medium text-blue-700">
-                            Abrir módulo
-                            <ChevronRight className="h-3 w-3" />
-                          </span>
+
+                        {unread && (
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon-sm"
+                            title="Marcar como leída"
+                            aria-label={`Marcar como leída: ${notification.titulo}`}
+                            onClick={() => void markOneAsRead(notification)}
+                            disabled={markingId === notification.id}
+                            aria-busy={markingId === notification.id}
+                          >
+                            {markingId === notification.id ? (
+                              <Loader2 className="animate-spin" aria-hidden="true" />
+                            ) : (
+                              <Check strokeWidth={1.75} aria-hidden="true" />
+                            )}
+                          </Button>
                         )}
                       </div>
-                    </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </Panel>
 
-                    {!notification.read_at && (
-                      <button
-                        type="button"
-                        title="Marcar como leída"
-                        aria-label={`Marcar como leída: ${notification.titulo}`}
-                        onClick={() => void markOneAsRead(notification)}
-                        disabled={markingId === notification.id}
-                        className="mt-1 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-500 transition hover:border-blue-200 hover:bg-blue-50 hover:text-blue-700 disabled:opacity-50"
-                      >
-                        <Check className="h-4 w-4" />
-                      </button>
-                    )}
-                  </article>
-                </li>
-              );
-            })}
-          </ul>
-        )}
-
-        {!loading && totalCount > PAGE_SIZE && (
-          <div className="border-t border-slate-200 bg-slate-50 px-4 py-3 text-xs leading-5 text-slate-500 sm:px-5">
-            Se muestran las {PAGE_SIZE} notificaciones más recientes. Las anteriores
-            no se han borrado; puedes consultar las últimas y la limpieza automática
-            solo elimina registros con más de 90 días.
-          </div>
-        )}
-      </section>
-
-      <footer className="flex items-start gap-2 rounded-xl border border-slate-200 bg-slate-50 p-4 text-xs leading-5 text-slate-500">
-        <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-slate-400" />
-        <p>
-          Las notificaciones son avisos de trabajo, no el registro de auditoría.
-          La limpieza automática de avisos antiguos no elimina el historial de
-          actividad ni los proyectos, presupuestos, facturas u otros registros
-          de negocio.
-        </p>
-      </footer>
-      </>
+          <InlineAlert tone="brand">
+            Las notificaciones son avisos de trabajo, no el registro de auditoría.
+            La limpieza automática de avisos antiguos no elimina el historial de
+            actividad ni los proyectos, presupuestos, facturas u otros registros
+            de negocio.
+          </InlineAlert>
+        </>
       )}
 
-      {activeTab === "activity" && canViewActivity && (
-        <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-          <div className="border-b border-slate-200 p-4 sm:p-5">
-            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-              <div>
-                <h2 className="text-lg font-semibold text-slate-950">Actividad reciente</h2>
-                <p className="mt-1 text-sm text-slate-500">
-                  Historial de operaciones registradas en Modira, según los permisos de tu cuenta.
-                </p>
-              </div>
-              <div className="relative w-full sm:max-w-sm">
-                <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-                <input
-                  type="search"
-                  value={activitySearch}
-                  onChange={(event) => setActivitySearch(event.target.value)}
-                  placeholder="Buscar actividad…"
-                  aria-label="Buscar actividad"
-                  className="w-full rounded-xl border border-slate-200 bg-slate-50 py-2.5 pl-9 pr-3 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-blue-500 focus:bg-white focus:ring-4 focus:ring-blue-100"
-                />
-              </div>
-            </div>
-            <p className="mt-3 text-xs text-slate-500">
+      {showingActivity && (
+        <Panel
+          title="Actividad reciente"
+          description="Historial de operaciones registradas en Modira, según los permisos de tu cuenta."
+          count={visibleActivity.length}
+          flush
+          toolbar={
+            <SearchField
+              value={activitySearch}
+              onChange={setActivitySearch}
+              label="Buscar actividad"
+              placeholder="Buscar actividad…"
+            />
+          }
+          footer={
+            <span className="tabular-nums">
               {visibleActivity.length} de {activityRows.length} registros cargados · Se muestran los {ACTIVITY_PAGE_SIZE} más recientes como máximo.
-            </p>
-          </div>
-
+            </span>
+          }
+        >
           {activityError && (
-            <div role="alert" className="m-4 flex items-start gap-3 rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800">
-              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
-              <div className="flex-1">{activityError}</div>
-              <button type="button" aria-label="Cerrar error de actividad" onClick={() => setActivityError(null)} className="rounded p-1 hover:bg-rose-100">
-                <X className="h-4 w-4" />
-              </button>
+            <div className="px-5 pt-4">
+              <InlineAlert tone="danger" onDismiss={() => setActivityError(null)}>
+                {activityError}
+              </InlineAlert>
             </div>
           )}
 
           {activityLoading ? (
-            <div className="flex min-h-56 items-center justify-center gap-3 text-sm text-slate-500">
-              <RefreshCw className="h-4 w-4 animate-spin" />
-              Cargando actividad…
-            </div>
+            <LoadingState variant="panel" label="Cargando actividad…" />
           ) : visibleActivity.length === 0 ? (
-            <div className="flex min-h-64 flex-col items-center justify-center px-6 py-12 text-center">
-              <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-slate-100">
-                <History className="h-6 w-6 text-slate-400" />
-              </div>
-              <h3 className="mt-4 text-base font-semibold text-slate-900">
-                {activitySearch ? "No hay resultados" : "Todavía no hay actividad"}
-              </h3>
-              <p className="mt-1 max-w-md text-sm leading-6 text-slate-500">
-                {activitySearch
+            <EmptyState
+              icon={History}
+              title={activitySearch ? "No hay resultados" : "Todavía no hay actividad"}
+              description={
+                activitySearch
                   ? "Prueba con otro término de búsqueda."
-                  : "Cuando se registren operaciones visibles para tu permiso, aparecerán aquí."}
-              </p>
-              {activitySearch && (
-                <button type="button" onClick={() => setActivitySearch("")} className="mt-4 rounded-lg px-3 py-2 text-sm font-semibold text-blue-700 hover:bg-blue-50">
-                  Limpiar búsqueda
-                </button>
-              )}
-            </div>
+                  : "Cuando se registren operaciones visibles para tu permiso, aparecerán aquí."
+              }
+              action={
+                activitySearch ? (
+                  <Button type="button" variant="tertiary" onClick={() => setActivitySearch("")}>
+                    Limpiar búsqueda
+                  </Button>
+                ) : undefined
+              }
+            />
           ) : (
-            <ul className="divide-y divide-slate-100">
+            <ul className="divide-y divide-divider">
               {visibleActivity.map((row) => (
-                <li key={row.id}>
-                  <article className="flex gap-3 p-4 sm:gap-4 sm:px-5">
-                    <div className="mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-slate-100 text-slate-600 ring-1 ring-inset ring-slate-200">
-                      <Activity className="h-5 w-5" />
+                <li key={row.id} className="flex items-start gap-3 px-5 py-3">
+                  <Activity
+                    className="mt-px h-4 w-4 shrink-0 text-ink-muted"
+                    strokeWidth={1.75}
+                    aria-hidden="true"
+                  />
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h3 className="text-[13px] font-semibold leading-[18px] text-ink">
+                        {getActivityActionLabel(row.action)}
+                      </h3>
+                      <StatusBadge tone="neutral">
+                        {getActivityResourceLabel(row.resource_type)}
+                      </StatusBadge>
                     </div>
-                    <div className="min-w-0 flex-1">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <h3 className="text-sm font-semibold text-slate-950">{getActivityActionLabel(row.action)}</h3>
-                        <span className="inline-flex items-center rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-600">
-                          {getActivityResourceLabel(row.resource_type)}
-                        </span>
+                    <p className="mt-0.5 whitespace-pre-wrap break-words text-xs leading-[17px] text-ink-2">
+                      {row.description || "Se ha registrado una operación."}
+                    </p>
+                    {(row.user_id || row.resource_id) && (
+                      <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-ink-muted">
+                        {row.user_id && (
+                          <span className="min-w-0">
+                            Usuario:{" "}
+                            <span className="inline-block max-w-[16ch] truncate align-bottom font-mono" title={row.user_id}>
+                              {row.user_id}
+                            </span>
+                          </span>
+                        )}
+                        {row.resource_id && (
+                          <span className="min-w-0">
+                            ID recurso:{" "}
+                            <span className="inline-block max-w-[16ch] truncate align-bottom font-mono" title={row.resource_id}>
+                              {row.resource_id}
+                            </span>
+                          </span>
+                        )}
                       </div>
-                      <p className="mt-1 whitespace-pre-wrap break-words text-sm leading-6 text-slate-600">
-                        {row.description || "Se ha registrado una operación."}
-                      </p>
-                      <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-400">
-                        <span title={formatDate(row.created_at)}>{relativeDate(row.created_at)}</span>
-                        {row.user_id && <span>Usuario: {row.user_id}</span>}
-                        {row.resource_id && <span>ID recurso: {row.resource_id}</span>}
-                      </div>
-                      {row.metadata && Object.keys(row.metadata).length > 0 && (
-                        <details className="mt-2 text-xs text-slate-500">
-                          <summary className="w-fit cursor-pointer select-none font-medium hover:text-slate-700">Detalles del registro</summary>
-                          <pre className="mt-2 max-w-full overflow-x-auto rounded-lg bg-slate-50 p-3 text-[11px] leading-5 text-slate-600">{JSON.stringify(row.metadata, null, 2)}</pre>
-                        </details>
-                      )}
-                    </div>
-                  </article>
+                    )}
+                    {row.metadata && Object.keys(row.metadata).length > 0 && (
+                      <details className="mt-2 text-xs text-ink-muted">
+                        <summary className="w-fit cursor-pointer select-none font-semibold hover:text-ink-2">Detalles del registro</summary>
+                        <pre className="mt-2 max-w-full overflow-x-auto rounded-lg border border-line-subtle bg-surface-2 p-3 text-xs leading-5 text-ink-2">{JSON.stringify(row.metadata, null, 2)}</pre>
+                      </details>
+                    )}
+                  </div>
+                  <span
+                    className="shrink-0 whitespace-nowrap text-xs tabular-nums text-ink-muted"
+                    title={formatDate(row.created_at)}
+                  >
+                    {relativeDate(row.created_at)}
+                  </span>
                 </li>
               ))}
             </ul>
           )}
-        </section>
+        </Panel>
       )}
-    </main>
+    </Page>
   );
 }

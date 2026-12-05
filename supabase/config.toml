@@ -34,6 +34,16 @@ verify_jwt = true
 [functions.stripe-webhook]
 verify_jwt = false
 
+# Analítica web (migración 201). Ambas validan la llamada dentro de la
+# función: ga4-sync acepta el secreto de pg_cron (Vault) o un JWT de
+# trabajador con marketing.integrations.manage; web-tracking es pública
+# para la web (lista de orígenes, Turnstile en leads, límites por IP).
+[functions.ga4-sync]
+verify_jwt = false
+
+[functions.web-tracking]
+verify_jwt = false
+
 [auth]
 site_url = "https://modira.es"
 additional_redirect_urls = [

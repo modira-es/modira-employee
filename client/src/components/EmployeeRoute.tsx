@@ -1,9 +1,10 @@
 import { useEffect } from "react";
 import { useLocation } from "wouter";
 
-import { useAuth } from "@/contexts/AuthContext";
-import { Card } from "@/components/ui/card";
-import EmployeeSidebar from "./EmployeeSidebar";
+import { useAuth, type WorkerRoleCode } from "@/contexts/AuthContext";
+import { ShieldAlert } from "lucide-react";
+import EmployeeShell from "./EmployeeShell";
+import { ModiraSymbol } from "@/components/modira/ModiraLogo";
 
 interface EmployeeRouteProps {
   children: React.ReactNode;
@@ -21,21 +22,46 @@ interface EmployeeRouteProps {
    * que el usuario sea un worker activo.
    */
   requiredPermission?: string;
+
+  /**
+   * Rol necesario (worker_roles.code), además del permiso si se
+   * indica. Ejemplo: requiredRole="direction". La autoridad real
+   * sigue siendo la BD / Edge Function.
+   */
+  requiredRole?: WorkerRoleCode;
+
+  /**
+   * Basta con cumplir UNA de estas condiciones (rol o permiso), además
+   * de requiredPermission/requiredRole si se indican. Ejemplo: alta de
+   * usuarios para Dirección o para quien tenga hr.accounts.create.
+   */
+  requiredAnyOf?: {
+    roles?: WorkerRoleCode[];
+    permissions?: string[];
+  };
 }
 
 export default function EmployeeRoute({
   children,
   requiredPermission,
+  requiredRole,
+  requiredAnyOf,
 }: EmployeeRouteProps) {
   const {
     user,
     worker,
     hasPermission,
+    hasRole,
     loading: authLoading,
   } = useAuth();
 
   const [, setLocation] =
     useLocation();
+
+  const meetsAnyOf =
+    !requiredAnyOf ||
+    (requiredAnyOf.roles ?? []).some((role) => hasRole(role)) ||
+    (requiredAnyOf.permissions ?? []).some((permission) => hasPermission(permission));
 
   /**
    * ============================================================
@@ -92,12 +118,33 @@ export default function EmployeeRoute({
       setLocation("/");
       return;
     }
+
+    /**
+     * ----------------------------------------------------------
+     * 4. Comprobar rol de la ruta (si se exige)
+     * ----------------------------------------------------------
+     */
+    if (
+      requiredRole &&
+      !hasRole(requiredRole)
+    ) {
+      setLocation("/");
+      return;
+    }
+
+    if (!meetsAnyOf) {
+      setLocation("/");
+      return;
+    }
   }, [
     user,
     worker,
     authLoading,
     requiredPermission,
+    requiredRole,
     hasPermission,
+    hasRole,
+    meetsAnyOf,
     setLocation,
   ]);
 
@@ -109,16 +156,15 @@ export default function EmployeeRoute({
 
   if (authLoading) {
     return (
-      <div className="min-h-screen bg-gradient-to-br from-white via-[#F5F7FA] to-white flex items-center justify-center">
-        <Card className="p-8">
-          <div className="text-center">
-            <div className="inline-block animate-spin rounded-full h-10 w-10 border-b-2 border-[#1E3A8A]" />
-
-            <p className="mt-4 text-gray-600">
-              Verificando acceso...
-            </p>
-          </div>
-        </Card>
+      <div
+        className="flex min-h-dvh items-center justify-center bg-canvas"
+        role="status"
+        aria-live="polite"
+      >
+        <div className="flex flex-col items-center gap-4 text-center">
+          <ModiraSymbol size={40} className="text-navy dark:text-ink animate-pulse" />
+          <p className="text-[13px] text-ink-muted">Verificando acceso…</p>
+        </div>
       </div>
     );
   }
@@ -153,40 +199,32 @@ export default function EmployeeRoute({
    */
 
   if (
-    requiredPermission &&
-    !hasPermission(requiredPermission)
+    (requiredPermission &&
+      !hasPermission(requiredPermission)) ||
+    (requiredRole && !hasRole(requiredRole)) ||
+    !meetsAnyOf
   ) {
     return (
-      <div className="min-h-screen bg-gradient-to-br from-white via-[#F5F7FA] to-white flex items-center justify-center">
-        <Card className="p-8 max-w-md">
-          <div className="text-center">
-            <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-red-100">
-              <span className="text-xl text-red-600">
-                !
-              </span>
+      <EmployeeShell>
+        <div className="flex min-h-[calc(100dvh-56px)] items-center justify-center px-4 py-12">
+          <div className="w-full max-w-[420px] text-center">
+            <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-[10px] bg-warning-bg text-warning">
+              <ShieldAlert className="h-6 w-6" strokeWidth={1.5} aria-hidden="true" />
             </div>
-
-            <h2 className="mt-4 text-lg font-semibold text-gray-900">
-              Acceso no disponible
-            </h2>
-
-            <p className="mt-2 text-sm text-gray-600">
-              No tienes permisos para acceder a
-              esta sección.
+            <h1 className="m-h3 mt-4 text-ink">Esta sección no está en tus permisos</h1>
+            <p className="mt-1.5 text-sm text-ink-muted">
+              Tu rol no incluye acceso a este módulo. Si lo necesitas para tu trabajo, pide a Dirección que revise tus permisos.
             </p>
-
             <button
               type="button"
-              onClick={() =>
-                setLocation("/")
-              }
-              className="mt-6 inline-flex items-center justify-center rounded-lg bg-[#1E3A8A] px-4 py-2 text-sm font-medium text-white transition hover:opacity-90"
+              onClick={() => setLocation("/")}
+              className="mt-5 inline-flex h-9 items-center justify-center rounded-md bg-brand px-[13px] text-[13px] font-semibold text-white hover:bg-brand-hover"
             >
               Volver al inicio
             </button>
           </div>
-        </Card>
-      </div>
+        </div>
+      </EmployeeShell>
     );
   }
 
@@ -197,13 +235,7 @@ export default function EmployeeRoute({
    */
 
   return (
-    <div className="min-h-screen bg-[#F7F8FA]">
-      <EmployeeSidebar />
-
-      <main className="min-h-screen w-full">
-        {children}
-      </main>
-    </div>
+    <EmployeeShell>{children}</EmployeeShell>
   );
 }
 

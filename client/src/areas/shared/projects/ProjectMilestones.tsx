@@ -1,20 +1,24 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useState } from "react";
 import { supabase } from "@/lib/supabase";
-import { Card } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
+import { useAuth } from "@/contexts/AuthContext";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import {
-  Activity, AlertCircle, ArrowLeft, Building2, CalendarDays, Check, CheckCircle2,
-  ChevronRight, CircleDollarSign, CircleDot, Clock3, ExternalLink, FileText,
-  FolderKanban, Loader2, MessageSquare, Paperclip, Pencil, Plus, RefreshCw,
-  Send, Ticket, Trash2, Upload, User, X
-} from "lucide-react";
+  EmptyState,
+  Field,
+  Panel,
+  StatusBadge,
+  formGridClass,
+  selectClass,
+  toneForStatus,
+} from "@/components/page";
+import { cn } from "@/lib/utils";
+import { Calendar, Flag, Loader2, Pencil, Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 
-export type ProjectStatus = "Pendiente" | "Activo" | "Pausado" | "Entregado" | "Completado";
+import type { ProjectStatus } from "./projectStatus";
+export type { ProjectStatus };
 export type MilestoneStatus = "pendiente" | "en_curso" | "completado";
 
 export interface Project {
@@ -55,21 +59,22 @@ export interface RelatedTicket {
   id: string; asunto: string; estado: string; prioridad: string; created_at: string;
 }
 
-async function hasPermission(code: string) {
-  const { data, error } = await supabase.rpc("current_worker_has_permission", { p_permission_code: code });
-  if (error) return false;
-  return Boolean(data);
-}
 
 interface Props {
   projectId: string;
   milestones: ProjectMilestone[];
-  canManage: boolean;
   onRefresh: () => Promise<void>;
 }
 const statusLabel: Record<MilestoneStatus,string> = { pendiente:"Pendiente", en_curso:"En curso", completado:"Completado" };
+const STATUS_OPTIONS: MilestoneStatus[] = ["pendiente", "en_curso", "completado"];
 
-export default function ProjectMilestones({ projectId, milestones, canManage, onRefresh }: Props) {
+export default function ProjectMilestones({ projectId, milestones, onRefresh }: Props) {
+  // Mismos permisos que exigen create/update/delete_project_milestone y
+  // set_project_milestone_status (project_milestones.*).
+  const { hasPermission } = useAuth();
+  const canCreate = hasPermission("project_milestones.create");
+  const canUpdate = hasPermission("project_milestones.update");
+  const canDelete = hasPermission("project_milestones.delete");
   const [creating,setCreating]=useState(false);
   const [busy,setBusy]=useState<string|null>(null);
   const [editing,setEditing]=useState<string|null>(null);
@@ -106,35 +111,193 @@ export default function ProjectMilestones({ projectId, milestones, canManage, on
     setBusy(m.id); try{const {error}=await supabase.rpc("delete_project_milestone",{p_milestone_id:m.id});if(error)throw error;await onRefresh();toast.success("Hito eliminado.");}catch(e:any){toast.error(e?.message||"No se pudo eliminar.");}finally{setBusy(null);}
   };
 
-  return <div className="space-y-5">
-    <div className="flex items-center justify-between gap-3">
-      <div><h3 className="text-lg font-semibold text-[#172033]">Hitos del proyecto</h3><p className="text-sm text-slate-500">Planificación y seguimiento del avance.</p></div>
-      {canManage && <Button onClick={()=>setCreating(v=>!v)} className="rounded-xl bg-[#1E3A8A]"><Plus className="mr-2 h-4 w-4"/>Nuevo hito</Button>}
-    </div>
-    {creating && canManage && <Card className="rounded-2xl border-slate-200 p-5">
-      <div className="grid gap-4 md:grid-cols-2">
-        <Input placeholder="Nombre del hito" value={form.nombre} onChange={e=>setForm({...form,nombre:e.target.value})}/>
-        <Input type="datetime-local" value={form.fecha_prevista} onChange={e=>setForm({...form,fecha_prevista:e.target.value})}/>
-        <Textarea className="md:col-span-2 min-h-[100px]" placeholder="Descripción" value={form.descripcion} onChange={e=>setForm({...form,descripcion:e.target.value})}/>
-      </div>
-      <div className="mt-4 flex justify-end gap-2"><Button variant="outline" onClick={()=>setCreating(false)}>Cancelar</Button><Button disabled={busy==="create"} onClick={create} className="rounded-xl bg-[#1E3A8A]">{busy==="create"?<Loader2 className="h-4 w-4 animate-spin"/>:"Crear hito"}</Button></div>
-    </Card>}
-    {!milestones.length && <Card className="rounded-2xl border-dashed p-10 text-center text-slate-500">No hay hitos registrados.</Card>}
-    <div className="space-y-3">
-      {milestones.map(m=><Card key={m.id} className="rounded-2xl border-slate-200 p-5">
-        {editing===m.id && canManage ? <div className="space-y-4">
-          <div className="grid gap-4 md:grid-cols-2"><Input value={editForm.nombre} onChange={e=>setEditForm({...editForm,nombre:e.target.value})}/><Input type="datetime-local" value={editForm.fecha_prevista} onChange={e=>setEditForm({...editForm,fecha_prevista:e.target.value})}/>
-          <Input value={editForm.orden} type="number" onChange={e=>setEditForm({...editForm,orden:e.target.value})}/>
-          <Select value={editForm.estado} onValueChange={v=>setEditForm({...editForm,estado:v as MilestoneStatus})}><SelectTrigger><SelectValue/></SelectTrigger><SelectContent><SelectItem value="pendiente">Pendiente</SelectItem><SelectItem value="en_curso">En curso</SelectItem><SelectItem value="completado">Completado</SelectItem></SelectContent></Select>
-          <Textarea className="md:col-span-2" value={editForm.descripcion} onChange={e=>setEditForm({...editForm,descripcion:e.target.value})}/></div>
-          <div className="flex justify-end gap-2"><Button variant="outline" onClick={()=>setEditing(null)}>Cancelar</Button><Button onClick={save} disabled={busy===m.id} className="rounded-xl bg-[#1E3A8A]">Guardar</Button></div>
-        </div> : <div className="flex gap-4">
-          <div className="mt-1 flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-blue-50 text-[#1E3A8A]"><CircleDot className="h-5 w-5"/></div>
-          <div className="min-w-0 flex-1"><div className="flex flex-wrap items-center justify-between gap-2"><div><h4 className="font-semibold text-[#172033]">{m.orden}. {m.nombre}</h4><p className="mt-1 text-sm text-slate-500"><CalendarDays className="mr-1 inline h-3.5 w-3.5"/>{new Date(m.fecha_prevista).toLocaleString("es-ES")}</p></div><Badge className={m.estado==="completado"?"bg-emerald-100 text-emerald-700":m.estado==="en_curso"?"bg-blue-100 text-blue-700":"bg-slate-100 text-slate-700"}>{statusLabel[m.estado]}</Badge></div>
-          {m.descripcion&&<p className="mt-3 whitespace-pre-wrap text-sm leading-6 text-slate-600">{m.descripcion}</p>}
-          {canManage&&<div className="mt-4 flex flex-wrap gap-2"><Button size="sm" variant="outline" onClick={()=>startEdit(m)}><Pencil className="mr-1.5 h-3.5 w-3.5"/>Editar</Button><Select value={m.estado} onValueChange={v=>setStatus(m.id,v as MilestoneStatus)}><SelectTrigger className="h-9 w-[145px]"><SelectValue/></SelectTrigger><SelectContent><SelectItem value="pendiente">Pendiente</SelectItem><SelectItem value="en_curso">En curso</SelectItem><SelectItem value="completado">Completado</SelectItem></SelectContent></Select><Button size="sm" variant="outline" className="text-red-600" onClick={()=>remove(m)}><Trash2 className="mr-1.5 h-3.5 w-3.5"/>Eliminar</Button></div>}</div>
-        </div>}
-      </Card>)}
-    </div>
-  </div>;
+  return (
+    <Panel
+      title="Hitos del proyecto"
+      description="Planificación y seguimiento del avance."
+      count={milestones.length}
+      flush
+      actions={
+        canCreate ? (
+          <Button size="sm" onClick={() => setCreating((v) => !v)} aria-expanded={creating}>
+            <Plus strokeWidth={1.75} aria-hidden="true" />
+            Nuevo hito
+          </Button>
+        ) : null
+      }
+    >
+      {creating && canCreate && (
+        <div className="border-b border-line-subtle bg-surface-2 p-5">
+          <div className={formGridClass}>
+            <Field label="Nombre del hito" htmlFor="milestone-new-name">
+              <Input
+                id="milestone-new-name"
+                placeholder="Nombre del hito"
+                value={form.nombre}
+                onChange={(e) => setForm({ ...form, nombre: e.target.value })}
+              />
+            </Field>
+            <Field label="Fecha prevista" htmlFor="milestone-new-date">
+              <Input
+                id="milestone-new-date"
+                type="datetime-local"
+                value={form.fecha_prevista}
+                onChange={(e) => setForm({ ...form, fecha_prevista: e.target.value })}
+              />
+            </Field>
+            <Field label="Descripción" htmlFor="milestone-new-description" className="col-span-full">
+              <Textarea
+                id="milestone-new-description"
+                className="min-h-[100px]"
+                placeholder="Descripción"
+                value={form.descripcion}
+                onChange={(e) => setForm({ ...form, descripcion: e.target.value })}
+              />
+            </Field>
+          </div>
+          <div className="mt-5 flex flex-wrap justify-end gap-2.5">
+            <Button variant="secondary" onClick={() => setCreating(false)}>
+              Cancelar
+            </Button>
+            <Button disabled={busy === "create"} aria-busy={busy === "create"} onClick={create}>
+              {busy === "create" ? (
+                <Loader2 className="animate-spin" aria-hidden="true" />
+              ) : (
+                <Plus strokeWidth={1.75} aria-hidden="true" />
+              )}
+              Crear hito
+            </Button>
+          </div>
+        </div>
+      )}
+
+      {!milestones.length ? (
+        <EmptyState
+          compact
+          icon={Flag}
+          title="No hay hitos registrados"
+          description={canCreate ? "Crea el primer hito para planificar el avance del proyecto." : undefined}
+        />
+      ) : (
+        <ul className="divide-y divide-divider">
+          {milestones.map((m) => (
+            <li key={m.id} className="px-5 py-4">
+              {editing === m.id && canUpdate ? (
+                <div className="flex flex-col gap-5">
+                  <div className={formGridClass}>
+                    <Field label="Nombre" htmlFor={`milestone-${m.id}-name`}>
+                      <Input
+                        id={`milestone-${m.id}-name`}
+                        value={editForm.nombre}
+                        onChange={(e) => setEditForm({ ...editForm, nombre: e.target.value })}
+                      />
+                    </Field>
+                    <Field label="Fecha prevista" htmlFor={`milestone-${m.id}-date`}>
+                      <Input
+                        id={`milestone-${m.id}-date`}
+                        type="datetime-local"
+                        value={editForm.fecha_prevista}
+                        onChange={(e) => setEditForm({ ...editForm, fecha_prevista: e.target.value })}
+                      />
+                    </Field>
+                    <Field label="Orden" htmlFor={`milestone-${m.id}-order`}>
+                      <Input
+                        id={`milestone-${m.id}-order`}
+                        value={editForm.orden}
+                        type="number"
+                        onChange={(e) => setEditForm({ ...editForm, orden: e.target.value })}
+                      />
+                    </Field>
+                    <Field label="Estado" htmlFor={`milestone-${m.id}-status`}>
+                      <select
+                        id={`milestone-${m.id}-status`}
+                        className={selectClass}
+                        value={editForm.estado}
+                        onChange={(e) => setEditForm({ ...editForm, estado: e.target.value as MilestoneStatus })}
+                      >
+                        {STATUS_OPTIONS.map((value) => (
+                          <option key={value} value={value}>
+                            {statusLabel[value]}
+                          </option>
+                        ))}
+                      </select>
+                    </Field>
+                    <Field label="Descripción" htmlFor={`milestone-${m.id}-description`} className="col-span-full">
+                      <Textarea
+                        id={`milestone-${m.id}-description`}
+                        value={editForm.descripcion}
+                        onChange={(e) => setEditForm({ ...editForm, descripcion: e.target.value })}
+                      />
+                    </Field>
+                  </div>
+                  <div className="flex flex-wrap justify-end gap-2.5">
+                    <Button variant="secondary" onClick={() => setEditing(null)}>
+                      Cancelar
+                    </Button>
+                    <Button onClick={save} disabled={busy === m.id} aria-busy={busy === m.id}>
+                      {busy === m.id ? <Loader2 className="animate-spin" aria-hidden="true" /> : null}
+                      Guardar
+                    </Button>
+                  </div>
+                </div>
+              ) : (
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-2">
+                    <div className="min-w-0">
+                      <p className="break-words text-sm font-semibold text-ink">
+                        <span className="tabular-nums text-ink-muted">{m.orden}.</span> {m.nombre}
+                      </p>
+                      <p className="mt-0.5 flex items-center gap-1.5 text-xs text-ink-muted tabular-nums">
+                        <Calendar className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
+                        {new Date(m.fecha_prevista).toLocaleString("es-ES")}
+                      </p>
+                    </div>
+                    <StatusBadge tone={toneForStatus(m.estado)}>{statusLabel[m.estado]}</StatusBadge>
+                  </div>
+                  {m.descripcion && (
+                    <p className="mt-2 whitespace-pre-wrap break-words text-[13px] leading-5 text-ink-2">
+                      {m.descripcion}
+                    </p>
+                  )}
+                  {(canUpdate || canDelete) && (
+                    <div className="mt-3 flex flex-wrap items-center gap-2">
+                      {canUpdate && (
+                        <>
+                          <Button size="sm" variant="secondary" onClick={() => startEdit(m)}>
+                            <Pencil strokeWidth={1.75} aria-hidden="true" />
+                            Editar
+                          </Button>
+                          <label className="min-w-0">
+                            <span className="sr-only">Estado del hito {m.nombre}</span>
+                            <select
+                              className={cn(selectClass, "h-8 w-auto")}
+                              value={m.estado}
+                              disabled={busy === m.id}
+                              onChange={(e) => setStatus(m.id, e.target.value as MilestoneStatus)}
+                            >
+                              {STATUS_OPTIONS.map((value) => (
+                                <option key={value} value={value}>
+                                  {statusLabel[value]}
+                                </option>
+                              ))}
+                            </select>
+                          </label>
+                        </>
+                      )}
+                      {canDelete && (
+                        <Button variant="destructiveSoft" size="sm" onClick={() => remove(m)}>
+                          <Trash2 strokeWidth={1.75} aria-hidden="true" />
+                          Eliminar
+                        </Button>
+                      )}
+                    </div>
+                  )}
+                </div>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+    </Panel>
+  );
 }

@@ -1,215 +1,13 @@
 @import "tailwindcss";
 @import "tw-animate-css";
+@import "./styles/modira-theme.css";
 
-/* =========================================================
-   FONTS
-   ========================================================= */
-
-/*
- * INTER 18pt REGULAR
- * Uso: texto general, párrafos, descripciones y contenido.
- */
-@font-face {
-  font-family: "InterText";
-  src: url("/Fonts/Inter_18pt-Regular.ttf") format("truetype");
-  font-weight: 400;
-  font-style: normal;
-  font-display: swap;
-}
-
-/*
- * INTER 24pt SEMIBOLD
- * Uso: H1, H2, H3, H4, H5, H6 y títulos de secciones.
- */
-@font-face {
-  font-family: "InterHeading";
-  src: url("/Fonts/Inter_24pt-SemiBold.ttf") format("truetype");
-  font-weight: 600;
-  font-style: normal;
-  font-display: swap;
-}
-/*
- * MODIRA CUSTOM FONT
- */
-@font-face {
-  font-family: "ModiraFont";
-  src: url("/Fonts/Highwaygothicplus30-Modira.otf") format("opentype");
-  font-weight: 400;
-  font-style: normal;
-  font-display: swap;
-}
-
-.modira-font {
-  font-family: "ModiraFont" !important;
-  font-weight: 400 !important;
-}
-
+/* La variante dark: sigue funcionando con la clase .dark en <html> */
 @custom-variant dark (&:is(.dark *));
-
-@theme inline {
-  --radius-sm: calc(var(--radius) - 4px);
-  --radius-md: calc(var(--radius) - 2px);
-  --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) + 4px);
-
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --color-card: var(--card);
-  --color-card-foreground: var(--card-foreground);
-  --color-popover: var(--popover);
-  --color-popover-foreground: var(--popover-foreground);
-  --color-primary: var(--primary);
-  --color-primary-foreground: var(--primary-foreground);
-  --color-secondary: var(--secondary);
-  --color-secondary-foreground: var(--secondary-foreground);
-  --color-muted: var(--muted);
-  --color-muted-foreground: var(--muted-foreground);
-  --color-accent: var(--accent);
-  --color-accent-foreground: var(--accent-foreground);
-  --color-destructive: var(--destructive);
-  --color-destructive-foreground: var(--destructive-foreground);
-  --color-border: var(--border);
-  --color-input: var(--input);
-  --color-ring: var(--ring);
-  --color-chart-1: var(--chart-1);
-  --color-chart-2: var(--chart-2);
-  --color-chart-3: var(--chart-3);
-  --color-chart-4: var(--chart-4);
-  --color-chart-5: var(--chart-5);
-  --color-sidebar: var(--sidebar);
-  --color-sidebar-foreground: var(--sidebar-foreground);
-  --color-sidebar-primary: var(--sidebar-primary);
-  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
-  --color-sidebar-accent: var(--sidebar-accent);
-  --color-sidebar-border: var(--sidebar-border);
-  --color-sidebar-ring: var(--sidebar-ring);
-}
-
-:root {
-  /* Modira Brand Colors */
-  --modira-primary: #173B8F;
-  --modira-dark: #102A66;
-  --modira-secondary: #2854B8;
-  --modira-white: #FFFFFF;
-  --modira-bg-light: #F4F6F9;
-  --modira-bg-medium: #E8ECF2;
-  --modira-text-secondary: #48566B;
-  --modira-text-dark: #182230;
-
-  --primary: #173B8F;
-  --primary-foreground: #FFFFFF;
-
-  --sidebar-primary: #173B8F;
-  --sidebar-primary-foreground: #FFFFFF;
-
-  --chart-1: #2854B8;
-  --chart-2: #173B8F;
-  --chart-3: #102A66;
-  --chart-4: #173B8F;
-  --chart-5: #102A66;
-
-  --radius: 0.65rem;
-
-  --background: #FFFFFF;
-  --foreground: #1F2937;
-
-  --card: #FFFFFF;
-  --card-foreground: #1F2937;
-
-  --popover: #FFFFFF;
-  --popover-foreground: #1F2937;
-
-  --secondary: #F4F6F9;
-  --secondary-foreground: #182230;
-
-  --muted: #E8ECF2;
-  --muted-foreground: #48566B;
-
-  --accent: #173B8F;
-  --accent-foreground: #FFFFFF;
-
-  --destructive: #EF4444;
-  --destructive-foreground: #FFFFFF;
-
-  --border: #E5E7EB;
-  --input: #F3F4F6;
-  --ring: #173B8F;
-
-  --sidebar: #FFFFFF;
-  --sidebar-foreground: #1F2937;
-  --sidebar-accent: #173B8F;
-  --sidebar-accent-foreground: #FFFFFF;
-  --sidebar-border: #E8ECF2;
-  --sidebar-ring: #173B8F;
-}
-
-.dark {
-  --primary: var(--color-blue-700);
-  --primary-foreground: var(--color-blue-50);
-
-  --sidebar-primary: var(--color-blue-500);
-  --sidebar-primary-foreground: var(--color-blue-50);
-
-  --background: oklch(0.141 0.005 285.823);
-  --foreground: oklch(0.85 0.005 65);
-
-  --card: oklch(0.21 0.006 285.885);
-  --card-foreground: oklch(0.85 0.005 65);
-
-  --popover: oklch(0.21 0.006 285.885);
-  --popover-foreground: oklch(0.85 0.005 65);
-
-  --secondary: oklch(0.24 0.006 286.033);
-  --secondary-foreground: oklch(0.7 0.005 65);
-
-  --muted: oklch(0.274 0.006 286.033);
-  --muted-foreground: oklch(0.705 0.015 286.067);
-
-  --accent: oklch(0.274 0.006 286.033);
-  --accent-foreground: oklch(0.92 0.005 65);
-
-  --destructive: oklch(0.704 0.191 22.216);
-  --destructive-foreground: oklch(0.985 0 0);
-
-  --border: oklch(1 0 0 / 10%);
-  --input: oklch(1 0 0 / 15%);
-  --ring: oklch(0.488 0.243 264.376);
-
-  --chart-1: var(--color-blue-300);
-  --chart-2: var(--color-blue-500);
-  --chart-3: var(--color-blue-600);
-  --chart-4: var(--color-blue-700);
-  --chart-5: var(--color-blue-800);
-
-  --sidebar: oklch(0.21 0.006 285.885);
-  --sidebar-foreground: oklch(0.85 0.005 65);
-  --sidebar-accent: oklch(0.274 0.006 286.033);
-  --sidebar-accent-foreground: oklch(0.985 0 0);
-  --sidebar-border: oklch(1 0 0 / 10%);
-  --sidebar-ring: oklch(0.488 0.243 264.376);
-}
 
 @layer base {
   * {
-    @apply border-border outline-ring/50;
-  }
-
-  body {
-    @apply bg-background text-foreground;
-    font-family: "InterText", sans-serif;
-    font-weight: 400;
-    margin: 0;
-    padding: 0;
-  }
-
-  h1,
-  h2,
-  h3,
-  h4,
-  h5,
-  h6 {
-    font-family: "InterHeading", sans-serif;
-    font-weight: 500 !important;
+    @apply border-border;
   }
 
   button:not(:disabled),
@@ -221,32 +19,20 @@
   select:not(:disabled),
   input[type="checkbox"]:not(:disabled),
   input[type="radio"]:not(:disabled) {
-    @apply cursor-pointer;
+    cursor: pointer;
+  }
+
+  button:disabled,
+  [aria-disabled="true"] {
+    cursor: not-allowed;
   }
 }
 
 /* =========================================================
-   CONTAINERS
+   CONTENEDORES (se mantienen: los usan páginas existentes)
    ========================================================= */
-
-/*
- * No añadimos padding aquí.
- *
- * Los márgenes y paddings se controlan directamente desde
- * cada página mediante clases Tailwind:
- *
- * px-6 sm:px-8 lg:px-12 xl:px-16
- *
- * Esto evita que .container interfiera con Home.tsx.
- */
-
 @layer components {
-  .container {
-    width: 100%;
-    margin-left: auto;
-    margin-right: auto;
-  }
-
+  .container,
   .container-lg {
     width: 100%;
     margin-left: auto;
@@ -254,168 +40,288 @@
   }
 }
 
-/* =========================================================
-   MODIRA CUSTOM STYLES
-   ========================================================= */
+@media (min-width: 640px) {
+  .container { max-width: 640px; }
+  .container-lg { max-width: 768px; }
+}
+@media (min-width: 768px) {
+  .container { max-width: 768px; }
+  .container-lg { max-width: 1024px; }
+}
+@media (min-width: 1024px) {
+  .container { max-width: 1024px; }
+  .container-lg { max-width: 1280px; }
+}
+@media (min-width: 1280px) {
+  .container { max-width: 1280px; }
+  .container-lg { max-width: 1440px; }
+}
 
+/* =========================================================
+   CLASES HEREDADAS, reescritas con tokens
+   ========================================================= */
 .modira-card {
-  @apply bg-white border border-gray-200 rounded-xl p-6 transition-all duration-300 hover:shadow-lg hover:border-[#1E3A8A]/20;
+  background: var(--m-surface);
+  border: 1px solid var(--m-line-subtle);
+  border-radius: 10px;
+  padding: 24px;
+  transition: border-color var(--m-duration-fast) var(--m-ease), box-shadow var(--m-duration-fast) var(--m-ease);
+}
+.modira-card:hover {
+  border-color: var(--m-line);
 }
 
 .modira-button {
-  @apply font-semibold transition-all duration-200 active:scale-95;
+  font-weight: 600;
 }
 
 .modira-section-title {
-  @apply text-4xl font-bold text-[#1E3A8A] mb-4;
+  font-size: 24px;
+  line-height: 30px;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  color: var(--m-ink);
+  margin-bottom: 16px;
 }
 
+/* Antes era un degradado decorativo; la marca no usa degradados */
 .modira-gradient {
-  @apply bg-gradient-to-br from-[#102A66] via-[#173B8F] to-[#2854B8];
+  background: var(--m-navy);
 }
 
 /* =========================================================
-   SMOOTH SCROLL
+   MOVIMIENTO: solo color, borde, sombra, opacidad y transform
    ========================================================= */
-
-html {
-  scroll-behavior: smooth;
-}
-
-/* =========================================================
-   ANIMATIONS
-   ========================================================= */
-@keyframes heroFadeUp {
-  from {
-    opacity: 0;
-    transform: translateY(12px);
-  }
-
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-.animate-hero-fade-up {
-  animation: heroFadeUp 0.8s cubic-bezier(0.22, 1, 0.36, 1) forwards;
-}
-
-
-@keyframes fadeInUp {
-  from {
-    opacity: 0;
-    transform: translateY(20px);
-  }
-
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-.fade-in-up {
-  animation: fadeInUp 0.6s ease-out;
-}
-
-/* =========================================================
-   BUTTONS
-   ========================================================= */
-
-button:not(:disabled) {
-  @apply transition-all duration-200;
-}
-
-button:not(:disabled):active {
-  @apply transform scale-95;
-}
-
-/* =========================================================
-   INPUTS
-   ========================================================= */
-
-input:focus,
-textarea:focus,
-select:focus {
-  @apply ring-2 ring-[#1E3A8A] ring-offset-0;
-}
-
-/* =========================================================
-   INTERACTIVE ELEMENTS
-   ========================================================= */
-
 a,
 button,
 [role="button"] {
-  @apply transition-colors duration-200;
+  transition-property: color, background-color, border-color, box-shadow, opacity, transform;
+  transition-duration: var(--m-duration-fast);
+  transition-timing-function: var(--m-ease);
+}
+
+@keyframes heroFadeUp {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.animate-hero-fade-up {
+  animation: heroFadeUp var(--m-duration-slow) var(--m-ease-enter) both;
+}
+
+@keyframes fadeInUp {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.fade-in-up {
+  animation: fadeInUp var(--m-duration-slow) var(--m-ease-enter) both;
 }
 
 /* =========================================================
-   RESPONSIVE CONTAINER LIMITS
+   ARMAZÓN: las páginas existentes declaran min-h-screen; dentro del
+   armazón descuentan la barra superior para no forzar desplazamiento.
    ========================================================= */
-
-@media (min-width: 640px) {
-  .container {
-    max-width: 640px;
-  }
-
-  .container-lg {
-    max-width: 768px;
-  }
+[data-app="employee"] .m-shell-main .min-h-screen {
+  min-height: calc(100dvh - 56px);
+}
+[data-app="client"] .m-shell-main .min-h-screen {
+  min-height: calc(100dvh - 64px);
 }
 
+/* =========================================================
+   ESCALA TIPOGRÁFICA DE MODIRA EN LAS PÁGINAS EXISTENTES
+   (CSS sin capa: prevalece sobre las utilidades heredadas)
+   ========================================================= */
+/* Un único título de página en toda la app de empleados: token `h1`
+   24/30, 600, −0,015 em (TYPOGRAPHY § 3), en todos los anchos. Todas las
+   pestañas lo heredan, incluso las que aún declaran utilidades propias. */
+[data-app="employee"] .m-shell-main h1,
+.m-page-title {
+  font-size: 24px;
+  line-height: 30px;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  color: var(--m-ink);
+  text-wrap: pretty;
+}
+/* Los h1 de estados (sin acceso, vacío) son títulos de bloque, no de página */
+[data-app="employee"] .m-shell-main h1.m-h3 {
+  font-size: 16px;
+  line-height: 22px;
+  letter-spacing: -0.005em;
+}
+[data-app="client"] .m-shell-main h1 {
+  font-size: 24px;
+  line-height: 30px;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  color: var(--m-ink);
+  text-wrap: pretty;
+}
 @media (min-width: 768px) {
-  .container {
-    max-width: 768px;
-  }
-
-  .container-lg {
-    max-width: 1024px;
+  [data-app="client"] .m-shell-main h1 {
+    font-size: 32px;
+    line-height: 38px;
+    letter-spacing: -0.02em;
   }
 }
+.m-shell-main h2,
+.m-shell-main h3 {
+  text-wrap: pretty;
+}
 
+/* =========================================================
+   CONTENEDOR DE PÁGINA ÚNICO (mismo que <Page> del kit)
+   Densidad employee (DESIGN_SYSTEM § 9): máx. 1600 px · padding 24 px
+   (20 en tablet, 16 en móvil) · 48 px al pie para que la página termine.
+   ========================================================= */
+.m-page {
+  width: 100%;
+  max-width: 1600px;
+  margin-inline: auto;
+  padding: 16px 16px 48px;
+}
+.m-page--narrow { max-width: 960px; }
+@media (min-width: 768px) {
+  .m-page { padding: 20px 20px 48px; }
+}
 @media (min-width: 1024px) {
-  .container {
-    max-width: 1024px;
-  }
-
-  .container-lg {
-    max-width: 1280px;
-  }
+  .m-page { padding: 24px 24px 48px; }
 }
 
-@media (min-width: 1280px) {
-  .container {
-    max-width: 1280px;
-  }
-
-  .container-lg {
-    max-width: 1440px;
-  }
+/* Elevación (DESIGN_SYSTEM § 6): una tarjeta en reposo NO lleva sombra.
+   Dentro del contenido de Employee, `shadow-xs/sm/shadow` quedan a cero;
+   la sombra pequeña real se reserva al hover de tarjetas pulsables.
+   Desplegables, modales y avisos (portales fuera de .m-shell-main)
+   conservan shadow.md / shadow.lg. modira-theme.css no se toca: es
+   compartido con modira-client. */
+:root { --m-shadow-hover: 0 1px 2px rgba(12, 24, 46, 0.06), 0 1px 3px rgba(12, 24, 46, 0.04); }
+:root.dark { --m-shadow-hover: 0 1px 2px rgba(0, 0, 0, 0.30); }
+[data-app="employee"] .m-shell-main {
+  --m-shadow-sm: 0 0 #0000;
 }
 
-.integration-line {
-  stroke-dashoffset: 0;
-  animation: integrationFlow 3s linear infinite;
+/* Tarjeta pulsable (COMPONENTS § 9): shadow.sm y borde `border` solo en hover */
+.m-card-pressable:hover {
+  border-color: var(--m-line);
+  box-shadow: var(--m-shadow-hover);
 }
 
-@keyframes integrationFlow {
-  to {
-    stroke-dashoffset: -28;
-  }
+/* =========================================================
+   TABLAS: primera columna fija mientras se desplaza en horizontal
+   (RESPONSIVE § 4). Solo cuando el contenedor ya se ha desplazado
+   aparece el borde que la separa del resto.
+   ========================================================= */
+.m-table-sticky :is(thead th, tbody td):first-child {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+}
+.m-table-sticky thead th:first-child { background: var(--m-surface-2); }
+.m-table-sticky tbody td:first-child { background: var(--m-surface); }
+.m-table-sticky tbody tr:hover td:first-child { background: var(--m-surface-2); }
+.m-table-sticky[data-scrolled] :is(thead th, tbody td):first-child {
+  box-shadow: inset -1px 0 0 var(--m-line-subtle);
 }
 
-@keyframes stats-scroll {
-  from {
-    transform: translateX(0);
-  }
-
-  to {
-    transform: translateX(calc(-50% - 3px));
-  }
+/* =========================================================
+   CONTROLES NATIVOS: una sola altura, radio y tipografía en toda la
+   app (COMPONENTS § 2–3). Prevalece sobre utilidades heredadas
+   (h-10, rounded-xl…) que hacían cada página distinta. Excepciones
+   explícitas: data-size="sm" (filtros de 32 px) y controles sin caja.
+   ========================================================= */
+[data-app="employee"] .m-shell-main :is(
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="hidden"]):not([type="file"]):not([type="color"]),
+  select
+):not([data-size="sm"]):not([data-bare]) {
+  height: 36px;
+  border-radius: 6px;
+  font-size: 13px;
+  line-height: 18px;
+}
+[data-app="employee"] .m-shell-main :is(input, select)[data-size="sm"] {
+  height: 32px;
+  border-radius: 6px;
+  font-size: 12px;
+}
+[data-app="employee"] .m-shell-main textarea:not([data-bare]) {
+  border-radius: 6px;
+  font-size: 13px;
+  line-height: 20px;
+}
+/* Casillas y radios con el color de marca */
+[data-app="employee"] .m-shell-main input:is([type="checkbox"], [type="radio"]) {
+  accent-color: var(--m-brand);
 }
 
-.stats-scroll {
-  animation: stats-scroll 30s linear infinite;
-  will-change: transform;
+/* Cabeceras de tabla: estilo `label` de la marca */
+.m-shell-main thead th {
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--m-ink-muted);
+}
+
+/* Contenedores con borde y superficie sin radio: tarjeta de 10px */
+.m-shell-main :is(div, section, article, aside, form, li)[class~="border"][class~="bg-surface"]:not([class*="rounded"]) {
+  border-radius: 10px;
+}
+
+/* La barra lateral marino se separa del lienzo también en oscuro */
+:root.dark [data-app="employee"] aside[aria-label="Barra lateral"] {
+  box-shadow: inset -1px 0 0 var(--m-navy-line);
+}
+
+/* =========================================================
+   MÓVIL (< 768 px): áreas pulsables de 44 px en campos de formulario
+   y sin desplazamiento horizontal de página.
+   ========================================================= */
+@media (max-width: 767px) {
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="hidden"]),
+  select,
+  [data-app="employee"] .m-shell-main :is(
+    input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="hidden"]):not([type="file"]):not([type="color"]),
+    select
+  ):not([data-bare]) {
+    height: auto;
+    min-height: 44px;
+    font-size: 16px; /* evita el zoom automático de iOS al enfocar */
+  }
+  textarea {
+    font-size: 16px;
+  }
+}
+html,
+body {
+  overflow-x: clip;
+}
+
+/* =========================================================
+   INTERACCIÓN TÁCTIL Y TEMA (Web Interface Guidelines)
+   ========================================================= */
+a,
+button,
+[role="button"],
+input,
+select,
+textarea,
+label {
+  touch-action: manipulation;
+}
+html {
+  -webkit-tap-highlight-color: transparent;
+  /* Reserva siempre el hueco de la barra vertical: el contenido no salta
+     10 px al cambiar entre pestañas cortas y largas. */
+  scrollbar-gutter: stable;
+}
+[role="dialog"],
+[data-slot="dialog-content"] {
+  overscroll-behavior: contain;
+}
+/* <select> nativo: colores explícitos para el modo oscuro de Windows */
+select,
+select option {
+  background-color: var(--m-surface);
+  color: var(--m-ink);
 }

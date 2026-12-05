@@ -49,7 +49,7 @@ export default function Header() {
 
         ${
           isScrolled
-            ? "bg-white/95 backdrop-blur-md shadow-sm border-b border-[#102A66]/10"
+            ? "bg-surface/95 backdrop-blur-md shadow-sm border-b border-brand/10"
             : "bg-transparent border-b border-transparent"
         }
       `}
@@ -105,14 +105,14 @@ export default function Header() {
                   const fallback = document.createElement("div");
 
                   fallback.className = isScrolled
-                    ? "bg-[#102A66]/10 p-1.5 rounded-lg"
+                    ? "bg-brand-hover/10 p-1.5 rounded-lg"
                     : "bg-white/20 p-1.5 rounded-lg";
 
                   fallback.innerHTML = `
                     <svg
                       class="h-5 w-5 ${
                         isScrolled
-                          ? "text-[#102A66]"
+                          ? "text-brand-ink"
                           : "text-white"
                       }"
                       viewBox="0 0 24 24"
@@ -140,7 +140,7 @@ export default function Header() {
 
                 ${
                   isScrolled
-                    ? "bg-[#102A66]/10"
+                    ? "bg-brand-hover/10"
                     : "bg-white/20"
                 }
               `}
@@ -154,7 +154,7 @@ export default function Header() {
 
                   ${
                     isScrolled
-                      ? "text-[#102A66]"
+                      ? "text-brand-ink"
                       : "text-white"
                   }
                 `}
@@ -177,7 +177,7 @@ export default function Header() {
 
               ${
                 isScrolled
-                  ? "text-[#102A66]"
+                  ? "text-brand-ink"
                   : "text-white"
               }
             `}
@@ -210,7 +210,7 @@ export default function Header() {
 
               ${
                 isScrolled
-                  ? "text-[#102A66]/80 hover:text-[#102A66]"
+                  ? "text-brand-ink/80 hover:text-brand-ink"
                   : "text-white/80 hover:text-white"
               }
             `}
@@ -235,7 +235,7 @@ export default function Header() {
 
               ${
                 isScrolled
-                  ? "text-[#102A66]/80 hover:text-[#102A66]"
+                  ? "text-brand-ink/80 hover:text-brand-ink"
                   : "text-white/80 hover:text-white"
               }
             `}
@@ -260,7 +260,7 @@ export default function Header() {
 
               ${
                 isScrolled
-                  ? "text-[#102A66]/80 hover:text-[#102A66]"
+                  ? "text-brand-ink/80 hover:text-brand-ink"
                   : "text-white/80 hover:text-white"
               }
             `}
@@ -281,7 +281,7 @@ export default function Header() {
 
               ${
                 isScrolled
-                  ? "text-[#102A66]/80 hover:text-[#102A66]"
+                  ? "text-brand-ink/80 hover:text-brand-ink"
                   : "text-white/80 hover:text-white"
               }
             `}
@@ -312,7 +312,7 @@ export default function Header() {
 
                 ${
                   isScrolled
-                    ? "text-[#102A66]/80 hover:text-[#102A66]"
+                    ? "text-brand-ink/80 hover:text-brand-ink"
                     : "text-white/80 hover:text-white"
                 }
               `}
@@ -343,8 +343,8 @@ export default function Header() {
 
                   ${
                     isScrolled
-                      ? "border-[#E1E7EF] bg-white"
-                      : "border-white/10 bg-[#102A66]"
+                      ? "border-line-subtle bg-surface"
+                      : "border-white/10 bg-brand-hover"
                   }
                 `}
               >
@@ -369,7 +369,7 @@ export default function Header() {
 
                     ${
                       isScrolled
-                        ? "text-[#102A66] hover:bg-[#F4F6F9]"
+                        ? "text-brand-ink hover:bg-surface-3"
                         : "text-white hover:bg-white/10"
                     }
                   `}
@@ -403,7 +403,7 @@ export default function Header() {
 
                     ${
                       isScrolled
-                        ? "border-[#E1E7EF] text-[#102A66] hover:bg-[#F4F6F9]"
+                        ? "border-line-subtle text-brand-ink hover:bg-surface-3"
                         : "border-white/10 text-white hover:bg-white/10"
                     }
                   `}
@@ -440,8 +440,8 @@ export default function Header() {
 
               ${
                 isScrolled
-                  ? "bg-[#102A66] text-white hover:bg-[#173B8F]"
-                  : "bg-white text-[#102A66] hover:bg-[#F4F6F9]"
+                  ? "bg-brand-hover text-white hover:bg-brand-hover"
+                  : "bg-surface text-brand-ink hover:bg-surface-3"
               }
             `}
           >
@@ -465,7 +465,7 @@ export default function Header() {
 
             ${
               isScrolled
-                ? "text-[#102A66]"
+                ? "text-brand-ink"
                 : "text-white"
             }
           `}
@@ -502,8 +502,8 @@ export default function Header() {
 
             ${
               isScrolled
-                ? "bg-white border-[#102A66]/10"
-                : "bg-[#0A1838]/95 border-white/10 backdrop-blur-md"
+                ? "bg-surface border-brand/10"
+                : "bg-navy/95 border-white/10 backdrop-blur-md"
             }
           `}
         >
@@ -524,7 +524,7 @@ export default function Header() {
 
               ${
                 isScrolled
-                  ? "text-[#102A66]/80 hover:text-[#102A66]"
+                  ? "text-brand-ink/80 hover:text-brand-ink"
                   : "text-white/80 hover:text-white"
               }
             `}
@@ -549,7 +549,7 @@ export default function Header() {
 
               ${
                 isScrolled
-                  ? "text-[#102A66]/80 hover:text-[#102A66]"
+                  ? "text-brand-ink/80 hover:text-brand-ink"
                   : "text-white/80 hover:text-white"
               }
             `}
@@ -573,7 +573,7 @@ export default function Header() {
 
               ${
                 isScrolled
-                  ? "text-[#102A66]/80 hover:text-[#102A66]"
+                  ? "text-brand-ink/80 hover:text-brand-ink"
                   : "text-white/80 hover:text-white"
               }
             `}
@@ -605,7 +605,7 @@ export default function Header() {
 
                 ${
                   isScrolled
-                    ? "text-[#102A66]/80 hover:text-[#102A66]"
+                    ? "text-brand-ink/80 hover:text-brand-ink"
                     : "text-white/80 hover:text-white"
                 }
               `}
@@ -635,7 +635,7 @@ export default function Header() {
 
                   ${
                     isScrolled
-                      ? "border-[#102A66]/15"
+                      ? "border-brand/15"
                       : "border-white/20"
                   }
                 `}
@@ -659,7 +659,7 @@ export default function Header() {
 
                     ${
                       isScrolled
-                        ? "text-[#102A66]/70 hover:text-[#102A66]"
+                        ? "text-brand-ink/70 hover:text-brand-ink"
                         : "text-white/70 hover:text-white"
                     }
                   `}
@@ -688,7 +688,7 @@ export default function Header() {
 
                     ${
                       isScrolled
-                        ? "text-[#102A66]/70 hover:text-[#102A66]"
+                        ? "text-brand-ink/70 hover:text-brand-ink"
                         : "text-white/70 hover:text-white"
                     }
                   `}
@@ -719,8 +719,8 @@ export default function Header() {
 
               ${
                 isScrolled
-                  ? "bg-[#102A66] text-white hover:bg-[#173B8F]"
-                  : "bg-white text-[#102A66] hover:bg-[#F4F6F9]"
+                  ? "bg-brand-hover text-white hover:bg-brand-hover"
+                  : "bg-surface text-brand-ink hover:bg-surface-3"
               }
             `}
           >

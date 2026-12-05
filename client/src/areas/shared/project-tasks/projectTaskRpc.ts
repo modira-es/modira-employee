@@ -220,15 +220,24 @@ export async function setProjectTaskVisibility(
 }
 
 export async function getProjectTaskRoleOptions() {
-  const { data, error } = await supabase
-    .from("worker_roles")
-    .select("id,code,name")
-    .eq("is_active", true)
-    .eq("code", "developer")
-    .order("name");
+  // worker_roles no tiene GRANT ni policies para authenticated: el catálogo
+  // se lee con la RPC get_worker_role_catalog (system.roles.read|manage).
+  const { data, error } = await supabase.rpc("get_worker_role_catalog");
 
-  if (error) return [] as ProjectTaskRoleOption[];
-  return (data ?? []) as ProjectTaskRoleOption[];
+  if (error) {
+    console.warn("[projectTaskRpc] get_worker_role_catalog:", error);
+    return [] as ProjectTaskRoleOption[];
+  }
+
+  return ((data ?? []) as Array<{
+    role_id: string;
+    role_code: string;
+    role_name: string;
+    is_active: boolean;
+  }>)
+    .filter((role) => role.is_active === true && role.role_code === "developer")
+    .map((role) => ({ id: role.role_id, code: role.role_code, name: role.role_name }))
+    .sort((a, b) => a.name.localeCompare(b.name, "es")) as ProjectTaskRoleOption[];
 }
 
 export async function getProjectOptions() {
