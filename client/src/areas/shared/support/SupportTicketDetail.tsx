@@ -180,12 +180,17 @@ function SupportTicketDetail({
     try {
       await assertActiveWorker();
 
+      // El título y la descripción los escribe quien abre el ticket: la base de
+      // datos rechaza que un trabajador reescriba el texto de un cliente (208).
+      const textLocked = ticket.user_id !== user?.id;
       const title = form.titulo.trim();
       const description = form.descripcion.trim();
 
-      if (!title) throw new Error("El título del ticket es obligatorio.");
-      if (!description) {
-        throw new Error("La descripción del ticket es obligatoria.");
+      if (!textLocked) {
+        if (!title) throw new Error("El título del ticket es obligatorio.");
+        if (!description) {
+          throw new Error("La descripción del ticket es obligatoria.");
+        }
       }
 
       if (form.estado === "cerrado" && ticket.estado !== "cerrado") {
@@ -197,8 +202,7 @@ function SupportTicketDetail({
       const { data, error: updateError } = await supabase
         .from("support_tickets")
         .update({
-          titulo: title,
-          descripcion: description,
+          ...(textLocked ? {} : { titulo: title, descripcion: description }),
           estado: form.estado,
           prioridad: form.prioridad,
         })
@@ -302,6 +306,10 @@ function SupportTicketDetail({
   // Las incidencias de entrega se cierran con «Resolver incidencia de entrega» (236).
   const isDeliveryIncident = ticket.category === "delivery_incident";
   const canClose = canUpdate && !isClosed && !isDeliveryIncident;
+  const textLocked = ticket.user_id !== user?.id;
+  const textLockedHint = textLocked
+    ? "Lo escribió quien abrió el ticket y no se puede cambiar. Responde en el seguimiento."
+    : undefined;
 
   return (
     <Page>
@@ -354,7 +362,7 @@ function SupportTicketDetail({
               }
             >
               <div className="flex flex-col gap-5">
-                <Field label="Título" htmlFor="support-ticket-title">
+                <Field label="Título" htmlFor="support-ticket-title" hint={textLockedHint}>
                   <Input
                     id="support-ticket-title"
                     value={form.titulo}
@@ -365,11 +373,13 @@ function SupportTicketDetail({
                       }))
                     }
                     maxLength={500}
+                    readOnly={textLocked}
+                    aria-readonly={textLocked || undefined}
                     disabled={saving}
                   />
                 </Field>
 
-                <Field label="Descripción" htmlFor="support-ticket-description">
+                <Field label="Descripción" htmlFor="support-ticket-description" hint={textLockedHint}>
                   <Textarea
                     id="support-ticket-description"
                     value={form.descripcion}
@@ -381,6 +391,8 @@ function SupportTicketDetail({
                     }
                     rows={8}
                     className="resize-y"
+                    readOnly={textLocked}
+                    aria-readonly={textLocked || undefined}
                     disabled={saving}
                   />
                 </Field>
