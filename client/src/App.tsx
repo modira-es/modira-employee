@@ -6,7 +6,6 @@ import { EmptyState, Page, PageHeader, Panel } from "@/components/page";
 import ResetPassword from "./pages/ResetPassword";
 import EmployeeAuth from "./pages/EmployeeAuth";
 import NotFound from "./pages/NotFound";
-import AdminPanel from "./pages/AdminPanel";
 import EmployeeRoute from "./components/EmployeeRoute";
 
 import EmployeeFinancials from "./pages/EmployeeFinancials";
@@ -676,11 +675,6 @@ function Router() {
           </EmployeeRoute>
         )}
       />
-
-      {/* ==========================================================
-          ADMIN LEGACY
-         ========================================================== */}
-      <Route path="/admin" component={AdminPanel} />
 
       <Route path="/404" component={NotFound} />
       <Route component={NotFound} />

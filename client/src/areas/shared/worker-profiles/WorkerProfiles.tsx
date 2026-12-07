@@ -200,7 +200,7 @@ function WorkerTasksDialog({
 export default function WorkerProfiles() {
   const { hasPermission, user } = useAuth();
   // admin_set_worker_status solo lo admite un administrador (profiles.rol = "admin"),
-  // igual que AdminPanel. La BD vuelve a comprobarlo.
+  // La BD vuelve a comprobarlo.
   const [isAdmin, setIsAdmin] = useState(false);
   const [statusBusy, setStatusBusy] = useState(false);
   useEffect(() => {
