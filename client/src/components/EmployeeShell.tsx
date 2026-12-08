@@ -15,7 +15,7 @@ import EmployeeSidebar, {
   useEmployeeMenu,
   type MenuItem,
 } from "./EmployeeSidebar";
-import { ThemeSegmented } from "@/components/modira/ThemeToggle";
+import { AppearanceMenu } from "@/components/modira/ThemeToggle";
 import { ModiraSymbol } from "@/components/modira/ModiraLogo";
 import {
   Dialog,
@@ -219,7 +219,7 @@ export default function EmployeeShell({ children }: { children: React.ReactNode 
           >
             <Menu className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" />
           </button>
-          <Link href="/" aria-label="Modira · Inicio" className="text-navy dark:text-ink md:hidden">
+          <Link href="/" aria-label="Modira · Inicio" className="text-logo md:hidden">
             <ModiraSymbol size={22} />
           </Link>
 
@@ -281,7 +281,7 @@ export default function EmployeeShell({ children }: { children: React.ReactNode 
               </kbd>
             </button>
 
-            <ThemeSegmented className="hidden md:inline-flex" />
+            <AppearanceMenu />
 
             <Link
               href="/employee/notifications"
@@ -299,7 +299,7 @@ export default function EmployeeShell({ children }: { children: React.ReactNode 
               {unread > 0 ? (
                 <span
                   aria-hidden="true"
-                  className="absolute -right-1.5 -top-1.5 inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-sm bg-warning-fill px-1 text-xs font-semibold leading-none text-white tabular-nums"
+                  className="absolute -right-1.5 -top-1.5 inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-sm bg-warning-fill px-1 text-xs font-semibold leading-none text-on-warning tabular-nums"
                 >
                   {unread > 99 ? "99+" : unread}
                 </span>
