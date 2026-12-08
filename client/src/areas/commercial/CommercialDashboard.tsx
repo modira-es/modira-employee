@@ -21,6 +21,7 @@ import {
   toneForStatus,
   type AttentionItem,
 } from "@/components/page";
+import { formatPercent } from "@/areas/shared/analytics/analyticsMath";
 import { InsightsGrid, QuotationFunnel, TopClients } from "@/areas/shared/insights/DashboardInsights";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/contexts/AuthContext";
@@ -871,7 +872,7 @@ export default function CommercialDashboard() {
         <StatCard
           loading={loading}
           label="Conversión"
-          value={`${metrics.conversionRate.toFixed(1)}%`}
+          value={formatPercent(metrics.conversionRate)}
           hint={`${metrics.periodQuotations.length} presupuestos en el periodo`}
           href="/employee/quotations"
         />
@@ -951,7 +952,7 @@ export default function CommercialDashboard() {
               />
               <SummaryFigure
                 label="Conversión"
-                value={`${metrics.conversionRate.toFixed(1)}%`}
+                value={formatPercent(metrics.conversionRate)}
                 detail="Aceptados frente a rechazados"
               />
             </div>
@@ -1170,9 +1171,10 @@ export default function CommercialDashboard() {
                     key={company.id}
                     icon={Building2}
                     title={shortText(company.company_name || company.legal_name, "Empresa")}
-                    meta={`${
-                      data.clients.filter((client) => client.company_id === company.id).length
-                    } clientes en cartera`}
+                    meta={(() => {
+                      const n = data.clients.filter((client) => client.company_id === company.id).length;
+                      return `${n} ${n === 1 ? "cliente" : "clientes"} en cartera`;
+                    })()}
                     onClick={() => navigate(`/employee/companies/${company.id}`)}
                   />
                 ))}

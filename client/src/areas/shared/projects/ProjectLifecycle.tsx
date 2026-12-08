@@ -474,7 +474,7 @@ export default function ProjectLifecycle({
                 : `Fecha límite: ${formatDate(openCycle.deadline_on)} a las 23:59 · ${remaining ?? "—"} ${remaining === 1 ? "día hábil" : "días hábiles"} contando hoy. Si el cliente no responde, se acepta automáticamente.`}
             </p>
             {openCycle.review_subject && (
-              <p className="mt-1.5 whitespace-pre-wrap break-words text-[13px] leading-5 text-ink-muted">
+              <p className="mt-1.5 whitespace-pre-wrap break-words text-[13px] leading-5 text-ink-2">
                 Qué revisa el cliente: {openCycle.review_subject}
               </p>
             )}
@@ -674,7 +674,7 @@ export default function ProjectLifecycle({
                                 ? "Sin hosting"
                                 : preview.has_active_maintenance
                                   ? "Incluido en el mantenimiento"
-                                  : "Cobro pendiente de configurar (Fase 4)",
+                                  : "Cobro pendiente de configurar",
                           },
                         ]}
                       />

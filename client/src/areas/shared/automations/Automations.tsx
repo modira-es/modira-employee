@@ -344,7 +344,7 @@ function Summary({
           key: "no-error-workflow",
           tone: "warning" as const,
           title: "Activas sin workflow de error",
-          description: "Si fallan, n8n no avisará por su cuenta. Configura un Error Workflow en cada una.",
+          description: "Si fallan, n8n no avisará por su cuenta. Configura un flujo de errores («Error Workflow») en cada una.",
           value: noErrorWorkflow.length,
         }]
       : []),

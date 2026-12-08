@@ -78,10 +78,10 @@ export default function MaintenanceContractDetail({contract,companies,plans,proj
      footer={<p className="text-xs leading-5">La consulta y la conciliación de la suscripción con Stripe solo se lanzan desde el área del cliente; aquí se muestran los datos ya sincronizados.</p>}
     >
      <DescriptionList items={[
-      {label:"Customer ID",value:mono(contract.stripe_customer_id)},
-      {label:"Subscription ID",value:mono(contract.stripe_subscription_id)},
-      {label:"Price ID",value:mono(contract.stripe_price_id)},
-      {label:"Checkout Session",value:mono(contract.stripe_checkout_session_id)},
+      {label:"Cliente en Stripe",value:mono(contract.stripe_customer_id)},
+      {label:"Suscripción en Stripe",value:mono(contract.stripe_subscription_id)},
+      {label:"Precio en Stripe",value:mono(contract.stripe_price_id)},
+      {label:"Sesión de pago",value:mono(contract.stripe_checkout_session_id)},
       {label:"Periodo actual",value:<span className="tabular-nums">{fmtDate(contract.current_period_start)} → {fmtDate(contract.current_period_end)}</span>},
       {label:"Estado Stripe reflejado",value:<MaintenanceStatus value={stripeState}/>},
      ]}/>
@@ -149,7 +149,6 @@ export default function MaintenanceContractDetail({contract,companies,plans,proj
         <li key={r.id} className="flex items-center justify-between gap-3 px-5 py-3">
          <div className="min-w-0">
           <p className="truncate text-[13px] font-semibold leading-[18px] text-ink">{projectName(r.project_id)}</p>
-          <TechId id={r.project_id}/>
          </div>
          {canUpdate&&<Button type="button" size="sm" variant="destructiveSoft" onClick={()=>void remove(r)} disabled={projectRemoving===r.id} aria-busy={projectRemoving===r.id}>{projectRemoving===r.id?<Loader2 className="animate-spin" aria-hidden="true"/>:<Trash2 strokeWidth={1.75} aria-hidden="true"/>}Quitar</Button>}
         </li>
@@ -165,8 +164,7 @@ export default function MaintenanceContractDetail({contract,companies,plans,proj
       <ul className="divide-y divide-divider">
        {contractAutomations.map(r=>{const a=automations.find(x=>x.id===r.automation_id);return (
         <li key={r.id} className="px-5 py-3">
-         <p className="text-[13px] font-semibold leading-[18px] text-ink">{a?.name||a?.nombre||a?.title||r.automation_id}</p>
-         <TechId id={r.automation_id}/>
+         <p className="text-[13px] font-semibold leading-[18px] text-ink">{a?.name||a?.nombre||a?.title||"Automatización sin nombre"}</p>
         </li>)})}
       </ul>
      )}
@@ -272,7 +270,7 @@ export default function MaintenanceContractDetail({contract,companies,plans,proj
        <TechId id={contract.maintenance_custom_proposal_id} className="mt-0 max-w-full"/>
        <Button type="button" variant="secondary" size="sm" onClick={()=>onOpenProposal(contract.maintenance_custom_proposal_id!)}><FileCheck2 strokeWidth={1.75} aria-hidden="true"/>Abrir propuesta origen</Button>
       </div>
-     ):<p className="text-[13px] leading-[18px] text-ink-muted">Este contrato no tiene una propuesta Custom de origen.</p>}
+     ):<p className="text-[13px] leading-[18px] text-ink-muted">Este contrato no procede de una propuesta personalizada.</p>}
     </Panel>
    </aside>
   </div>

@@ -511,7 +511,7 @@ function SupportTicketDetail({
                     label: "Referencia",
                     value: (
                       <span className="block max-w-[16ch] truncate font-mono text-xs text-ink-muted" title={ticket.id}>
-                        #{ticket.id}
+                        #{String(ticket.id).slice(0, 8)}
                       </span>
                     ),
                   },
@@ -549,7 +549,7 @@ function SupportTicketDetail({
               {[
                 "Puedes consultar y actualizar los tickets que permite tu rol.",
                 "El propietario y la empresa del ticket permanecen protegidos por la base de datos.",
-                "El cierre utiliza la operación protegida de cierre.",
+                "Al cerrar el ticket queda registrado quién y cuándo lo cerró.",
               ].map((text) => (
                 <li key={text} className="flex items-start gap-3 px-5 py-3">
                   <ShieldCheck className="mt-px h-4 w-4 shrink-0 text-ink-muted" strokeWidth={1.75} aria-hidden="true" />

@@ -291,7 +291,7 @@ if (selectedPdf) {
       </div>
 
       {permissions.del&&q.estado!=="Aceptado"&&<div className="flex flex-wrap items-center justify-end gap-x-4 gap-y-2.5">
-        <p className="text-xs text-ink-muted">La eliminación está sujeta a las protecciones del backend.</p>
+        <p className="text-xs text-ink-muted">Un presupuesto aceptado no se puede eliminar.</p>
         <Button type="button" variant="destructiveSoft" onClick={deleteQuotation} disabled={saving}><Trash2 strokeWidth={1.75} aria-hidden="true"/>Eliminar presupuesto</Button>
       </div>}
     </>}

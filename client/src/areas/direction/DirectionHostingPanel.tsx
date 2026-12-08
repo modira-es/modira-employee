@@ -193,7 +193,7 @@ export default function DirectionHostingPanel() {
       <Panel
         title="Hosting"
         icon={Server}
-        description={`${data.hosting_contracts} suscripción(es) de hosting activas. Una cuota por empresa; los impagos nunca pausan nada.`}
+        description={`${data.hosting_contracts} ${data.hosting_contracts === 1 ? "suscripción de hosting activa" : "suscripciones de hosting activas"}. Una cuota por empresa; los impagos nunca pausan nada.`}
         count={data.alerts.length + data.cancellation_requests.length || undefined}
         actions={
           <Button size="sm" variant="secondary" onClick={() => void processQueue()} aria-busy={processing}>

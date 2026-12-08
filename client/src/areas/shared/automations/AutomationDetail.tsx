@@ -586,7 +586,7 @@ function TechnicalPanel({ automation: a }: { automation: DetailAutomation }) {
       <div className="flex flex-col gap-4">
         {a.connection_id && a.error_workflow_configured === false ? (
           <InlineAlert tone="warning" title="Sin workflow de error">
-            Si falla, n8n no avisará por su cuenta. Configura un Error Workflow en los ajustes del workflow.
+            Si falla, n8n no avisará por su cuenta. Configura un flujo de errores («Error Workflow») en los ajustes del workflow.
           </InlineAlert>
         ) : null}
         <DescriptionList

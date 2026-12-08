@@ -181,7 +181,7 @@ export default function SupportTicketList({
                             <span className="mt-0.5 block text-xs font-medium text-warning">{ticketCategoryLabel(ticket.category)}</span>
                           ) : null}
                           <span className="mt-0.5 block max-w-[16ch] truncate font-mono text-xs text-ink-muted" title={ticket.id}>
-                            #{ticket.id}
+                            #{String(ticket.id).slice(0, 8)}
                           </span>
                         </td>
                         <td className={`${t.td} text-ink-2`}>{companyName(ticket.company_id)}</td>
@@ -209,7 +209,7 @@ export default function SupportTicketList({
                         {ticket.category && ticket.category !== "general" ? (
                           <p className="text-xs font-medium text-warning">{ticketCategoryLabel(ticket.category)}</p>
                         ) : null}
-                        <p className="max-w-[16ch] truncate font-mono text-xs text-ink-muted" title={ticket.id}>#{ticket.id}</p>
+                        <p className="max-w-[16ch] truncate font-mono text-xs text-ink-muted" title={ticket.id}>#{String(ticket.id).slice(0, 8)}</p>
                       </div>
                       <StatusBadge status={ticket.estado} />
                     </div>

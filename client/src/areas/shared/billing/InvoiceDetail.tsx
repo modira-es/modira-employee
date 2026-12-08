@@ -391,10 +391,14 @@ const associatedQuotation = quotations.find(
     today.setHours(0, 0, 0, 0);
     return due.getTime() < today.getTime();
   })();
-  const companyName = getCompanyName(companies, invoice.company_id);
+  const companyName = getCompanyName(companies, invoice.company_id, invoice.customer_legal_name);
   const projectName = getProjectName(projects, invoice.project_id);
-  const ivaLabel = invoice.iva_aplicado ? `IVA (${Number(invoice.iva_porcentaje || 0).toFixed(2)}%)` : "IVA";
-  const irpfLabel = invoice.irpf_aplicado ? `IRPF (${Number(invoice.irpf_porcentaje || 0).toFixed(2)}%)` : "IRPF";
+  const pctLabel = (value: unknown) => `${new Intl.NumberFormat("es-ES", { maximumFractionDigits: 2 }).format(Number(value || 0))} %`;
+  const ivaLabel = invoice.iva_aplicado ? `IVA (${pctLabel(invoice.iva_porcentaje)})` : "IVA";
+  const irpfLabel = invoice.irpf_aplicado ? `IRPF (${pctLabel(invoice.irpf_porcentaje)})` : "IRPF";
+  // Facturas sin líneas en el formato del editor (creadas por otra vía): una sola línea con la base imponible.
+  const hasParsedLines = parsed.services.some((line) => String(line.descripcion || "").trim() || Number(line.precio || 0) !== 0);
+  const conceptLines = hasParsedLines ? parsed.services : [{ descripcion: parsed.title || "Servicio", cantidad: 1, precio: Number(invoice.subtotal || 0) }];
 
   return (
     <Page>
@@ -554,7 +558,7 @@ const associatedQuotation = quotations.find(
                 </Panel>
               )}
 
-              <Panel title="Conceptos" count={parsed.services.length} flush>
+              <Panel title="Conceptos" count={conceptLines.length} flush>
                 {parsed.descriptionDetail && (
                   <div className="border-b border-line-subtle px-5 py-4">
                     <p className="m-label text-ink-muted">Descripción</p>
@@ -573,7 +577,7 @@ const associatedQuotation = quotations.find(
                       </tr>
                     </thead>
                     <tbody className={t.tbody}>
-                      {parsed.services.map((service, index) => (
+                      {conceptLines.map((service, index) => (
                         <tr key={`${service.descripcion}-${index}`} className={t.row}>
                           <td className={cn(t.td, "break-words text-ink")}>{service.descripcion || "Servicio"}</td>
                           <td className={cn(t.td, t.tdNum)}>{Number(service.cantidad || 0)}</td>

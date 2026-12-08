@@ -553,7 +553,7 @@ export default function SupportDashboard() {
           )}
         </Panel>
 
-        <Panel title="Proyectos próximos" description="Proyectos visibles para Support con una fecha de fin cercana." count={expiringProjects.length} flush>
+        <Panel title="Proyectos próximos" description="Proyectos con una fecha de fin cercana." count={expiringProjects.length} flush>
           {expiringProjects.length ? (
             <ul className="divide-y divide-divider">
               {expiringProjects.map((project) => (
@@ -632,7 +632,7 @@ export default function SupportDashboard() {
               })}
             </div>
             <div className="mt-4">
-              <InlineAlert tone="brand" title="Enfoque Support">
+              <InlineAlert tone="brand" title="Prioridades de Soporte">
                 El dashboard prioriza incidencias y contexto operativo. Clientes y proyectos se mantienen como módulos de consulta, sin acciones de gestión fuera de los permisos del rol.
               </InlineAlert>
             </div>

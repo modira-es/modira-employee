@@ -801,7 +801,7 @@ export default function DirectionDashboard() {
 
           supabase
             .from("payments")
-            .select("id, company_id, amount, currency, status, paid_at, created_at")
+            .select("id, company_id, invoice_id, amount, currency, status, paid_at, created_at")
             .order("created_at", { ascending: false }),
 
           supabase

@@ -213,6 +213,16 @@ export function validateForm(form: InvoiceForm) {
 
 export const MAX_INVOICE_PDF_SIZE = 10 * 1024 * 1024;
 export function isPdfFile(file: File) { return file.type === "application/pdf" || file.name.toLowerCase().endsWith(".pdf"); }
-export function getCompanyName(companies: Company[], id: string | null | undefined) { return companies.find((company) => String(company.id) === String(id))?.company_name || "Sin empresa"; }
-export function getProjectName(projects: Project[], id: string | null | undefined) { return projects.find((project) => String(project.id) === String(id))?.nombre || "Sin proyecto"; }
+/**
+ * Nombre de la empresa. Si la factura tiene empresa pero el rol no puede leerla (RLS, p. ej.
+ * Contabilidad sin companies.read), se usa el nombre fiscal guardado y nunca «Sin empresa».
+ */
+export function getCompanyName(companies: Company[], id: string | null | undefined, fiscalName?: string | null) {
+  if (!id) return "Sin empresa";
+  return companies.find((company) => String(company.id) === String(id))?.company_name || fiscalName || "Empresa vinculada";
+}
+export function getProjectName(projects: Project[], id: string | null | undefined) {
+  if (!id) return "Sin proyecto";
+  return projects.find((project) => String(project.id) === String(id))?.nombre || "Proyecto vinculado";
+}
 export function getCompanyCurrency(companies: Company[], id: string | null | undefined) { return companies.find((company) => String(company.id) === String(id))?.currency || "EUR"; }

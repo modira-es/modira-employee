@@ -52,7 +52,7 @@ export function hostingBillingText(sheet: AutomationServiceSheet | null | undefi
 export function ServiceSheetPanel({ automation: a, sheet }: { automation: DetailAutomation; sheet: AutomationServiceSheet | null | undefined }) {
   if (a.scope !== "client") return null;
   return (
-    <Panel title="Ficha de servicio" icon={ShieldCheck} description="Datos internos. El cobro del hosting se configurará en la Fase 4.">
+    <Panel title="Ficha de servicio" icon={ShieldCheck} description="Datos internos del servicio.">
       <DescriptionList
         columns={1}
         items={[

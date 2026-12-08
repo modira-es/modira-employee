@@ -277,6 +277,13 @@ function StatusPill({ status, label }: { status: string | null | undefined; labe
   return <StatusBadge tone={tone}>{label ?? DEV_STATUS_LABEL[value] ?? statusLabel(value)}</StatusBadge>;
 }
 
+/** Nombre legible del tipo de registro en la actividad reciente. */
+const RESOURCE_NAMES: Record<string, string> = {
+  project: "Proyecto", projects: "Proyecto", task: "Tarea", tasks: "Tarea", project_task: "Tarea de proyecto",
+  automation: "Automatización", automations: "Automatización", ticket: "Ticket", support_ticket: "Ticket",
+  quotation: "Presupuesto", quotations: "Presupuesto", invoice: "Factura", invoices: "Factura", company: "Empresa", companies: "Empresa",
+};
+
 function relative(value: string | null | undefined) {
   return value ? formatDistanceToNow(new Date(value), { addSuffix: true, locale: es }) : "—";
 }
@@ -662,7 +669,7 @@ export default function DeveloperDashboard() {
   const accessItems = [
     { label: "Proyectos", permission: "projects.read", route: "/employee/projects", Icon: FolderKanban },
     { label: "Automatizaciones", permission: "automations.read", route: "/employee/automations", Icon: Zap },
-    { label: "Error Logs", permission: "system.error_logs.read", route: "/employee/logs/errors", Icon: ShieldAlert },
+    { label: "Logs de errores", permission: "system.error_logs.read", route: "/employee/logs/errors", Icon: ShieldAlert },
     { label: "Webhooks", permission: "system.webhooks.read", route: "/employee/webhooks", Icon: GitBranch },
     { label: "IA", permission: "ai.read", route: "/employee/ai", Icon: Bot },
     { label: "Soporte", permission: "support.read", route: "/employee/support", Icon: Ticket },
@@ -846,7 +853,7 @@ export default function DeveloperDashboard() {
 
           <Panel
             title="Tareas"
-            description="Solo tareas asignadas al developer que ha iniciado sesión."
+            description="Solo las tareas asignadas a tu cuenta."
             flush
             actions={
               <Button type="button" variant="tertiary" size="sm" onClick={() => navigate(taskRoute())}>
@@ -941,7 +948,7 @@ export default function DeveloperDashboard() {
                   key={item.id}
                   icon={Activity}
                   title={item.description || item.action || "Actividad"}
-                  subtitle={`${item.resource_type || "recurso"} · ${relative(item.created_at)}`}
+                  subtitle={`${RESOURCE_NAMES[item.resource_type ?? ""] ?? "Registro"} · ${relative(item.created_at)}`}
                   onClick={() => navigate("/employee/notifications")}
                 />
               ))}
@@ -1028,8 +1035,8 @@ export default function DeveloperDashboard() {
                 items={[
                   { label: "Reservas", value: <span className="tabular-nums">{integer.format(aiSummary?.total_reservations ?? 0)}</span> },
                   { label: "Activas", value: <span className="tabular-nums">{integer.format(aiSummary?.active_reservations ?? 0)}</span> },
-                  { label: "Input", value: <span className="tabular-nums">{integer.format(aiSummary?.total_input_tokens_real ?? 0)}</span> },
-                  { label: "Output", value: <span className="tabular-nums">{integer.format(aiSummary?.total_output_tokens_real ?? 0)}</span> },
+                  { label: "Tokens de entrada", value: <span className="tabular-nums">{integer.format(aiSummary?.total_input_tokens_real ?? 0)}</span> },
+                  { label: "Tokens de salida", value: <span className="tabular-nums">{integer.format(aiSummary?.total_output_tokens_real ?? 0)}</span> },
                 ]}
               />
               <Button type="button" variant="secondary" className="w-full" onClick={() => navigate("/employee/ai")}>
@@ -1081,7 +1088,7 @@ export default function DeveloperDashboard() {
             </div>
             <div className="mt-4">
               <InlineAlert tone="brand" title="Capacidades del rol">
-                Las acciones se muestran según los permisos efectivos del developer. La autorización real continúa en RPC/RLS.
+                Solo ves las acciones que permite tu rol.
               </InlineAlert>
             </div>
           </Panel>

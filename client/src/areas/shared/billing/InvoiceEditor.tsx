@@ -1,3 +1,4 @@
+import { formatPercent } from "@/areas/shared/analytics/analyticsMath";
 import { useId, useMemo } from "react";
 import { Button } from "@/components/ui/button";
 import type { Dispatch, SetStateAction } from "react";
@@ -161,11 +162,11 @@ const availableQuotations = useMemo(
     <TotalsBlock total={<TotalRow label="Importe a pagar" value={money(fiscal.importeAPagar)} emphasized />}>
       <TotalRow label="Base imponible" value={money(base)} />
       <TotalRow
-        label={form.iva_aplicado ? `IVA (${fiscal.ivaRate.toFixed(2)}%)` : "IVA"}
+        label={form.iva_aplicado ? `IVA (${formatPercent(fiscal.ivaRate, 2)})` : "IVA"}
         value={form.iva_aplicado ? money(fiscal.ivaImporte) : "No aplicado"}
       />
       {form.irpf_aplicado && (
-        <TotalRow label={`IRPF (${fiscal.irpfRate.toFixed(2)}%)`} value={`− ${money(fiscal.irpfImporte)}`} />
+        <TotalRow label={`IRPF (${formatPercent(fiscal.irpfRate, 2)})`} value={`− ${money(fiscal.irpfImporte)}`} />
       )}
     </TotalsBlock>
   );

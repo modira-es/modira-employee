@@ -150,8 +150,8 @@ export default function Maintenance({basePath="/employee/maintenance",onMenuNavi
        <tbody className={tableClasses.tbody}>
         {filteredContracts.map(c=>{const co=companyMap.get(c.company_id),pl=c.plan_id?planMap.get(c.plan_id):null;return (
          <tr key={c.id} tabIndex={0} onClick={()=>openContract(c.id)} onKeyDown={onRowKey(()=>openContract(c.id))} className={tableClasses.rowLink}>
-          <td className={tableClasses.td}><span className="block font-semibold text-ink">{companyLabel(co)}</span><TechId id={c.company_id}/></td>
-          <td className={tableClasses.td}><span className="block text-ink">{pl?.nombre||c.nombre_plan||"—"}</span><span className={tableClasses.sub}>{pl?.code||"—"}</span></td>
+          <td className={tableClasses.td}><span className="block font-semibold text-ink">{companyLabel(co)}</span></td>
+          <td className={tableClasses.td}><span className="block text-ink">{pl?.nombre||c.nombre_plan||"—"}</span></td>
           <td className={cn(tableClasses.td,tableClasses.tdNum)}>{money(c.agreed_monthly_price??c.precio,c.moneda||"EUR")}</td>
           <td className={cn(tableClasses.td,tableClasses.tdDate)}>{fmtDate(c.current_period_start)} → {fmtDate(c.current_period_end)}</td>
           <td className={cn(tableClasses.td,"tabular-nums")}>{c.cancel_at_period_end?<><StatusBadge tone="warning">Cancelación solicitada</StatusBadge><span className={tableClasses.sub}>Finaliza {fmtDate(c.cancel_effective_at)}</span></>:<span className="text-ink-2">{fmtDate(c.current_period_end)}</span>}</td>
@@ -180,7 +180,7 @@ export default function Maintenance({basePath="/employee/maintenance",onMenuNavi
         <tbody className={tableClasses.tbody}>
          {data.projectChangeRequests.map(r=>{const pending=norm(r.status)==="pending";const current=projectName(r.current_project_id),requested=projectName(r.requested_project_id);return (
           <tr key={r.id} className={tableClasses.row}>
-           <td className={tableClasses.td}><span className="block font-semibold text-ink">{companyLabel(companyMap.get(r.company_id))}</span><TechId id={r.maintenance_contract_id} prefix="Contrato"/></td>
+           <td className={tableClasses.td}><span className="block font-semibold text-ink">{companyLabel(companyMap.get(r.company_id))}</span><span className={tableClasses.sub}>Contrato vigente</span></td>
            <td className={tableClasses.td}>{current?<span className="text-ink">{current}</span>:<TechId id={r.current_project_id} className="mt-0"/>}</td>
            <td className={tableClasses.td}>{requested?<span className="text-ink">{requested}</span>:<TechId id={r.requested_project_id} className="mt-0"/>}</td>
            <td className={tableClasses.td}><MaintenanceStatus value={r.status}/>{r.rejection_reason&&<span className="mt-1 block max-w-[32ch] break-words text-xs leading-4 text-danger">{r.rejection_reason}</span>}</td>
@@ -210,7 +210,7 @@ export default function Maintenance({basePath="/employee/maintenance",onMenuNavi
         <tbody className={tableClasses.tbody}>
          {data.maintenanceIvaRequests.map(r=>{const pending=["pending","in_review"].includes(norm(r.status));return (
           <tr key={r.id} className={tableClasses.row}>
-           <td className={tableClasses.td}><span className="block font-semibold text-ink">{companyLabel(companyMap.get(r.company_id))}</span>{r.maintenance_contract_id?<TechId id={r.maintenance_contract_id} prefix="Contrato"/>:<span className={tableClasses.sub}>Empresa / nuevo contrato</span>}</td>
+           <td className={tableClasses.td}><span className="block font-semibold text-ink">{companyLabel(companyMap.get(r.company_id))}</span>{r.maintenance_contract_id?<span className={tableClasses.sub}>Contrato vigente</span>:<span className={tableClasses.sub}>Empresa / nuevo contrato</span>}</td>
            <td className={cn(tableClasses.td,tableClasses.tdNum)}>{r.requested_iva_aplicado?`${Number(r.requested_iva_porcentaje??0)} %`:"IVA no aplicado"}</td>
            <td className={cn(tableClasses.td,"max-w-[300px] break-words text-ink-2")}>{r.message||"—"}</td>
            <td className={tableClasses.td}><MaintenanceStatus value={r.status}/></td>
@@ -356,7 +356,7 @@ export default function Maintenance({basePath="/employee/maintenance",onMenuNavi
         {filteredProposals.map(p=>{const c=data.contracts.find(x=>x.maintenance_custom_proposal_id===p.id);return (
          <tr key={p.id} tabIndex={0} onClick={()=>openProposal(p.id)} onKeyDown={onRowKey(()=>openProposal(p.id))} className={tableClasses.rowLink}>
           <td className={tableClasses.td}><span className="font-semibold text-ink">{companyLabel(companyMap.get(p.company_id))}</span></td>
-          <td className={tableClasses.td}><span className="block text-ink">{p.titulo}</span><TechId id={p.id}/></td>
+          <td className={tableClasses.td}><span className="block text-ink">{p.titulo}</span></td>
           <td className={cn(tableClasses.td,tableClasses.tdNum)}>{p.quoted_monthly_price!=null?money(p.quoted_monthly_price,p.quoted_currency||"EUR"):<span className="font-normal text-ink-muted">Pendiente</span>}</td>
           <td className={tableClasses.td}><MaintenanceStatus value={p.status}/></td>
           <td className={cn(tableClasses.td,tableClasses.tdDate)}>{fmtDate(p.created_at)}</td>

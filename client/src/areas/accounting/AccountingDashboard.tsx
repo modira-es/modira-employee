@@ -22,6 +22,7 @@ import {
   type AttentionItem,
   type Tone,
 } from "@/components/page";
+import { formatPercent } from "@/areas/shared/analytics/analyticsMath";
 import { BilledVsCollected, InsightsGrid, ReceivablesAging, TopClients } from "@/areas/shared/insights/DashboardInsights";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/contexts/AuthContext";
@@ -820,7 +821,7 @@ export default function AccountingDashboard() {
         <StatCard
           label="Cobros confirmados"
           value={money(periodCollected)}
-          hint={`${collectionRate.toFixed(0)}% sobre la facturación del periodo`}
+          hint={`${formatPercent(collectionRate, 0)} sobre la facturación del periodo`}
         />
         <StatCard
           label="Facturas vencidas"

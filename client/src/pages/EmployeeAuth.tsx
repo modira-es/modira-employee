@@ -504,11 +504,12 @@ export default function EmployeeAuth() {
               className="space-y-4"
             >
               <div>
-                <label className="block text-sm font-semibold text-ink-2 mb-2">
+                <label htmlFor="login-email" className="block text-sm font-semibold text-ink-2 mb-2">
                   Correo electrónico
                 </label>
 
                 <Input
+                  id="login-email"
                   type="email"
                   placeholder="empleado@modira.es"
                   value={loginForm.email}
@@ -526,12 +527,13 @@ export default function EmployeeAuth() {
               </div>
 
               <div>
-                <label className="block text-sm font-semibold text-ink-2 mb-2">
+                <label htmlFor="login-password" className="block text-sm font-semibold text-ink-2 mb-2">
                   Contraseña
                 </label>
 
                 <div className="relative">
                   <Input
+                    id="login-password"
                     type={
                       showPassword
                         ? "text"
@@ -556,8 +558,9 @@ export default function EmployeeAuth() {
                     onClick={() =>
                       setShowPassword(!showPassword)
                     }
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-ink-muted hover:text-ink-2"
+                    className="absolute right-2 top-1/2 inline-flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded text-ink-muted hover:text-ink-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand"
                     disabled={isBusy}
+                    aria-pressed={showPassword}
                     aria-label={
                       showPassword
                         ? "Ocultar contraseña"
@@ -632,11 +635,12 @@ export default function EmployeeAuth() {
               className="space-y-4"
             >
               <div>
-                <label className="block text-sm font-semibold text-ink-2 mb-2">
+                <label htmlFor="forgot-email" className="block text-sm font-semibold text-ink-2 mb-2">
                   Correo electrónico
                 </label>
 
                 <Input
+                  id="forgot-email"
                   type="email"
                   placeholder="empleado@modira.es"
                   value={forgotForm.email}

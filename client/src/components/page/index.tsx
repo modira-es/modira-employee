@@ -4,6 +4,7 @@ import {
   AlertTriangle,
   ArrowLeft,
   CheckCircle2,
+  ChevronLeft,
   ChevronRight,
   Inbox,
   Info,
@@ -896,7 +897,7 @@ export function FilterSelect({
   className?: string;
 }) {
   return (
-    <label className={cn("min-w-0", className)}>
+    <label className={cn("w-full min-w-0 sm:w-auto", className)}>
       <span className="sr-only">{label}</span>
       <select
         value={value}
@@ -955,12 +956,58 @@ export function ViewTabs<T extends string>({
       list.scrollTo({ left: Math.max(0, left - 16), behavior: "auto" });
     }
   }, [value]);
+  // Si la tira no cabe, un degradado en el borde indica que hay más pestañas (no hay barra visible).
+  const [edges, setEdges] = React.useState({ left: false, right: false });
+  React.useEffect(() => {
+    const list = listRef.current;
+    if (!list) return;
+    const update = () => {
+      const max = list.scrollWidth - list.clientWidth;
+      setEdges({ left: list.scrollLeft > 1, right: max - list.scrollLeft > 1 });
+    };
+    update();
+    // El degradado del indicador usa el fondo real del contenedor (página o tarjeta).
+    let node: HTMLElement | null = list.parentElement?.parentElement ?? null;
+    while (node) {
+      const bg = getComputedStyle(node).backgroundColor;
+      if (bg && bg !== "transparent" && !/rgba(.*,s*0)$/.test(bg)) {
+        list.parentElement?.style.setProperty("--tabs-bg", bg);
+        break;
+      }
+      node = node.parentElement;
+    }
+    list.addEventListener("scroll", update, { passive: true });
+    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(update);
+    observer?.observe(list);
+    return () => {
+      list.removeEventListener("scroll", update);
+      observer?.disconnect();
+    };
+  }, [items.length]);
   return (
+    <div className="relative min-w-0">
+      {edges.left ? (
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-y-0 left-0 z-10 flex w-10 items-center justify-start bg-[linear-gradient(to_right,var(--tabs-bg,var(--color-canvas))_55%,transparent)] pb-px"
+        >
+          <ChevronLeft className="h-4 w-4 text-ink-muted" strokeWidth={2} />
+        </span>
+      ) : null}
+      {edges.right ? (
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-y-0 right-0 z-10 flex w-10 items-center justify-end bg-[linear-gradient(to_left,var(--tabs-bg,var(--color-canvas))_55%,transparent)] pb-px"
+        >
+          <ChevronRight className="h-4 w-4 text-ink-muted" strokeWidth={2} />
+        </span>
+      ) : null}
     <div
       ref={listRef}
       role="tablist"
       aria-label={label}
       onKeyDown={onKeyDown}
+      data-overflow={edges.right ? "end" : edges.left ? "start" : undefined}
       className="m-tabs flex max-w-full gap-1 overflow-x-auto border-b border-line-subtle [scrollbar-width:none]"
     >
       {items.map((item, index) => {
@@ -997,6 +1044,7 @@ export function ViewTabs<T extends string>({
           </button>
         );
       })}
+    </div>
     </div>
   );
 }

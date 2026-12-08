@@ -14,7 +14,7 @@ import { supabase } from "@/lib/supabase";
 /* ------------------------------------------------------------------ */
 
 export type CoverageType = "maintenance" | "warranty";
-export type CoverageOrigin = "maintenance_contract" | "manual";
+export type CoverageOrigin = "maintenance_contract" | "manual" | "project_activation";
 /** Origen de un elemento cubierto. «project» (224): automatización derivada de un proyecto cubierto. */
 export type CoverageItemOrigin = CoverageOrigin | "project";
 export type CoverageStatus = "scheduled" | "active" | "paused" | "expired" | "cancelled" | "completed";
@@ -36,6 +36,7 @@ export const COVERAGE_TYPE_LABEL: Record<CoverageType, string> = {
 export const ORIGIN_LABEL: Record<CoverageOrigin, string> = {
   maintenance_contract: "Contrato de mantenimiento",
   manual: "Registro manual",
+  project_activation: "Activación del servicio",
 };
 
 export const STATUS_LABEL: Record<CoverageStatus, string> = {

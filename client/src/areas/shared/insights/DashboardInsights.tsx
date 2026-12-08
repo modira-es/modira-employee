@@ -241,32 +241,41 @@ export function ReceivablesAging({ invoices, onOpen }: { invoices: InsightInvoic
    2. FACTURADO FRENTE A COBRADO (últimos 6 meses)
    ============================================================ */
 
+/**
+ * Facturado y cobrado de los últimos 6 meses (en euros). Cuenta los cobros de facturas de
+ * proyecto (`invoice_id`); las cuotas de mantenimiento y hosting tienen sus propias facturas.
+ * `payments.amount` viene en céntimos (Stripe).
+ */
+export function billedVsCollectedMonths(invoices: InsightInvoice[], payments: InsightPayment[], now: Date = new Date()) {
+  const list = Array.from({ length: 6 }, (_, i) => {
+    const d = new Date(now.getFullYear(), now.getMonth() - (5 - i), 1);
+    return { key: `${d.getFullYear()}-${d.getMonth()}`, label: monthFmt.format(d).replace(".", ""), year: d.getFullYear(), billed: 0, collected: 0 };
+  });
+  const find = (iso?: string | null) => {
+    if (!iso) return null;
+    const d = new Date(iso);
+    return list.find((m) => m.key === `${d.getFullYear()}-${d.getMonth()}`) ?? null;
+  };
+  for (const inv of invoices) {
+    const st = norm(inv.estado);
+    if (st === "borrador" || st === "cancelada") continue;
+    const m = find(inv.fecha_emision ?? inv.created_at);
+    if (m) m.billed += invoiceAmount(inv);
+  }
+  for (const p of payments) {
+    if (!["succeeded", "paid", "pagado", "pagada"].includes(norm(p.status))) continue;
+    // Solo cobros de las facturas que se cuentan arriba (los de mantenimiento y hosting
+    // tienen sus propias facturas M/H). payments.amount está en céntimos (Stripe).
+    if (!p.invoice_id) continue;
+    const m = find(p.paid_at ?? p.created_at);
+    if (m) m.collected += num(p.amount) / 100;
+  }
+  return list;
+}
+
 export function BilledVsCollected({ invoices, payments }: { invoices: InsightInvoice[]; payments: InsightPayment[] }) {
   const [table, setTable] = useState(false);
-  const months = useMemo(() => {
-    const now = new Date();
-    const list = Array.from({ length: 6 }, (_, i) => {
-      const d = new Date(now.getFullYear(), now.getMonth() - (5 - i), 1);
-      return { key: `${d.getFullYear()}-${d.getMonth()}`, label: monthFmt.format(d).replace(".", ""), year: d.getFullYear(), billed: 0, collected: 0 };
-    });
-    const find = (iso?: string | null) => {
-      if (!iso) return null;
-      const d = new Date(iso);
-      return list.find((m) => m.key === `${d.getFullYear()}-${d.getMonth()}`) ?? null;
-    };
-    for (const inv of invoices) {
-      const st = norm(inv.estado);
-      if (st === "borrador" || st === "cancelada") continue;
-      const m = find(inv.fecha_emision ?? inv.created_at);
-      if (m) m.billed += invoiceAmount(inv);
-    }
-    for (const p of payments) {
-      if (!["succeeded", "paid", "pagado", "pagada"].includes(norm(p.status))) continue;
-      const m = find(p.paid_at ?? p.created_at);
-      if (m) m.collected += num(p.amount);
-    }
-    return list;
-  }, [invoices, payments]);
+  const months = useMemo(() => billedVsCollectedMonths(invoices, payments), [invoices, payments]);
   const max = Math.max(1, ...months.flatMap((m) => [m.billed, m.collected]));
   const totalBilled = months.reduce((s, m) => s + m.billed, 0);
   const totalCollected = months.reduce((s, m) => s + m.collected, 0);
@@ -425,7 +434,7 @@ export function QuotationFunnel({ quotations, onOpen }: { quotations: InsightQuo
           <dl className="mb-4 grid grid-cols-3 gap-3">
             <div><dt className="m-label text-ink-muted">Aceptación</dt><dd className="m-num-lg mt-1 text-ink">{d.rate === null ? "—" : pct.format(d.rate)}</dd></div>
             <div><dt className="m-label text-ink-muted">Importe medio</dt><dd className="m-num-lg mt-1 text-ink">{euro.format(d.avgTicket)}</dd></div>
-            <div><dt className="m-label text-ink-muted">Días a decisión</dt><dd className="m-num-lg mt-1 text-ink">{d.avgDecision === null ? "—" : Math.round(d.avgDecision)}</dd></div>
+            <div><dt className="m-label text-ink-muted">Días a decisión</dt><dd className="m-num-lg mt-1 text-ink">{d.avgDecision === null ? "—" : d.avgDecision < 0.5 ? "< 1" : Math.round(d.avgDecision)}</dd></div>
           </dl>
           <ul className="grid gap-2.5" aria-label="Importe de presupuestos por estado">
             {d.rows.map((r, i) => (

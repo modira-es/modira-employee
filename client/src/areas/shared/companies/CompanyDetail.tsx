@@ -13,6 +13,20 @@ import { CompanyServiceTrace } from "../service-trace/ServiceTracePanel";
 import CompanyHostingCard from "../hosting/CompanyHostingCard";
 import { EmptyState, ErrorBox, PageHeader, PageLoading, PageShell, Section, StatusBadge, SummaryCard, TableShell, formatDate, formatMoney, normalize, paymentAmount, textValue } from "./CompaniesUI";
 
+/** Nombres legibles de los códigos ISO guardados en la empresa. */
+function isoName(code: unknown, type: "language" | "region" | "currency"): string {
+  const value = typeof code === "string" ? code.trim() : "";
+  if (!value) return "—";
+  try {
+    const name = new Intl.DisplayNames(["es"], { type }).of(type === "language" ? value.toLowerCase() : value.toUpperCase());
+    if (name && name.toLowerCase() !== value.toLowerCase()) return name.charAt(0).toUpperCase() + name.slice(1);
+  } catch { /* código no válido: se muestra tal cual */ }
+  return value;
+}
+const languageName = (code: unknown) => isoName(code, "language");
+const countryName = (code: unknown) => isoName(code, "region");
+const currencyName = (code: unknown) => isoName(code, "currency");
+
 type DetailTab = "fiscal" | "users" | "clients" | "projects" | "service" | "quotations" | "billing" | "tickets" | "maintenance" | "changes" | "audits" | "activity" | "notifications";
 
 export default function CompanyDetail({ companyId, basePath = "/employee/companies" }: { companyId: string; basePath?: string }) {
@@ -144,12 +158,12 @@ const [resolving,setResolving]=useState<string|null>(null);
             {label:"Sector",value:textValue(company.industry)},
             {label:"Empleados",value:textValue(company.employees)},
             {label:"Zona horaria",value:textValue(company.timezone)},
-            {label:"Idioma",value:textValue(company.language)},
-            {label:"Moneda",value:textValue(company.currency)},
+            {label:"Idioma",value:languageName(company.language)},
+            {label:"Moneda",value:currencyName(company.currency)},
             {label:"Plan",value:textValue(company.subscription_plan)},
             {label:"Estado de suscripción",value:<StatusBadge value={company.subscription_status}/>},
             {label:"Fin de prueba",value:formatDate(company.trial_ends_at)},
-            {label:"Stripe customer",value:mono(company.stripe_customer_id)},
+            {label:"Cliente en Stripe",value:mono(company.stripe_customer_id)},
             {label:"Creada",value:formatDate(company.created_at,true)},
             {label:"Última actualización",value:formatDate(company.updated_at,true)},
           ]}/>
@@ -163,13 +177,13 @@ const [resolving,setResolving]=useState<string|null>(null);
             {label:"Código postal",value:textValue(company.postal_code)},
             {label:"Ciudad",value:textValue(company.city)},
             {label:"Provincia",value:textValue(company.province)},
-            {label:"País",value:textValue(company.country)},
+            {label:"País",value:countryName(company.country)},
             {label:"Estado fiscal",value:fiscalComplete?<StatusBadge value="activo"/>:<StatusBadge value="pendiente"/>},
           ]}/>
         </Panel>
         <Panel title="Datos técnicos y trazabilidad">
           <DescriptionList columns={1} items={[
-            {label:"Company ID",value:mono(company.id)},
+            {label:"ID interno",value:mono(company.id)},
             {label:"Creado por",value:mono(company.created_by)},
             {label:"Actualizado por",value:mono(company.updated_by)},
             {label:"Logo",value:company.logo_url?<a href={company.logo_url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-brand-ink hover:underline">Abrir logo<ExternalLink className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true"/></a>:"—"},

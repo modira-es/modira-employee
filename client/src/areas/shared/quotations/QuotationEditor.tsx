@@ -1,4 +1,5 @@
 
+import { formatPercent } from "@/areas/shared/analytics/analyticsMath";
 import { useId, useMemo, type Dispatch, type SetStateAction } from "react";
 import { Button } from "@/components/ui/button";
 import { Check, Loader2, Plus, Send, Trash2, Upload, X } from "lucide-react";
@@ -66,9 +67,9 @@ export default function QuotationEditor({
 
   const totals=<TotalsBlock total={<TotalRow label="Importe a pagar" value={money(fiscal.importeAPagar)} emphasized/>}>
     <TotalRow label="Base imponible" value={money(fiscal.subtotal)}/>
-    <TotalRow label={`IVA (${fiscal.ivaRate.toFixed(2)}%)`} value={money(fiscal.ivaImporte)}/>
+    <TotalRow label={`IVA (${formatPercent(fiscal.ivaRate, 2)})`} value={money(fiscal.ivaImporte)}/>
     <TotalRow label="Total bruto" value={money(fiscal.total)} strong/>
-    {form.irpf_aplicado&&<TotalRow label={`IRPF (${fiscal.irpfRate.toFixed(2)}%)`} value={`− ${money(fiscal.irpfImporte)}`}/>}
+    {form.irpf_aplicado&&<TotalRow label={`IRPF (${formatPercent(fiscal.irpfRate, 2)})`} value={`− ${money(fiscal.irpfImporte)}`}/>}
   </TotalsBlock>;
   const id=(name:string)=>`${idBase}-${name}`;
 
