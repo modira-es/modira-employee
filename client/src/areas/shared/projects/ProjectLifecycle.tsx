@@ -45,6 +45,8 @@ import {
   HOSTING_TIERS,
   HOSTING_TIER_LABELS,
   approvalMethodLabel,
+  DELIVERY_MAX_PAUSES,
+  deliveryPauseCount,
   hostingChangesLeftToday,
   hostingStatusLabel,
   hostingTierLabel,
@@ -230,6 +232,7 @@ export default function ProjectLifecycle({
 
   const today = madridToday();
   const openCycle = cycles.find((cycle) => cycle.status === "pending" || cycle.status === "paused") ?? null;
+  const pausesUsed = openCycle ? deliveryPauseCount(cycles, openCycle.delivery_number) : 0;
   const openIncidents = incidents.filter((incident) => incident.estado !== "cerrado");
   const remaining = openCycle ? remainingReviewDays(openCycle, holidays, today) : null;
   const changesLeft = hostingChangesLeftToday(changes, today);
@@ -470,8 +473,13 @@ export default function ProjectLifecycle({
             </p>
             <p className="mt-1.5 text-[13px] leading-5 text-ink-2">
               {openCycle.status === "paused"
-                ? `Plazo en pausa desde ${formatDateTime(openCycle.paused_at)}. Al resolver las incidencias quedarán ${remaining ?? "—"} días hábiles (mínimo 5).`
+                ? `Plazo en pausa desde ${formatDateTime(openCycle.paused_at)}. Si resolvemos alguna incidencia, el cliente tendrá ${Math.max(remaining ?? 0, 5)} días hábiles para revisar lo corregido; si las retira todas él, seguirá con los ${remaining ?? "—"} que le quedaban.`
                 : `Fecha límite: ${formatDate(openCycle.deadline_on)} a las 23:59 · ${remaining ?? "—"} ${remaining === 1 ? "día hábil" : "días hábiles"} contando hoy. Si el cliente no responde, se acepta automáticamente.`}
+            </p>
+            <p className="mt-1 text-[12px] leading-5 text-ink-muted">
+              {pausesUsed >= DELIVERY_MAX_PAUSES
+                ? `Pausas del plazo: ${pausesUsed} de ${DELIVERY_MAX_PAUSES}. Las nuevas incidencias ya no pausan el plazo; mientras haya una abierta, la entrega no se acepta sola.`
+                : `Pausas del plazo: ${pausesUsed} de ${DELIVERY_MAX_PAUSES}.`}
             </p>
             {openCycle.review_subject && (
               <p className="mt-1.5 whitespace-pre-wrap break-words text-[13px] leading-5 text-ink-2">

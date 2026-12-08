@@ -67,6 +67,14 @@ export interface DeliveryAcceptance {
   decision_reason: string | null;
 }
 
+/** Pausas del plazo de aceptación que admite cada entrega (delivery_max_pauses(), migración 250). */
+export const DELIVERY_MAX_PAUSES = 3;
+
+/** Pausas que ya ha usado una entrega: periodos de esa entrega que llegaron a pausarse. */
+export function deliveryPauseCount(cycles: Pick<DeliveryAcceptance, "delivery_number" | "paused_at">[], deliveryNumber: number) {
+  return cycles.filter((cycle) => cycle.delivery_number === deliveryNumber && cycle.paused_at).length;
+}
+
 export const ACCEPTANCE_STATUS_LABELS: Record<string, string> = {
   pending: "En revisión",
   paused: "En pausa por incidencia",

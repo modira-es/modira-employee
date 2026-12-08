@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
+  DELIVERY_MAX_PAUSES,
   businessDaysBetween,
+  deliveryPauseCount,
   hostingChangesLeftToday,
   hostingTierLabel,
   looksInternalAutomationName,
@@ -57,5 +59,22 @@ describe("aviso de nombre interno de n8n (2.3)", () => {
   });
   it.each(["Facturación mensual", "Recordatorio de citas", "Informe semanal de ventas"])("«%s» es apto para el cliente", (name) => {
     expect(looksInternalAutomationName(name)).toBe(false);
+  });
+});
+
+describe("deliveryPauseCount (250)", () => {
+  const cycles = [
+    { delivery_number: 1, paused_at: "2026-12-01T10:00:00Z" },
+    { delivery_number: 1, paused_at: null },
+    { delivery_number: 1, paused_at: "2026-12-03T10:00:00Z" },
+    { delivery_number: 2, paused_at: "2026-12-05T10:00:00Z" },
+  ];
+  it("cuenta solo los periodos pausados de la misma entrega", () => {
+    expect(deliveryPauseCount(cycles, 1)).toBe(2);
+    expect(deliveryPauseCount(cycles, 2)).toBe(1);
+    expect(deliveryPauseCount(cycles, 3)).toBe(0);
+  });
+  it("el límite coincide con delivery_max_pauses() de la base de datos", () => {
+    expect(DELIVERY_MAX_PAUSES).toBe(3);
   });
 });
