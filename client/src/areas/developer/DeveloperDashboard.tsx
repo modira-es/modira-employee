@@ -911,10 +911,11 @@ export default function DeveloperDashboard() {
         <Panel title="Estado de proyectos" description={`Total de proyectos no completados: ${metrics.nonCompletedProjects.length} · Completados: ${metrics.completedProjects.length}`}>
           <ul className="flex flex-col gap-4">
             {([
-              ["En curso", metrics.statusCounts.active, "bg-brand"],
-              ["Pausados", metrics.statusCounts.paused, "bg-warning-fill"],
-              ["Entregados y en servicio", metrics.statusCounts.delivered, "bg-success-fill"],
-              ["Otros pendientes", metrics.statusCounts.other, "bg-ink-faint"],
+              // Series de gráfico fijas (mismo orden que Dirección), no el primario.
+              ["En curso", metrics.statusCounts.active, "bg-chart-1"],
+              ["Pausados", metrics.statusCounts.paused, "bg-chart-4"],
+              ["Entregados y en servicio", metrics.statusCounts.delivered, "bg-chart-2"],
+              ["Otros pendientes", metrics.statusCounts.other, "bg-chart-3"],
             ] as const).map(([label, value, bar]) => (
               <li key={label}>
                 <div className="flex items-center justify-between text-[13px]">

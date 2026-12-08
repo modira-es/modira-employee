@@ -698,7 +698,7 @@ function CollapsiblePanel({
   children: ReactNode;
 }) {
   return (
-    <details open={defaultOpen} className="group min-w-0 overflow-hidden rounded-[10px] border border-line-subtle bg-surface">
+    <details open={defaultOpen} className="group min-w-0 overflow-hidden rounded-2xl border border-line-subtle bg-surface">
       <summary className="flex cursor-pointer list-none items-center justify-between gap-4 px-5 py-3.5 hover:bg-surface-2 group-open:border-b group-open:border-line-subtle [&::-webkit-details-marker]:hidden">
         <div className="min-w-0">
           <h3 className="m-h3 text-ink">

@@ -354,7 +354,7 @@ function Summary({
 
   return (
     <>
-      <section aria-labelledby="automations-health-heading" className="rounded-[10px] border border-line-subtle bg-surface">
+      <section aria-labelledby="automations-health-heading" className="rounded-2xl border border-line-subtle bg-surface">
         <div className="grid gap-6 p-6 [grid-template-columns:repeat(auto-fit,minmax(min(320px,100%),1fr))]">
           <div className="flex min-w-0 flex-col justify-between gap-5">
             <div>

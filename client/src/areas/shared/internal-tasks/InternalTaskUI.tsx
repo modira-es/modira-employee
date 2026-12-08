@@ -202,7 +202,7 @@ export function TaskBoardColumn({
       onDrop={onDrop}
       // Altura mínima solo en escritorio (columnas lado a lado); apiladas en
       // móvil, una columna vacía ocupa lo justo para seguir siendo destino de arrastre.
-      className="flex min-w-0 flex-col rounded-[10px] border border-line-subtle bg-surface-2 md:min-h-[420px]"
+      className="flex min-w-0 flex-col rounded-2xl border border-line-subtle bg-surface-2 md:min-h-[420px]"
     >
       <header className="flex items-center justify-between gap-2 border-b border-line-subtle px-3 py-2.5">
         <h2 id={headingId} className="m-h3 truncate text-[13px] leading-[18px] text-ink">

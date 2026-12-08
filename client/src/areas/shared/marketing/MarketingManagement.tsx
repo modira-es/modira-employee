@@ -16,7 +16,8 @@ import {
   StatusBadge,
   TableScroll,
   tableClasses,
-  type Tone,
+  FunnelStage,
+  type FunnelStageKey,
 } from "@/components/page";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -62,12 +63,14 @@ const OBJECTIVES: Record<string, string> = {
 const CAMPAIGN_STATUS: Record<string, string> = {
   draft: "Borrador", active: "Activa", paused: "Pausada", completed: "Finalizada", archived: "Archivada",
 };
-const LEAD_STATUS: Record<string, { label: string; tone: Tone }> = {
-  new: { label: "Nuevo", tone: "brand" },
-  contacted: { label: "Contactado", tone: "warning" },
-  qualified: { label: "Cualificado", tone: "success" },
-  disqualified: { label: "Descartado", tone: "neutral" },
-  customer: { label: "Cliente", tone: "success" },
+/* Estado del lead → etapa fija del embudo (los valores de la base no cambian).
+   «Negociación» no tiene estado de lead equivalente. */
+const LEAD_STATUS: Record<string, { label: string; stage: FunnelStageKey }> = {
+  new: { label: "Nuevo", stage: "nuevo" },
+  contacted: { label: "Contactado", stage: "contactado" },
+  qualified: { label: "Cualificado", stage: "propuesta" },
+  disqualified: { label: "Descartado", stage: "perdido" },
+  customer: { label: "Cliente", stage: "ganado" },
 };
 const COST_ROLES: Record<string, string> = {
   additional_campaign_cost: "Coste adicional de la campaña",
@@ -282,8 +285,8 @@ export default function MarketingManagement({ onChanged }: { onChanged: () => vo
           {leads.length > 0 ? (
             <div className="grid gap-2 border-b border-line-subtle px-5 py-4" role="list" aria-label="Embudo de leads por estado">
               {funnel.map((step) => (
-                <div key={step.key} role="listitem" className="grid grid-cols-[110px_minmax(0,1fr)_40px] items-center gap-3 text-xs">
-                  <span className="text-ink-muted">{step.label}</span>
+                <div key={step.key} role="listitem" className="grid grid-cols-[128px_minmax(0,1fr)_40px] items-center gap-3 text-xs">
+                  <span className="min-w-0"><FunnelStage stage={LEAD_STATUS[step.key].stage}>{step.label}</FunnelStage></span>
                   <span className="h-2 overflow-hidden rounded-sm" style={{ background: "var(--m-chart-grid)" }} aria-hidden="true">
                     <span className="block h-full rounded-sm" style={{ width: `${(step.value / funnelMax) * 100}%`, background: "var(--m-chart-1)" }} />
                   </span>
@@ -332,7 +335,7 @@ export default function MarketingManagement({ onChanged }: { onChanged: () => vo
                 </thead>
                 <tbody className={tableClasses.tbody}>
                   {visibleLeads.map((lead) => {
-                    const status = LEAD_STATUS[lead.status] ?? { label: lead.status, tone: "neutral" as const };
+                    const status = LEAD_STATUS[lead.status];
                     return (
                       <tr key={lead.id} className={tableClasses.row}>
                         <td className={tableClasses.td}>
@@ -340,7 +343,7 @@ export default function MarketingManagement({ onChanged }: { onChanged: () => vo
                           <span className={cn(tableClasses.sub, "[overflow-wrap:anywhere]")}>{[lead.email, lead.phone].filter(Boolean).join(" · ")}</span>
                         </td>
                         <td className={cn(tableClasses.td, "text-ink-2")}>{lead.company_name || "—"}</td>
-                        <td className={tableClasses.td}><StatusBadge tone={status.tone}>{status.label}</StatusBadge></td>
+                        <td className={tableClasses.td}>{status ? <FunnelStage stage={status.stage}>{status.label}</FunnelStage> : <StatusBadge tone="neutral">{lead.status}</StatusBadge>}</td>
                         <td className={cn(tableClasses.td, "text-ink-2")}>
                           {{ granted: "Concedido", denied: "Denegado", withdrawn: "Retirado", not_requested: "No solicitado" }[lead.marketing_consent_status ?? ""] ?? "—"}
                         </td>
