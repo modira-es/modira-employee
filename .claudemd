@@ -158,6 +158,14 @@ El acceso de empleados debe alinearse con las RPC/RLS del proyecto Supabase que 
 - Permisos: `marketing.analytics.read` (direction, commercial, developer) para el tráfico; `marketing.attribution.read` para el embudo; `marketing.integrations.read/manage` para el estado y la sincronización.
 - `analyticsMath.ts` (`presetRange`) y `ga4.ts` (`presetPeriods`) deben definir los mismos periodos: los usuarios exactos solo existen para ellos.
 
+## Publicación
+
+- **Producción:** https://team.modira.es desde el 2026-12-08. Vercel despliega la rama `main`: un push a `main` es un despliegue en producción. No hagas push a `main` sin el OK explícito de Adrián.
+- Vercel sirve solo los estáticos de `npx vite build` (`dist/public`). El servidor Express (`server/`) **no** se despliega.
+- `vercel.json` define la reescritura SPA y las cabeceras (CSP limitada a `ddjlsuceyqhhfhuiexat.supabase.co`, `challenges.cloudflare.com` y Google Fonts, HSTS, `X-Robots-Tag: noindex`). Un origen nuevo necesita su entrada en la CSP.
+- Variables en Vercel: `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, `VITE_TURNSTILE_SITE_KEY` (y opcionalmente los logos). Se leen en el build: cambiarlas exige redesplegar. Pega solo el valor, en una línea.
+- El personal necesita MFA (AAL2, migración 228); el enlace de recuperación vuelve a `https://team.modira.es/reset-password`. Pasos y primer acceso: `../docs/qa/publicacion.md`.
+
 ## Validación
 
 1. Ejecutar `npm run check`.
