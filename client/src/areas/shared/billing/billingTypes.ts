@@ -36,7 +36,7 @@ export type Profile = Record<string, any>;
 export const STATUS_LABELS: Record<InvoiceStatus, string> = {
   borrador: "Borrador",
   pendiente: "Pendiente",
-  pagada: "Pagada",
+  pagada: "Cobrada",
   vencida: "Vencida",
   cancelada: "Cancelada",
 };

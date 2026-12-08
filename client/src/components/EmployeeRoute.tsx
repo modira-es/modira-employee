@@ -103,39 +103,8 @@ export default function EmployeeRoute({
       return;
     }
 
-    /**
-     * ----------------------------------------------------------
-     * 3. Comprobar permiso de la ruta
-     * ----------------------------------------------------------
-     *
-     * Si la ruta no requiere un permiso concreto,
-     * basta con ser worker activo.
-     */
-    if (
-      requiredPermission &&
-      !hasPermission(requiredPermission)
-    ) {
-      setLocation("/");
-      return;
-    }
-
-    /**
-     * ----------------------------------------------------------
-     * 4. Comprobar rol de la ruta (si se exige)
-     * ----------------------------------------------------------
-     */
-    if (
-      requiredRole &&
-      !hasRole(requiredRole)
-    ) {
-      setLocation("/");
-      return;
-    }
-
-    if (!meetsAnyOf) {
-      setLocation("/");
-      return;
-    }
+    // 3. Sin permiso para la ruta: NO se redirige. Se muestra «Esta sección no está en
+    //    tus permisos» (más abajo), para que el trabajador sepa por qué no ve el módulo.
   }, [
     user,
     worker,

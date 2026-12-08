@@ -164,3 +164,11 @@ El acceso de empleados debe alinearse con las RPC/RLS del proyecto Supabase que 
 2. Ejecutar `npm run build` al cambiar `App.tsx`, imports, rutas, servidor o configuración.
 3. Comprobar manualmente que un trabajador sin permiso no ve ni puede ejecutar la operación.
 4. Revisar que no se han introducido secretos o dependencias del portal de clientes.
+
+## Notas de la revisión de pantallas (2026-12-08)
+
+- **Nombres sin acceso a la ficha:** Contabilidad no tiene `companies.read` ni `projects.read`, y Soporte no tiene `companies.read`. Para mostrar el nombre usa `withEntityNames` (`client/src/lib/entityNames.ts`, RPC `get_worker_entity_names`, migración 247). No amplíes los permisos para eso.
+- **Ruta sin permiso:** `EmployeeRoute` ya no redirige al inicio. Muestra «Esta sección no está en tus permisos». Solo redirige a `/login` si no hay sesión o el trabajador no está activo.
+- **Tickets:** se muestran con `ticketRef()` (`areas/shared/support/supportTypes.ts`) como «T-00042»; `ticket_number` lo pone la base de datos (248).
+- **Factura pagada:** el valor en la base de datos es `pagada` y en toda la interfaz se lee «Cobrada».
+- La documentación interna vive en la raíz `Modira/docs`, fuera de los repos.

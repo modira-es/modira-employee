@@ -168,7 +168,7 @@ function normalizeStatus(value?: string | null) {
 function statusLabel(value?: string | null) {
   const status = normalizeStatus(value);
 
-  if (status === "pagada") return "Pagada";
+  if (status === "pagada") return "Cobrada";
   if (status === "vencida") return "Vencida";
   if (status === "cancelada") return "Cancelada";
   if (status === "pendiente") return "Pendiente";
@@ -977,7 +977,7 @@ export default function EmployeeFinancials() {
         options={[
           { value: "all", label: "Todos los estados" },
           { value: "pendiente", label: "Pendiente" },
-          { value: "pagada", label: "Pagada" },
+          { value: "pagada", label: "Cobrada" },
           { value: "vencida", label: "Vencida" },
           { value: "cancelada", label: "Cancelada" },
         ]}

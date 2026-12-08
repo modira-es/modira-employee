@@ -48,7 +48,7 @@ export const statusLabel = (value: unknown) => {
     pausado: "Pausado", cancelado: "Cancelado", cancelled: "Cancelada",
     finalizado: "Finalizado", pendiente: "Pendiente", pending: "Pendiente",
     aprobado: "Aprobado", approved: "Aprobada", rechazado: "Rechazado", rejected: "Rechazada",
-    aceptado: "Aceptado", accepted: "Aceptado", pagada: "Pagada", pagado: "Pagado",
+    aceptado: "Aceptado", accepted: "Aceptado", pagada: "Cobrada", pagado: "Pagado",
     vencida: "Vencida", borrador: "Borrador", cerrado: "Cerrado", abierto: "Abierto",
     succeeded: "Pagado", failed: "Fallido", bloqueado: "Bloqueado", blocked: "Bloqueado",
     in_review: "En revisión", trialing: "En prueba", past_due: "Pago atrasado",

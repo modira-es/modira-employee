@@ -22,6 +22,7 @@ import {
   type AttentionItem,
   type Tone,
 } from "@/components/page";
+import { withEntityNames } from "@/lib/entityNames";
 import { formatPercent } from "@/areas/shared/analytics/analyticsMath";
 import { BilledVsCollected, InsightsGrid, ReceivablesAging, TopClients } from "@/areas/shared/insights/DashboardInsights";
 import { Button } from "@/components/ui/button";
@@ -293,7 +294,7 @@ function statusLabel(status: unknown) {
   const normalized = normalize(status);
   const labels: Record<string, string> = {
     pendiente: "Pendiente",
-    pagada: "Pagada",
+    pagada: "Cobrada",
     impagada: "Impagada",
     vencida: "Vencida",
     borrador: "Borrador",
@@ -553,6 +554,16 @@ export default function AccountingDashboard() {
         textField(worker ?? {}, ["display_name"], "Administración") ||
         "Administración";
 
+      // Contabilidad no puede leer empresas: sus nombres llegan por get_worker_entity_names (247).
+      const named = await withEntityNames({
+        companies: (companiesResult.data ?? []) as CompanyRow[],
+        companyIds: [
+          ...((invoicesResult.data ?? []) as Array<{ company_id?: string | null }>).map((r) => r.company_id),
+          ...((paymentsResult.data ?? []) as Array<{ company_id?: string | null }>).map((r) => r.company_id),
+          ...((maintenanceResult.data ?? []) as Array<{ company_id?: string | null }>).map((r) => r.company_id),
+        ],
+      });
+
       setData({
         invoices: (invoicesResult.data ?? []) as InvoiceRow[],
         payments: (paymentsResult.data ?? []) as PaymentRow[],
@@ -560,7 +571,7 @@ export default function AccountingDashboard() {
         quotations: (quotationsResult.data ?? []) as QuotationRow[],
         maintenanceContracts: (maintenanceResult.data ?? []) as MaintenanceContractRow[],
         expenses: (expensesResult.data ?? []) as ExpenseRow[],
-        companies: (companiesResult.data ?? []) as CompanyRow[],
+        companies: named.companies,
         activity: (activityResult.data ?? []) as ActivityRow[],
         workerName,
       });
@@ -844,7 +855,7 @@ export default function AccountingDashboard() {
           tone={invoiceStatusCounts.pending > 0 ? "warning" : "neutral"}
         />
         <StatCard
-          label="Pagadas"
+          label="Cobradas"
           value={number.format(invoiceStatusCounts.paid)}
           hint="Facturas cobradas"
         />

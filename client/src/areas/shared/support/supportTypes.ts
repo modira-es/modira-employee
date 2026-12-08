@@ -3,6 +3,8 @@ export type TicketPriority = "baja" | "normal" | "alta" | "urgente";
 
 export interface SupportTicket {
   id: string;
+  /** 248: número correlativo que pone la base de datos. */
+  ticket_number?: number | null;
   user_id: string;
   company_id: string | null;
   titulo: string;
@@ -146,3 +148,8 @@ export const SUPPORT_PERMISSIONS = {
   update: "support.update",
   delete: "support.delete",
 } as const;
+
+/** Referencia legible de un ticket: «T-00042» (248). Sin número, los 8 primeros caracteres del id. */
+export function ticketRef(ticket: { id: string; ticket_number?: number | null }): string {
+  return ticket.ticket_number ? `T-${String(ticket.ticket_number).padStart(5, "0")}` : `#${String(ticket.id).slice(0, 8)}`;
+}

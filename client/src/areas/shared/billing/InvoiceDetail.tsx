@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { withEntityNames } from "@/lib/entityNames";
 import { Button } from "@/components/ui/button";
 import { useLocation } from "wouter";
 import { Download, ExternalLink, FileCheck2, FileText, Loader2, Pencil, Trash2 } from "lucide-react";
@@ -126,8 +127,14 @@ const [form, setForm] = useState<InvoiceForm>(toForm({
       if (quotationResult.error) throw quotationResult.error;
 
       setInvoice(invoiceResult.data);
-      setCompanies(companyResult.data || []);
-      setProjects(projectResult.data || []);
+      const named = await withEntityNames({
+        companies: (companyResult.data || []) as Company[],
+        companyIds: [invoiceResult.data?.company_id],
+        projects: (projectResult.data || []) as Project[],
+        projectIds: [invoiceResult.data?.project_id],
+      });
+      setCompanies(named.companies);
+      setProjects(named.projects);
       setProfiles(profileResult.data || []);
       setRectifiableInvoices(rectificationResult.data || []);
       setQuotations((quotationResult.data || []) as QuotationOption[]);

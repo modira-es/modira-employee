@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
+import { ticketRef } from "./supportTypes";
+import { withEntityNames } from "@/lib/entityNames";
 import { supabase } from "@/lib/supabase";
 import { useAuth } from "@/contexts/AuthContext";
 import { Button } from "@/components/ui/button";
@@ -149,7 +151,11 @@ function SupportTicketDetail({
         if (requesterResult.error) throw requesterResult.error;
         if (activityResult.error) throw activityResult.error;
 
-        setCompany((companyResult.data || null) as Company | null);
+        const named = await withEntityNames({
+          companies: (companyResult.data ? [companyResult.data] : []) as Company[],
+          companyIds: [current.company_id],
+        });
+        setCompany((named.companies[0] || null) as Company | null);
         setRequester((requesterResult.data || null) as Profile | null);
         setActivity((activityResult.data || []) as ActivityEntry[]);
       } catch (err: any) {
@@ -301,7 +307,7 @@ function SupportTicketDetail({
   const requesterName =
     requester?.nombre || requester?.email || "Usuario no disponible";
   const companyLabel =
-    company?.company_name || (ticket.company_id ? "Empresa vinculada (sin acceso a su ficha)" : "Sin empresa");
+    company?.company_name || (ticket.company_id ? "Empresa vinculada" : "Sin empresa");
   const isClosed = ticket.estado === "cerrado";
   // Las incidencias de entrega se cierran con «Resolver incidencia de entrega» (236).
   const isDeliveryIncident = ticket.category === "delivery_incident";
@@ -511,7 +517,7 @@ function SupportTicketDetail({
                     label: "Referencia",
                     value: (
                       <span className="block max-w-[16ch] truncate font-mono text-xs text-ink-muted" title={ticket.id}>
-                        #{String(ticket.id).slice(0, 8)}
+                        {ticketRef(ticket)}
                       </span>
                     ),
                   },

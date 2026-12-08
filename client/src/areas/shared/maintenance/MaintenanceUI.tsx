@@ -37,7 +37,7 @@ export function companyLabel(c: any) {
 
 /** Etiquetas propias del dominio de mantenimiento; el resto se traduce con el kit. */
 const LABELS: Record<string, string> = {
-  activo: "Activo", pausado: "Pausado", cancelado: "Cancelado", pendiente: "Pendiente", pagada: "Pagada",
+  activo: "Activo", pausado: "Pausado", cancelado: "Cancelado", pendiente: "Pendiente", pagada: "Cobrada",
   enviada: "Enviada", impagada: "Impagada", anulada: "Anulada", rectificada: "Rectificada", borrador: "Borrador",
   submitted: "Pendiente", in_review: "En revisión", clarification_requested: "Esperando información",
   quoted: "Propuesta enviada", accepted: "Aceptada", rejected: "Rechazada", cancelled: "Cancelada",

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { withEntityNames } from "@/lib/entityNames";
 import { useLocation } from "wouter";
 import { supabase } from "@/lib/supabase";
 import { useAuth } from "@/contexts/AuthContext";
@@ -77,11 +78,12 @@ export default function SupportArea({
 
         setTickets((ticketResult.data || []) as SupportTicket[]);
 
-        if (!companyResult.error) {
-          setCompanies((companyResult.data || []) as Company[]);
-        } else {
-          setCompanies([]);
-        }
+        // Soporte no puede leer empresas: sus nombres llegan por get_worker_entity_names (247).
+        const named = await withEntityNames({
+          companies: (companyResult.error ? [] : companyResult.data || []) as Company[],
+          companyIds: ((ticketResult.data || []) as SupportTicket[]).map((t) => t.company_id),
+        });
+        setCompanies(named.companies);
       } catch (err: any) {
         console.error("[Support] List load error:", err);
         setError(

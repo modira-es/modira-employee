@@ -1,4 +1,5 @@
 import { useCallback, useMemo } from "react";
+import { ticketRef } from "./supportTypes";
 import { ChevronRight, Ticket } from "lucide-react";
 import { InfoMini, PriorityBadge, StatusBadge } from "./SupportUI";
 import {
@@ -62,7 +63,7 @@ export default function SupportTicketList({
         if (statusFilter !== "all" && ticket.estado !== statusFilter) return false;
         if (priorityFilter !== "all" && ticket.prioridad !== priorityFilter) return false;
         if (!q) return true;
-        const searchValues = [ticket.titulo, ticket.descripcion, ticket.id, companyName(ticket.company_id)];
+        const searchValues = [ticket.titulo, ticket.descripcion, ticket.id, ticketRef(ticket), companyName(ticket.company_id)];
         return searchValues.some((value) => String(value || "").toLowerCase().includes(q));
       })
       .sort((a, b) => new Date(b.updated_at).getTime() - new Date(a.updated_at).getTime());
@@ -181,7 +182,7 @@ export default function SupportTicketList({
                             <span className="mt-0.5 block text-xs font-medium text-warning">{ticketCategoryLabel(ticket.category)}</span>
                           ) : null}
                           <span className="mt-0.5 block max-w-[16ch] truncate font-mono text-xs text-ink-muted" title={ticket.id}>
-                            #{String(ticket.id).slice(0, 8)}
+                            {ticketRef(ticket)}
                           </span>
                         </td>
                         <td className={`${t.td} text-ink-2`}>{companyName(ticket.company_id)}</td>
@@ -209,7 +210,7 @@ export default function SupportTicketList({
                         {ticket.category && ticket.category !== "general" ? (
                           <p className="text-xs font-medium text-warning">{ticketCategoryLabel(ticket.category)}</p>
                         ) : null}
-                        <p className="max-w-[16ch] truncate font-mono text-xs text-ink-muted" title={ticket.id}>#{String(ticket.id).slice(0, 8)}</p>
+                        <p className="max-w-[16ch] truncate font-mono text-xs text-ink-muted" title={ticket.id}>{ticketRef(ticket)}</p>
                       </div>
                       <StatusBadge status={ticket.estado} />
                     </div>

@@ -71,3 +71,22 @@ describe("Textos de la revisión", () => {
     expect(formatPercent(12.5)).toBe("12,5 %");
   });
 });
+
+// Propuestas 5 y 22 (2026-12-08): número de ticket legible y «Cobrada» en toda la facturación.
+import { ticketRef } from "../client/src/areas/shared/support/supportTypes";
+import { STATUS_LABELS } from "../client/src/areas/shared/billing/billingTypes";
+
+describe("Referencia de ticket", () => {
+  it("usa el número correlativo con cinco cifras", () => {
+    expect(ticketRef({ id: "8f2c1a90-0000-0000-0000-000000000000", ticket_number: 42 })).toBe("T-00042");
+  });
+  it("sin número, cae a los 8 primeros caracteres del id", () => {
+    expect(ticketRef({ id: "8f2c1a90-0000-0000-0000-000000000000", ticket_number: null })).toBe("#8f2c1a90");
+  });
+});
+
+describe("Estado de factura pagada", () => {
+  it("se llama «Cobrada» en el CRM", () => {
+    expect(STATUS_LABELS.pagada).toBe("Cobrada");
+  });
+});
