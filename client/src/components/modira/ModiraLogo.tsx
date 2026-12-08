@@ -37,8 +37,8 @@ export function ModiraSymbol({
 /**
  * Lockup horizontal: símbolo + MODIRA en Highway Gothic Plus 30.
  * Proporciones fijas de la guía: nombre a 0,525·H, separación 0,34·H.
- * - "principal": marino sobre fondo claro (en oscuro pasa a tinta clara).
- * - "inversa": blanco sobre marino.
+ * - "principal": azul #173B8F en claro, tinta clara en oscuro (token logo).
+ * - "inversa": blanco sobre la banda oscura del panel de acceso.
  */
 export function ModiraLogo({
   size = 28,
@@ -52,7 +52,7 @@ export function ModiraLogo({
   className?: string;
 }) {
   const color =
-    variant === "inversa" ? "text-white" : "text-navy dark:text-ink";
+    variant === "inversa" ? "text-white" : "text-logo";
 
   return (
     <span

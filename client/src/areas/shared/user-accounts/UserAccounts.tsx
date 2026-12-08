@@ -406,7 +406,7 @@ export default function UserAccounts() {
                           aria-hidden="true"
                           className={cn(
                             "mt-px flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-full border",
-                            selected ? "border-brand bg-brand text-white" : "border-line-strong bg-surface",
+                            selected ? "border-brand bg-brand text-on-brand" : "border-line-strong bg-surface",
                           )}
                         >
                           {selected ? <Check className="h-3 w-3" strokeWidth={2.5} /> : null}

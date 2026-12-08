@@ -509,7 +509,7 @@ export default function WorkCalendar() {
                           className={cn(
                             "inline-flex h-6 min-w-6 items-center justify-center self-start rounded-full px-1 text-xs tabular-nums",
                             isToday
-                              ? "bg-brand font-semibold text-white"
+                              ? "bg-brand font-semibold text-on-brand"
                               : inMonth(day)
                                 ? "font-medium text-ink"
                                 : "text-ink-faint",

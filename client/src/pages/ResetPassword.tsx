@@ -325,7 +325,7 @@ export default function ResetPassword() {
               onClick={() =>
                 setLocation("/login")
               }
-              className="w-full bg-brand hover:bg-brand-hover/90 text-white font-semibold py-2"
+              className="w-full bg-brand hover:bg-brand-hover text-on-brand font-semibold py-2"
             >
               Volver al login
             </Button>
@@ -513,7 +513,7 @@ export default function ResetPassword() {
             {/* SUBMIT */}
             <Button
               type="submit"
-              className="w-full bg-brand hover:bg-brand-hover/90 text-white font-semibold py-2"
+              className="w-full bg-brand hover:bg-brand-hover text-on-brand font-semibold py-2"
               disabled={
                 loading ||
                 authLoading
