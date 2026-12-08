@@ -63,7 +63,7 @@
 .modira-card {
   background: var(--m-surface);
   border: 1px solid var(--m-line-subtle);
-  border-radius: 10px;
+  border-radius: 18px;
   padding: 24px;
   transition: border-color var(--m-duration-fast) var(--m-ease), box-shadow var(--m-duration-fast) var(--m-ease);
 }
@@ -76,17 +76,18 @@
 }
 
 .modira-section-title {
-  font-size: 24px;
-  line-height: 30px;
+  font-family: var(--font-disp);
+  font-size: 20px;
+  line-height: 1.2;
   font-weight: 600;
-  letter-spacing: -0.015em;
+  letter-spacing: -0.02em;
   color: var(--m-ink);
   margin-bottom: 16px;
 }
 
 /* Antes era un degradado decorativo; la marca no usa degradados */
 .modira-gradient {
-  background: var(--m-navy);
+  background: var(--m-band);
 }
 
 /* =========================================================
@@ -131,23 +132,33 @@ button,
    ESCALA TIPOGRÁFICA DE MODIRA EN LAS PÁGINAS EXISTENTES
    (CSS sin capa: prevalece sobre las utilidades heredadas)
    ========================================================= */
-/* Un único título de página en toda la app de empleados: token `h1`
-   24/30, 600, −0,015 em (TYPOGRAPHY § 3), en todos los anchos. Todas las
+/* Un único título de página en toda la app de empleados, idéntico al del
+   área de cliente: H1 Schibsted Grotesk 32 (28 en móvil), 700. Todas las
    pestañas lo heredan, incluso las que aún declaran utilidades propias. */
 [data-app="employee"] .m-shell-main h1,
 .m-page-title {
-  font-size: 24px;
-  line-height: 30px;
-  font-weight: 600;
-  letter-spacing: -0.015em;
+  font-family: var(--font-disp);
+  font-size: 28px;
+  line-height: 1.08;
+  font-weight: 700;
+  letter-spacing: -0.03em;
   color: var(--m-ink);
-  text-wrap: pretty;
+  text-wrap: balance;
+}
+@media (min-width: 768px) {
+  [data-app="employee"] .m-shell-main h1,
+  .m-page-title { font-size: 32px; }
+}
+[data-app="employee"] .m-shell-main h2 {
+  font-family: var(--font-disp);
+  letter-spacing: -0.02em;
 }
 /* Los h1 de estados (sin acceso, vacío) son títulos de bloque, no de página */
 [data-app="employee"] .m-shell-main h1.m-h3 {
   font-size: 16px;
   line-height: 22px;
-  letter-spacing: -0.005em;
+  font-weight: 600;
+  letter-spacing: -0.01em;
 }
 [data-app="client"] .m-shell-main h1 {
   font-size: 24px;
@@ -194,7 +205,7 @@ button,
    Desplegables, modales y avisos (portales fuera de .m-shell-main)
    conservan shadow.md / shadow.lg. modira-theme.css no se toca: es
    compartido con modira-client. */
-:root { --m-shadow-hover: 0 1px 2px rgba(12, 24, 46, 0.06), 0 1px 3px rgba(12, 24, 46, 0.04); }
+:root { --m-shadow-hover: 0 1px 2px rgba(15, 18, 22, 0.06), 0 1px 3px rgba(15, 18, 22, 0.04); }
 :root.dark { --m-shadow-hover: 0 1px 2px rgba(0, 0, 0, 0.30); }
 [data-app="employee"] .m-shell-main {
   --m-shadow-sm: 0 0 #0000;
@@ -234,17 +245,17 @@ button,
   select
 ):not([data-size="sm"]):not([data-bare]) {
   height: 36px;
-  border-radius: 6px;
+  border-radius: 10px;
   font-size: 13px;
   line-height: 18px;
 }
 [data-app="employee"] .m-shell-main :is(input, select)[data-size="sm"] {
   height: 32px;
-  border-radius: 6px;
+  border-radius: 10px;
   font-size: 12px;
 }
 [data-app="employee"] .m-shell-main textarea:not([data-bare]) {
-  border-radius: 6px;
+  border-radius: 10px;
   font-size: 13px;
   line-height: 20px;
 }
@@ -253,24 +264,20 @@ button,
   accent-color: var(--m-brand);
 }
 
-/* Cabeceras de tabla: estilo `label` de la marca */
+/* Cabeceras de tabla: etiqueta mono de la identidad (igual que el portal) */
 .m-shell-main thead th {
-  font-size: 12px;
+  font-family: var(--font-mono-ui);
+  font-size: 11px;
   line-height: 16px;
-  font-weight: 600;
-  letter-spacing: 0.04em;
+  font-weight: 500;
+  letter-spacing: 0.09em;
   text-transform: uppercase;
   color: var(--m-ink-muted);
 }
 
-/* Contenedores con borde y superficie sin radio: tarjeta de 10px */
+/* Contenedores con borde y superficie sin radio: tarjeta de 18 px */
 .m-shell-main :is(div, section, article, aside, form, li)[class~="border"][class~="bg-surface"]:not([class*="rounded"]) {
-  border-radius: 10px;
-}
-
-/* La barra lateral marino se separa del lienzo también en oscuro */
-:root.dark [data-app="employee"] aside[aria-label="Barra lateral"] {
-  box-shadow: inset -1px 0 0 var(--m-navy-line);
+  border-radius: 18px;
 }
 
 /* =========================================================
