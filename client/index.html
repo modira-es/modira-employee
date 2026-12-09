@@ -4,8 +4,8 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="color-scheme" content="light dark" />
-    <meta name="theme-color" content="#F4F6FA" media="(prefers-color-scheme: light)" />
-    <meta name="theme-color" content="#0A111D" media="(prefers-color-scheme: dark)" />
+    <meta name="theme-color" content="#F5F4F0" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#0A0C0F" media="(prefers-color-scheme: dark)" />
     <!-- Tema antes del primer pintado: evita el destello claro/oscuro al cargar -->
     <script src="/theme-init.js"></script>
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
@@ -16,7 +16,8 @@
     <meta name="robots" content="noindex, nofollow" />
     <meta name="language" content="es" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-    <link rel="alternate icon" type="image/png" href="/Images/logo-modira-azul.png" />
+    <link rel="alternate icon" type="image/png" sizes="32x32" href="/favicon-32.png" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     
     <!-- Open Graph Meta Tags -->
     <meta property="og:type" content="website" />
@@ -33,10 +34,9 @@
     <meta name="twitter:description" content="Automatiza tus procesos empresariales y recupera 10-30 horas semanales." />
     <meta name="twitter:image" content="/Images/hero-automation.png" />
     
-    <!-- Fonts -->
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700&display=swap" rel="stylesheet" />
+    <!-- Fuentes autoalojadas (Inter Tight, Schibsted Grotesk, JetBrains Mono): sin terceros -->
+    <link rel="preload" href="/Fonts/inter-tight.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="/Fonts/schibsted-grotesk.woff2" as="font" type="font/woff2" crossorigin />
     
     <!-- Schema.org Structured Data -->
     <script type="application/ld+json">

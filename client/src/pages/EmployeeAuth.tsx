@@ -603,7 +603,7 @@ export default function EmployeeAuth() {
 
               <Button
                 type="submit"
-                className="w-full bg-brand hover:bg-brand-hover/90 text-white font-semibold py-2"
+                className="w-full bg-brand hover:bg-brand-hover text-on-brand font-semibold py-2"
                 disabled={isBusy}
               >
                 {isBusy
@@ -683,7 +683,7 @@ export default function EmployeeAuth() {
 
               <Button
                 type="submit"
-                className="w-full bg-brand hover:bg-brand-hover/90 text-white font-semibold py-2"
+                className="w-full bg-brand hover:bg-brand-hover text-on-brand font-semibold py-2"
                 disabled={isBusy}
               >
                 {isBusy
@@ -801,7 +801,7 @@ export default function EmployeeAuth() {
 
               <Button
                 type="submit"
-                className="w-full bg-brand hover:bg-brand-hover/90 text-white font-semibold py-2"
+                className="w-full bg-brand hover:bg-brand-hover text-on-brand font-semibold py-2"
                 disabled={
                   isBusy ||
                   !legalAccepted.terms ||

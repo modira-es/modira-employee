@@ -301,12 +301,12 @@ export default function EmployeeSidebar({
         <Link
           href="/"
           aria-label="Modira · Inicio"
-          className="rounded-md text-white"
+          className="rounded-md text-logo"
         >
           {isCollapsed ? (
             <ModiraSymbol size={24} />
           ) : (
-            <ModiraLogo size={26} variant="inversa" />
+            <ModiraLogo size={26} />
           )}
         </Link>
         {isMobile ? (
@@ -314,7 +314,7 @@ export default function EmployeeSidebar({
             type="button"
             onClick={onCloseMobile}
             aria-label="Cerrar menú de navegación"
-            className="inline-flex h-11 w-11 items-center justify-center rounded-md text-on-navy-3 hover:bg-white/[0.06] hover:text-white"
+            className="inline-flex h-11 w-11 items-center justify-center rounded-md text-ink-muted hover:bg-nav-hover hover:text-ink"
           >
             <X className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" />
           </button>
@@ -324,7 +324,7 @@ export default function EmployeeSidebar({
       <nav
         aria-label="Navegación principal"
         className={cn(
-          "min-h-0 flex-1 overflow-y-auto pb-4 pt-2 [scrollbar-color:var(--m-navy-line)_transparent]",
+          "min-h-0 flex-1 overflow-y-auto pb-4 pt-2 [scrollbar-color:var(--m-line)_transparent]",
           isCollapsed ? "px-3.5" : "px-3",
         )}
       >
@@ -332,9 +332,9 @@ export default function EmployeeSidebar({
           {menuGroups.map((group) => (
             <section key={group.title} aria-label={group.title}>
               {isCollapsed ? (
-                <div className="mx-auto mb-1.5 h-px w-6 bg-navy-line" aria-hidden="true" />
+                <div className="mx-auto mb-1.5 h-px w-6 bg-line" aria-hidden="true" />
               ) : (
-                <p className="m-overline px-2 pb-1.5 pt-1 text-on-navy-4">{group.title}</p>
+                <p className="m-overline px-2 pb-1.5 pt-1 text-ink-muted">{group.title}</p>
               )}
               <ul className="flex flex-col gap-0.5">
                 {group.items.map((item) => {
@@ -351,16 +351,10 @@ export default function EmployeeSidebar({
                         isMobile ? "h-11" : "h-9",
                         isCollapsed ? "w-9 justify-center" : "gap-2.5 px-2",
                         active
-                          ? "bg-navy-2 font-semibold text-white"
-                          : "text-on-navy-3 hover:bg-white/[0.06] hover:text-white",
+                          ? "bg-nav-active font-semibold text-brand-ink"
+                          : "text-ink-2 hover:bg-nav-hover hover:text-ink",
                       )}
                     >
-                      {active && !isCollapsed ? (
-                        <span
-                          aria-hidden="true"
-                          className="absolute -left-3 top-2 bottom-2 w-[3px] rounded-r-sm bg-focus"
-                        />
-                      ) : null}
                       <Icon className="h-5 w-5 shrink-0" strokeWidth={1.75} aria-hidden="true" />
                       {isCollapsed ? null : <span className="truncate">{item.label}</span>}
                     </Link>
@@ -386,19 +380,19 @@ export default function EmployeeSidebar({
 
       <div
         className={cn(
-          "shrink-0 border-t border-navy-line",
+          "shrink-0 border-t border-line-subtle",
           isCollapsed ? "px-0 py-3" : "px-3 py-2.5",
         )}
       >
         {isMobile ? (
           <div className="mb-2.5 flex items-center justify-between gap-2 px-1">
-            <span className="text-xs font-semibold text-on-navy-3">Tema</span>
-            <ThemeSegmented tone="navy" showLabels />
+            <span className="text-xs font-semibold text-ink-muted">Tema</span>
+            <ThemeSegmented showLabels />
           </div>
         ) : null}
         <div className={cn("flex items-center", isCollapsed ? "flex-col gap-2" : "gap-2.5 px-1")}>
           <span
-            className="inline-flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-full bg-navy-2 text-xs font-semibold text-white"
+            className="inline-flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-full bg-brand text-xs font-semibold text-on-brand"
             aria-hidden="true"
             title={user?.email ?? undefined}
           >
@@ -406,10 +400,10 @@ export default function EmployeeSidebar({
           </span>
           {isCollapsed ? null : (
             <div className="min-w-0 flex-1">
-              <p className="truncate text-[13px] font-semibold leading-[18px] text-white">
+              <p className="truncate text-[13px] font-semibold leading-[18px] text-ink">
                 {roleLabel}
               </p>
-              <p className="truncate text-xs text-on-navy-3" title={user?.email ?? undefined}>
+              <p className="truncate text-xs text-ink-muted" title={user?.email ?? undefined}>
                 {user?.email ?? "Sesión de trabajador"}
               </p>
             </div>
@@ -420,7 +414,7 @@ export default function EmployeeSidebar({
             aria-label="Cerrar sesión"
             title="Cerrar sesión"
             className={cn(
-              "inline-flex shrink-0 items-center justify-center rounded-md text-on-navy-3 hover:bg-white/[0.06] hover:text-white",
+              "inline-flex shrink-0 items-center justify-center rounded-md text-ink-muted hover:bg-nav-hover hover:text-ink",
               isMobile ? "h-11 w-11" : "h-9 w-9",
             )}
           >
@@ -436,7 +430,7 @@ export default function EmployeeSidebar({
       {/* Escritorio y tablet: parte del armazón */}
       <div
         className={cn(
-          "hidden shrink-0 bg-navy md:block",
+          "hidden shrink-0 border-r border-line-subtle bg-band md:block",
           collapsed ? "w-16" : "w-[248px]",
         )}
       >
@@ -457,7 +451,7 @@ export default function EmployeeSidebar({
             role="dialog"
             aria-modal="true"
             aria-label="Menú de navegación"
-            className="fixed inset-y-0 left-0 z-[1050] w-[288px] max-w-[86vw] bg-navy shadow-xl animate-in slide-in-from-left duration-200"
+            className="fixed inset-y-0 left-0 z-[1050] w-[288px] max-w-[86vw] bg-band shadow-xl animate-in slide-in-from-left duration-200"
           >
             {renderContent(false, true)}
           </aside>

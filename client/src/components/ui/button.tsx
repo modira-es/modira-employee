@@ -10,7 +10,7 @@ const buttonVariants = cva(
     variants: {
       variant: {
         default:
-          "bg-brand text-white hover:bg-brand-hover active:bg-brand-active",
+          "bg-brand text-on-brand hover:bg-brand-hover active:bg-brand-active",
         destructive:
           "bg-danger-fill text-white hover:bg-danger-fill-hover active:bg-danger-fill-hover",
         destructiveSoft:

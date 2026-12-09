@@ -1307,7 +1307,7 @@ export function ReviewCard({ review, actions }: { review: HrReview; actions?: Re
     { label: "Objetivos", value: review.goals },
   ];
   return (
-    <article className="min-w-0 rounded-[10px] border border-line-subtle bg-surface">
+    <article className="min-w-0 rounded-2xl border border-line-subtle bg-surface">
       <header className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2 border-b border-line-subtle px-5 py-3.5">
         <div className="min-w-0">
           <h3 className="m-h3 break-words text-ink">{review.period_label}</h3>

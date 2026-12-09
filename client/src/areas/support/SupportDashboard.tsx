@@ -499,7 +499,7 @@ export default function SupportDashboard() {
                         <span className="text-[13px] font-medium tabular-nums text-ink">{count}</span>
                       </div>
                       <div className="h-2 overflow-hidden rounded-sm bg-surface-3" aria-hidden="true">
-                        <div className="h-full rounded-sm bg-brand" style={{ width: `${percentage}%` }} />
+                        <div className="h-full rounded-sm bg-chart-1" style={{ width: `${percentage}%` }} />
                       </div>
                       <p className="mt-1 text-xs tabular-nums text-ink-muted">{percentage}% del total</p>
                     </li>

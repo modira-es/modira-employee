@@ -387,7 +387,7 @@ function AIConversationList({
 
       {error && <InlineAlert>{error}</InlineAlert>}
 
-      <StatGrid label="Resumen de conversaciones IA" className="[grid-template-columns:repeat(auto-fit,minmax(min(160px,100%),1fr))]">
+      <StatGrid label="Resumen de conversaciones IA">
         <StatCard label="Conversaciones" value={formatInteger(metrics.total)} />
         <StatCard label="Mensajes" value={formatInteger(metrics.totalMessages)} />
         <StatCard label="Últimos 7 días" value={formatInteger(metrics.activeLast7Days)} />
@@ -586,7 +586,7 @@ function AIOperationalPanel({ panelData }: { panelData: AIPanelData }) {
         </p>
       </div>
 
-      <StatGrid label="Resumen de consumo de Modira AI" className="[grid-template-columns:repeat(auto-fit,minmax(min(160px,100%),1fr))]">
+      <StatGrid label="Resumen de consumo de Modira AI">
         <StatCard label="Tokens totales" value={formatInteger(Number(summary.total_actual_input_tokens || 0) + Number(summary.total_actual_output_tokens || 0))} />
         <StatCard label="Input total" value={formatInteger(Number(summary.total_actual_input_tokens || 0))} />
         <StatCard label="Output total" value={formatInteger(Number(summary.total_actual_output_tokens || 0))} />
@@ -698,7 +698,7 @@ function CollapsiblePanel({
   children: ReactNode;
 }) {
   return (
-    <details open={defaultOpen} className="group min-w-0 overflow-hidden rounded-[10px] border border-line-subtle bg-surface">
+    <details open={defaultOpen} className="group min-w-0 overflow-hidden rounded-2xl border border-line-subtle bg-surface">
       <summary className="flex cursor-pointer list-none items-center justify-between gap-4 px-5 py-3.5 hover:bg-surface-2 group-open:border-b group-open:border-line-subtle [&::-webkit-details-marker]:hidden">
         <div className="min-w-0">
           <h3 className="m-h3 text-ink">
@@ -823,7 +823,7 @@ function AIConversationDetail({
 
       {error && <InlineAlert>{error}</InlineAlert>}
 
-      <StatGrid label="Resumen de la conversación" className="[grid-template-columns:repeat(auto-fit,minmax(min(140px,100%),1fr))]">
+      <StatGrid label="Resumen de la conversación">
         <StatCard label="Mensajes" value={formatInteger(messages.length)} />
         <StatCard label="Usuario" value={formatInteger(userMessages)} />
         <StatCard label="IA" value={formatInteger(assistantMessages)} />

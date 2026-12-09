@@ -36,8 +36,8 @@ const Toaster = ({ ...props }: ToasterProps) => {
           "--warning-text": "var(--m-warning)",
           "--warning-border": "var(--m-warning-line)",
           "--info-bg": "var(--m-elevated)",
-          "--info-text": "var(--m-brand-ink)",
-          "--info-border": "var(--m-brand-line)",
+          "--info-text": "var(--m-success)",
+          "--info-border": "var(--m-success-line)",
           zIndex: 1080,
         } as React.CSSProperties
       }

@@ -3,6 +3,7 @@ import { Link } from "wouter";
 import {
   AlertTriangle,
   ArrowLeft,
+  Check,
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
@@ -66,7 +67,7 @@ const TONE_TEXT: Record<Tone, string> = {
 
 const TONE_SOFT: Record<Tone, string> = {
   neutral: "bg-surface-2 text-ink-2 border-line-subtle",
-  brand: "bg-brand-soft text-brand-ink border-brand-line",
+  brand: "bg-success-bg text-success border-success-line", // aviso informativo: azul de estado fijo, no el primario
   success: "bg-success-bg text-success border-success-line",
   warning: "bg-warning-bg text-warning border-warning-line",
   danger: "bg-danger-bg text-danger border-danger-line",
@@ -75,14 +76,28 @@ const TONE_SOFT: Record<Tone, string> = {
 };
 
 const TONE_DOT: Record<Tone, string> = {
-  neutral: "bg-ink-faint",
+  neutral: "bg-sched-dot",
   brand: "bg-brand",
-  success: "bg-success-fill",
-  warning: "bg-warning-fill",
-  danger: "bg-danger-fill",
+  success: "bg-success-dot",
+  warning: "bg-warning-dot",
+  danger: "bg-danger-dot",
   plum: "bg-plum",
   aqua: "bg-aqua",
 };
+
+/* Estados (tabla 1.3 de la identidad): colores fijos, nunca el primario.
+   Un estado con tono "brand" se pinta con el azul de estado; "neutral" es
+   «programado / inactivo». Siempre punto + palabra. */
+const STATUS_SOFT: Record<Tone, string> = {
+  neutral: "bg-sched-bg text-sched",
+  brand: "bg-success-bg text-success",
+  success: "bg-success-bg text-success",
+  warning: "bg-warning-bg text-warning",
+  danger: "bg-danger-bg text-danger",
+  plum: "bg-plum-bg text-plum",
+  aqua: "bg-aqua-bg text-aqua",
+};
+const STATUS_DOT: Record<Tone, string> = { ...TONE_DOT, brand: "bg-success-dot" };
 
 /* ------------------------------------------------------------------ */
 /* Página                                                              */
@@ -242,7 +257,7 @@ export function Panel({
       id={id}
       data-panel=""
       aria-labelledby={title ? headingId : undefined}
-      className={cn("min-w-0 overflow-hidden rounded-[10px] border border-line-subtle bg-surface", className)}
+      className={cn("min-w-0 overflow-hidden rounded-2xl border border-line-subtle bg-surface", className)}
     >
       {hasHeader ? (
         <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-line-subtle px-5 py-3.5">
@@ -305,6 +320,50 @@ export function SectionHeading({
 /* Métricas                                                            */
 /* ------------------------------------------------------------------ */
 
+/*
+ * Columnas según el número de tarjetas, no según el ancho: con auto-fit, 5
+ * tarjetas a 1440 px dejaban una fila de 4 y una huérfana. Cada punto de corte
+ * usa un número de columnas que divide a las tarjetas o, si no, ensancha la
+ * primera (el indicador principal) lo justo para que ninguna fila quede coja.
+ * Clases literales para que Tailwind las genere.
+ */
+const STAT_COLS: Record<"sm" | "lg" | "xl", Record<number, string>> = {
+  sm: { 1: "", 2: "sm:grid-cols-2", 3: "sm:grid-cols-3", 4: "sm:grid-cols-4" },
+  lg: { 1: "lg:grid-cols-1", 2: "lg:grid-cols-2", 3: "lg:grid-cols-3", 4: "lg:grid-cols-4" },
+  xl: { 1: "xl:grid-cols-1", 2: "xl:grid-cols-2", 3: "xl:grid-cols-3", 4: "xl:grid-cols-4" },
+};
+const STAT_LEAD: Record<"sm" | "lg" | "xl", Record<number, string>> = {
+  sm: { 1: "", 2: "sm:[&>*:first-child]:col-span-2", 3: "sm:[&>*:first-child]:col-span-3", 4: "sm:[&>*:first-child]:col-span-4" },
+  lg: { 1: "lg:[&>*:first-child]:col-span-1", 2: "lg:[&>*:first-child]:col-span-2", 3: "lg:[&>*:first-child]:col-span-3", 4: "lg:[&>*:first-child]:col-span-4" },
+  xl: { 1: "xl:[&>*:first-child]:col-span-1", 2: "xl:[&>*:first-child]:col-span-2", 3: "xl:[&>*:first-child]:col-span-3", 4: "xl:[&>*:first-child]:col-span-4" },
+};
+
+/** Columnas por punto de corte para n tarjetas (por debajo de sm, una columna). */
+export function statGridColumns(n: number): { sm: number; lg: number; xl: number } {
+  if (n <= 1) return { sm: 1, lg: 1, xl: 1 };
+  if (n === 2) return { sm: 2, lg: 2, xl: 2 };
+  if (n === 3) return { sm: 3, lg: 3, xl: 3 };
+  if (n === 4 || n === 7 || n === 8) return { sm: 2, lg: 2, xl: 4 };
+  const lg = 3;
+  const xl = n % 4 === 0 ? 4 : 3;
+  return { sm: 2, lg, xl };
+}
+
+/** Cuántas columnas ocupa la primera tarjeta para que la última fila quede completa. */
+export function statLeadSpan(n: number, cols: number): number {
+  if (cols <= 1) return 1;
+  const rest = n % cols;
+  return rest === 0 ? 1 : Math.min(cols, cols - rest + 1);
+}
+
+export function statGridClass(n: number): string {
+  const cols = statGridColumns(n);
+  return (["sm", "lg", "xl"] as const)
+    .flatMap((bp) => [STAT_COLS[bp][cols[bp]], STAT_LEAD[bp][statLeadSpan(n, cols[bp])]])
+    .filter(Boolean)
+    .join(" ");
+}
+
 export function StatGrid({
   children,
   className,
@@ -314,14 +373,9 @@ export function StatGrid({
   className?: string;
   label?: string;
 }) {
+  const count = React.Children.toArray(children).length;
   return (
-    <section
-      aria-label={label}
-      className={cn(
-        "grid gap-4 [grid-template-columns:repeat(auto-fit,minmax(min(200px,100%),1fr))]",
-        className,
-      )}
-    >
+    <section aria-label={label} className={cn("grid grid-cols-1 gap-4", statGridClass(count), className)}>
       {children}
     </section>
   );
@@ -364,7 +418,7 @@ export function StatCard({
     </>
   );
   const className = cn(
-    "m-stat flex min-w-0 flex-col rounded-[10px] border bg-surface px-5 py-4 text-left",
+    "m-stat flex min-w-0 flex-col rounded-2xl border bg-surface px-5 py-4 text-left",
     emphasis ? "border-brand-line" : "border-line-subtle",
     (href || onClick) && "m-card-pressable",
   );
@@ -458,7 +512,7 @@ export function InlineAlert({
   return (
     <div
       role={tone === "danger" ? "alert" : "status"}
-      className={cn("flex items-start gap-[11px] rounded-[10px] border px-4 py-3", TONE_SOFT[tone])}
+      className={cn("flex items-start gap-[11px] rounded-2xl border px-4 py-3", TONE_SOFT[tone])}
     >
       <Icon className="mt-px h-[18px] w-[18px] shrink-0" strokeWidth={1.75} aria-hidden="true" />
       <div className="min-w-0 flex-1">
@@ -474,7 +528,7 @@ export function InlineAlert({
           type="button"
           onClick={onDismiss}
           aria-label="Cerrar aviso"
-          className="-m-1 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md hover:bg-black/5 dark:hover:bg-white/10"
+          className="-m-1 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md hover:bg-nav-hover"
         >
           <X className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
         </button>
@@ -612,13 +666,13 @@ export function LoadingState({
         </div>
         <div className="grid gap-4 [grid-template-columns:repeat(auto-fit,minmax(min(200px,100%),1fr))]" aria-hidden="true">
           {Array.from({ length: 4 }).map((_, index) => (
-            <div key={index} className="rounded-[10px] border border-line-subtle bg-surface px-5 py-4">
+            <div key={index} className="rounded-2xl border border-line-subtle bg-surface px-5 py-4">
               <span className="m-skeleton block h-3 w-20" />
               <span className="m-skeleton mt-3 block h-7 w-28" />
             </div>
           ))}
         </div>
-        <div className="overflow-hidden rounded-[10px] border border-line-subtle bg-surface" aria-hidden="true">
+        <div className="overflow-hidden rounded-2xl border border-line-subtle bg-surface" aria-hidden="true">
           <div className="border-b border-line-subtle px-5 py-4">
             <span className="m-skeleton block h-4 w-40" />
           </div>
@@ -692,24 +746,24 @@ export function ActivityRestricted({ compact = true }: { compact?: boolean }) {
 export function StatusBadge({
   tone = "neutral",
   children,
-  dot = false,
+  dot = true,
   className,
 }: {
   tone?: Tone;
   children: React.ReactNode;
+  /** Punto de estado: activo por defecto (punto + palabra). */
   dot?: boolean;
   className?: string;
 }) {
   return (
     <span
       className={cn(
-        "inline-flex h-[22px] w-fit max-w-full shrink-0 items-center gap-1.5 whitespace-nowrap rounded-sm border border-transparent px-2 text-xs font-semibold leading-4",
-        TONE_SOFT[tone],
-        "border-transparent",
+        "inline-flex h-[22px] w-fit max-w-full shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 text-xs font-medium leading-4",
+        STATUS_SOFT[tone],
         className,
       )}
     >
-      {dot ? <span className={cn("h-1.5 w-1.5 shrink-0 rounded-full", TONE_DOT[tone])} aria-hidden="true" /> : null}
+      {dot ? <span className={cn("h-1.5 w-1.5 shrink-0 rounded-full", STATUS_DOT[tone])} aria-hidden="true" /> : null}
       <span className="truncate">{children}</span>
     </span>
   );
@@ -718,11 +772,14 @@ export function StatusBadge({
 /**
  * Tono por valor de estado, según el mapa vinculante estado → color de
  * COLOR_PALETTE § 5:
- *   info (brand)  borrador · enviado · emitida · en curso · abierto
- *   warning       pendiente · por aprobar · requiere acción · pausado
- *   success       aprobado · cobrada/pagada · entregado · activo · resuelto
- *   danger        rechazado · vencida · error · fallido · urgente
- *   neutral       todo lo que el mapa no contempla (cancelado, inactivo…)
+ *   success  (azul de estado, «activo / funcionando»): aprobado · cobrada ·
+ *            entregado · activo · resuelto · enviado · emitida · en curso
+ *   warning  (ámbar, «pendiente / revisión»): pendiente · por aprobar ·
+ *            requiere acción · pausado
+ *   danger   (rojo, «error / vencido»): rechazado · vencida · fallido · urgente
+ *   neutral  (gris, «programado / inactivo»): borrador · planificado ·
+ *            programado · y todo lo que el mapa no contempla
+ * Nunca devuelve "brand": los estados no usan el color primario.
  * Cubre los valores en español e inglés de las tablas de Supabase.
  */
 export function toneForStatus(value: unknown): Tone {
@@ -741,9 +798,13 @@ export function toneForStatus(value: unknown): Tone {
   )
     return "danger";
   if (
-    /^(borrador|draft|sent|enviad[oa]|issued|emitid[oa]|abiert[oa]|open|nuevo|new|en_progreso|in_progress|en_curso|doing|todo|por_hacer|planificad[oa]|planned|scheduled|programad[oa]|trialing|processing|procesando)$/.test(status)
+    /^(borrador|draft|todo|por_hacer|planificad[oa]|planned|scheduled|programad[oa])$/.test(status)
   )
-    return "brand";
+    return "neutral";
+  if (
+    /^(sent|enviad[oa]|issued|emitid[oa]|abiert[oa]|open|nuevo|new|en_progreso|in_progress|en_curso|doing|trialing|processing|procesando)$/.test(status)
+  )
+    return "success";
   return "neutral";
 }
 
@@ -837,6 +898,45 @@ export function statusLabel(value: unknown): string {
 }
 
 /** Insignia de estado a partir del valor crudo: tono + etiqueta en español. */
+/* ------------------------------------------------------------------ */
+/* Etapas del embudo comercial                                         */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Etapas fijas del embudo (pizarra del CRM): escala azul secuencial que no
+ * cambia con el color primario. Ganado lleva icono de verificación y Perdido
+ * va tachado: la etapa nunca se distingue solo por color.
+ */
+export type FunnelStageKey = "nuevo" | "contactado" | "propuesta" | "negociacion" | "ganado" | "perdido";
+
+export const FUNNEL_STAGE_LABELS: Record<FunnelStageKey, string> = {
+  nuevo: "Nuevo",
+  contactado: "Contactado",
+  propuesta: "Propuesta",
+  negociacion: "Negociación",
+  ganado: "Ganado",
+  perdido: "Perdido",
+};
+
+export function FunnelStage({
+  stage,
+  children,
+  className,
+}: {
+  stage: FunnelStageKey;
+  /** Texto visible; por defecto, el nombre de la etapa. */
+  children?: React.ReactNode;
+  className?: string;
+}) {
+  return (
+    <span className={cn("m-stage", className)} data-stage={stage}>
+      {stage === "ganado" ? <Check className="h-3.5 w-3.5 shrink-0" strokeWidth={2.25} aria-hidden="true" /> : null}
+      <span className="truncate">{children ?? FUNNEL_STAGE_LABELS[stage]}</span>
+      {stage === "perdido" ? <span className="sr-only"> (perdido)</span> : null}
+    </span>
+  );
+}
+
 export function StatusPill({ status, label, className }: { status: unknown; label?: React.ReactNode; className?: string }) {
   return (
     <StatusBadge tone={toneForStatus(status)} className={className}>

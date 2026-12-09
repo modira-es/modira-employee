@@ -131,7 +131,7 @@ export default function EmployeeRoute({
         aria-live="polite"
       >
         <div className="flex flex-col items-center gap-4 text-center">
-          <ModiraSymbol size={40} className="text-navy dark:text-ink animate-pulse" />
+          <ModiraSymbol size={40} className="text-logo animate-pulse" />
           <p className="text-[13px] text-ink-muted">Verificando acceso…</p>
         </div>
       </div>
@@ -187,7 +187,7 @@ export default function EmployeeRoute({
             <button
               type="button"
               onClick={() => setLocation("/")}
-              className="mt-5 inline-flex h-9 items-center justify-center rounded-md bg-brand px-[13px] text-[13px] font-semibold text-white hover:bg-brand-hover"
+              className="mt-5 inline-flex h-9 items-center justify-center rounded-md bg-brand px-[13px] text-[13px] font-semibold text-on-brand hover:bg-brand-hover"
             >
               Volver al inicio
             </button>
