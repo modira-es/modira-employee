@@ -74,17 +74,11 @@ const [quotationId, setQuotationId] = useState("");
   invoiceResult,
   quotationResult,
 ] = await Promise.all([
-  supabase
-    .from("companies")
-    .select(
-      "id, company_name, currency, iva_recomendado_aplicado, iva_recomendado_porcentaje, iva_aprobado_aplicado, iva_aprobado_porcentaje, iva_aprobado_at",
-    )
-    .order("company_name", { ascending: true }),
+  // Contabilidad no tiene la ficha completa de empresas ni proyectos (247): la 255
+  // le da solo las columnas del formulario con estas dos RPC.
+  supabase.rpc("list_invoicing_companies"),
 
-  supabase
-    .from("projects")
-    .select("id, nombre, company_id, client_id, user_id, estado")
-    .order("nombre", { ascending: true }),
+  supabase.rpc("list_invoicing_projects"),
 
   supabase
     .from("invoices")
