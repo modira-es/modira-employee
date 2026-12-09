@@ -25,6 +25,29 @@ export function fmtDate(v: unknown) {
   const d = new Date(String(v));
   return Number.isNaN(d.getTime()) ? "—" : d.toLocaleDateString("es-ES");
 }
+/**
+ * Último día con servicio de Modira Care para una fecha de fin de Stripe (exclusiva): el
+ * día anterior, como service_coverages.ends_on (225) y el portal (careLastServiceDay).
+ */
+export function careLastServiceDay(effectiveAt: unknown): string | null {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(effectiveAt ?? ""));
+  if (!m) return null;
+  const d = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])));
+  d.setUTCDate(d.getUTCDate() - 1);
+  return d.toISOString().slice(0, 10);
+}
+/** Mismo texto que ve el cliente en el portal (condiciones de Care 3.2). */
+export function careCancellationText(effectiveAt: unknown) {
+  const last = careLastServiceDay(effectiveAt);
+  return last
+    ? `El plan sigue activo hasta el ${fmtDay(last)}. No se le cobrará más.`
+    : "El plan sigue activo hasta el final del periodo ya pagado. No se le cobrará más.";
+}
+/** Día civil YYYY-MM-DD sin desplazarlo por la zona horaria. */
+export function fmtDay(day: string) {
+  const [y, mo, d] = day.split("-").map(Number);
+  return new Date(y, mo - 1, d).toLocaleDateString("es-ES");
+}
 export function fmtDateTime(v: unknown) {
   if (!v) return "—";
   const d = new Date(String(v));
