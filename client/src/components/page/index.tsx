@@ -320,6 +320,50 @@ export function SectionHeading({
 /* Métricas                                                            */
 /* ------------------------------------------------------------------ */
 
+/*
+ * Columnas según el número de tarjetas, no según el ancho: con auto-fit, 5
+ * tarjetas a 1440 px dejaban una fila de 4 y una huérfana. Cada punto de corte
+ * usa un número de columnas que divide a las tarjetas o, si no, ensancha la
+ * primera (el indicador principal) lo justo para que ninguna fila quede coja.
+ * Clases literales para que Tailwind las genere.
+ */
+const STAT_COLS: Record<"sm" | "lg" | "xl", Record<number, string>> = {
+  sm: { 1: "", 2: "sm:grid-cols-2", 3: "sm:grid-cols-3", 4: "sm:grid-cols-4" },
+  lg: { 1: "lg:grid-cols-1", 2: "lg:grid-cols-2", 3: "lg:grid-cols-3", 4: "lg:grid-cols-4" },
+  xl: { 1: "xl:grid-cols-1", 2: "xl:grid-cols-2", 3: "xl:grid-cols-3", 4: "xl:grid-cols-4" },
+};
+const STAT_LEAD: Record<"sm" | "lg" | "xl", Record<number, string>> = {
+  sm: { 1: "", 2: "sm:[&>*:first-child]:col-span-2", 3: "sm:[&>*:first-child]:col-span-3", 4: "sm:[&>*:first-child]:col-span-4" },
+  lg: { 1: "lg:[&>*:first-child]:col-span-1", 2: "lg:[&>*:first-child]:col-span-2", 3: "lg:[&>*:first-child]:col-span-3", 4: "lg:[&>*:first-child]:col-span-4" },
+  xl: { 1: "xl:[&>*:first-child]:col-span-1", 2: "xl:[&>*:first-child]:col-span-2", 3: "xl:[&>*:first-child]:col-span-3", 4: "xl:[&>*:first-child]:col-span-4" },
+};
+
+/** Columnas por punto de corte para n tarjetas (por debajo de sm, una columna). */
+export function statGridColumns(n: number): { sm: number; lg: number; xl: number } {
+  if (n <= 1) return { sm: 1, lg: 1, xl: 1 };
+  if (n === 2) return { sm: 2, lg: 2, xl: 2 };
+  if (n === 3) return { sm: 3, lg: 3, xl: 3 };
+  if (n === 4 || n === 7 || n === 8) return { sm: 2, lg: 2, xl: 4 };
+  const lg = 3;
+  const xl = n % 4 === 0 ? 4 : 3;
+  return { sm: 2, lg, xl };
+}
+
+/** Cuántas columnas ocupa la primera tarjeta para que la última fila quede completa. */
+export function statLeadSpan(n: number, cols: number): number {
+  if (cols <= 1) return 1;
+  const rest = n % cols;
+  return rest === 0 ? 1 : Math.min(cols, cols - rest + 1);
+}
+
+export function statGridClass(n: number): string {
+  const cols = statGridColumns(n);
+  return (["sm", "lg", "xl"] as const)
+    .flatMap((bp) => [STAT_COLS[bp][cols[bp]], STAT_LEAD[bp][statLeadSpan(n, cols[bp])]])
+    .filter(Boolean)
+    .join(" ");
+}
+
 export function StatGrid({
   children,
   className,
@@ -329,14 +373,9 @@ export function StatGrid({
   className?: string;
   label?: string;
 }) {
+  const count = React.Children.toArray(children).length;
   return (
-    <section
-      aria-label={label}
-      className={cn(
-        "grid gap-4 [grid-template-columns:repeat(auto-fit,minmax(min(200px,100%),1fr))]",
-        className,
-      )}
-    >
+    <section aria-label={label} className={cn("grid grid-cols-1 gap-4", statGridClass(count), className)}>
       {children}
     </section>
   );
