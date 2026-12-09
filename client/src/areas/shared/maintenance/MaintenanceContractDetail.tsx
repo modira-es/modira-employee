@@ -25,7 +25,7 @@ import {
 } from "@/components/page";
 import { cn } from "@/lib/utils";
 import type { Company, Contract, Invoice, MaintenanceProjectChangeRequest, Relation, Row } from "./maintenanceTypes";
-import { MaintenanceStatus, TechId, companyLabel, fmtDate, fmtDateTime, money, norm, statusLabel } from "./MaintenanceUI";
+import { MaintenanceStatus, TechId, careCancellationText, companyLabel, fmtDate, fmtDateTime, money, norm, statusLabel } from "./MaintenanceUI";
 
 export default function MaintenanceContractDetail({contract,companies,plans,projects,contractProjects,contractAutomations,automations,invoices,payments,activityLog,companyChangeRequests,canUpdate,onBack,onRefresh,onOpenProposal}:{contract:Contract;companies:Company[];plans:Row[];projects:Row[];contractProjects:Relation[];contractAutomations:Relation[];automations:Row[];invoices:Invoice[];payments:Row[];activityLog:Row[];companyChangeRequests:Row[];canUpdate:boolean;onBack:()=>void;onRefresh:()=>Promise<void>;onOpenProposal:(id:string)=>void}){
  const company=companies.find(c=>c.id===contract.company_id); const plan=plans.find(p=>p.id===contract.plan_id); const contractInvoices=invoices.filter(i=>i.maintenance_contract_id===contract.id).sort((a,b)=>new Date(b.fecha_emision).getTime()-new Date(a.fecha_emision).getTime());
@@ -55,9 +55,9 @@ export default function MaintenanceContractDetail({contract,companies,plans,proj
   />
 
   {contract.cancel_at_period_end&&(
-   <InlineAlert tone="warning" title="Cancelación pendiente">
-    <p>Solicitada: {fmtDateTime(contract.cancel_requested_at)} · Finaliza: {fmtDate(contract.cancel_effective_at)}.</p>
-    <p className="mt-0.5">El estado y la fecha efectiva proceden del contrato sincronizado con Stripe.</p>
+   <InlineAlert tone="warning" title="Baja programada">
+    <p>{careCancellationText(contract.cancel_effective_at)}</p>
+    <p className="mt-0.5">Solicitada: {fmtDateTime(contract.cancel_requested_at)}. Sin preaviso: termina al final del periodo ya pagado (condiciones de Care 3.2). El estado y la fecha proceden del contrato sincronizado con Stripe.</p>
    </InlineAlert>
   )}
 

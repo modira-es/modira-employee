@@ -37,7 +37,7 @@ import { useLocation } from "wouter";
 import MaintenanceContractDetail from "./MaintenanceContractDetail";
 import MaintenanceProposalDetail from "./MaintenanceProposalDetail";
 import type { Company, Contract, Invoice, MaintenanceData, MaintenancePermissions, MaintenanceProjectChangeRequest, Proposal, Relation, Row } from "./maintenanceTypes";
-import { ErrorBanner, MaintenanceStatus, NoActions, TechId, companyLabel, fmtDate, money, norm, statusLabel } from "./MaintenanceUI";
+import { ErrorBanner, MaintenanceStatus, NoActions, TechId, careLastServiceDay, companyLabel, fmtDate, fmtDay, money, norm, statusLabel } from "./MaintenanceUI";
 
 const EDGE="maintenance-stripe"; const INVOICE_BUCKET="maintenance-invoices";
 // Permisos efectivos desde AuthContext (get_current_worker_permissions).
@@ -155,7 +155,7 @@ export default function Maintenance({basePath="/employee/maintenance",onMenuNavi
           <td className={tableClasses.td}><span className="block text-ink">{pl?.nombre||c.nombre_plan||"—"}</span></td>
           <td className={cn(tableClasses.td,tableClasses.tdNum)}>{money(c.agreed_monthly_price??c.precio,c.moneda||"EUR")}</td>
           <td className={cn(tableClasses.td,tableClasses.tdDate)}>{fmtDate(c.current_period_start)} → {fmtDate(c.current_period_end)}</td>
-          <td className={cn(tableClasses.td,"tabular-nums")}>{c.cancel_at_period_end?<><StatusBadge tone="warning">Cancelación solicitada</StatusBadge><span className={tableClasses.sub}>Finaliza {fmtDate(c.cancel_effective_at)}</span></>:<span className="text-ink-2">{fmtDate(c.current_period_end)}</span>}</td>
+          <td className={cn(tableClasses.td,"tabular-nums")}>{c.cancel_at_period_end?<><StatusBadge tone="warning">Baja programada</StatusBadge><span className={tableClasses.sub}>{(()=>{const last=careLastServiceDay(c.cancel_effective_at);return last?`Activo hasta el ${fmtDay(last)}`:"Activo hasta el final del periodo pagado";})()}</span></>:<span className="text-ink-2">{fmtDate(c.current_period_end)}</span>}</td>
           <td className={tableClasses.td}><MaintenanceStatus value={c.estado}/></td>
           <td className={cn(tableClasses.td,tableClasses.tdActions)}><Button type="button" variant="ghost" size="icon-sm" aria-label={`Abrir contrato de ${companyLabel(co)}`} onClick={e=>{e.stopPropagation();openContract(c.id)}}><ChevronRight strokeWidth={1.75} aria-hidden="true"/></Button></td>
          </tr>)})}
