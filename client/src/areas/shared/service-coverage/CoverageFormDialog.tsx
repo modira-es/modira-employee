@@ -660,7 +660,7 @@ export function CoverageFormDialog({
                       />
                       <span>
                         Acumular horas no usadas
-                        <span className="block text-xs leading-4 text-ink-muted">Las sobrantes pasan al periodo siguiente.</span>
+                        <span className="block text-xs leading-4 text-ink-muted">Las sobrantes pasan al periodo siguiente. No lo actives en coberturas de Modira Care: sus horas no se acumulan en ningún plan.</span>
                       </span>
                     </label>
                   ) : (

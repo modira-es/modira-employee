@@ -103,6 +103,10 @@ export default function QuotationHostingPanel({ quotation, canEdit, onChanged }:
                 ))}
               </select>
             </Field>
+            <p className="text-xs leading-5 text-ink-muted">
+              Elige la modalidad de la automatización más exigente del proyecto. «Sin hosting»: se instala en el servidor o la cuenta de n8n Cloud del
+              cliente y Modira no la ejecuta ni la supervisa.
+            </p>
             {current && current !== "not_applicable" && quotation.hosting_monthly_price ? (
               <p className="text-xs text-ink-muted">Cuota en el presupuesto: {euro(quotation.hosting_monthly_price)}/mes (IVA incl.).</p>
             ) : null}
