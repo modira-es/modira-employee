@@ -1213,7 +1213,7 @@ function CoveragesPanel({ coverages, error }: { coverages: AutomationCoverage[] 
         <ul className="divide-y divide-divider">
           {coverages.map((c) => (
             <li key={c.id}>
-              <Link href={`/employee/service-coverage/${c.id}`} className="flex flex-col gap-1 px-5 py-3 hover:bg-surface-2">
+              <Link href={`/employee/service/coverage/${c.id}`} className="flex flex-col gap-1 px-5 py-3 hover:bg-surface-2">
                 <span className="flex flex-wrap items-center justify-between gap-2">
                   <span className="min-w-0 text-[13px] font-semibold text-ink [overflow-wrap:anywhere]">{c.title}</span>
                   <MetaBadge map={COVERAGE_LIFECYCLE} value={c.lifecycle} />

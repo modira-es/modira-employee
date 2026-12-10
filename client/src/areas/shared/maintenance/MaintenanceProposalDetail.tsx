@@ -41,7 +41,7 @@ export default function MaintenanceProposalDetail({proposal,companies,contracts,
  return (
  <Page>
   <PageHeader
-   back={{label:"Volver a mantenimiento",onClick:onBack}}
+   back={{label:"Volver a Care",onClick:onBack}}
    title={proposal.titulo||"Solicitud personalizada"}
    description={`${companyLabel(company)} · creada ${fmtDateTime(proposal.created_at)}`}
    meta={<MaintenanceStatus value={proposal.status}/>}

@@ -43,7 +43,7 @@ import {
  */
 
 const AUTOMATIONS_PATH = "/employee/automations";
-const COVERAGE_PATH = "/employee/service-coverage";
+const COVERAGE_PATH = "/employee/service/coverage";
 /** ?tab=client abre Automatizaciones en la vista «Clientes». */
 const CLIENT_AUTOMATIONS_PATH = `${AUTOMATIONS_PATH}?tab=client`;
 

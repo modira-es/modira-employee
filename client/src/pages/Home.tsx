@@ -324,7 +324,7 @@ const routes: Partial<Record<EmployeeHomeSection, string>> = {
   activity: "/employee/activity", // TODO: FUTURE EMPLOYEE ROUTE
   audits: "/employee/audits", // TODO: FUTURE EMPLOYEE ROUTE
   companyChanges: "/employee/company-changes", // TODO: FUTURE EMPLOYEE ROUTE
-  maintenance: "/employee/maintenance", // TODO: FUTURE EMPLOYEE ROUTE
+  maintenance: "/employee/service/care", // TODO: FUTURE EMPLOYEE ROUTE
   automations: "/employee/automations", // TODO: FUTURE EMPLOYEE ROUTE
   automationRuns: "/employee/automation-runs", // TODO: FUTURE EMPLOYEE ROUTE
   calendar: "/employee/calendar", // TODO: FUTURE EMPLOYEE ROUTE · página completa futura

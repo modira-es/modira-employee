@@ -881,7 +881,7 @@ export default function CommercialDashboard() {
           label="Oportunidades mantenimiento"
           value={number.format(metrics.pendingCustomProposals.length)}
           hint="Propuestas pendientes de seguimiento"
-          href="/employee/maintenance"
+          href="/employee/service/care"
         />
       </StatGrid>
 
@@ -905,7 +905,7 @@ export default function CommercialDashboard() {
           label="Propuestas mantenimiento"
           value={number.format(metrics.pendingCustomProposals.length)}
           hint="Oportunidades pendientes"
-          href="/employee/maintenance"
+          href="/employee/service/care"
         />
         <StatCard
           loading={loading}
@@ -1095,7 +1095,7 @@ export default function CommercialDashboard() {
             description="Propuestas de mantenimiento que necesitan seguimiento."
             count={metrics.pendingCustomProposals.length}
             actions={
-              <Button type="button" variant="tertiary" size="sm" onClick={() => navigate("/employee/maintenance")}>
+              <Button type="button" variant="tertiary" size="sm" onClick={() => navigate("/employee/service/care")}>
                 Ver propuestas
               </Button>
             }
@@ -1127,7 +1127,7 @@ export default function CommercialDashboard() {
                         </StatusBadge>
                       </>
                     }
-                    onClick={() => navigate(`/employee/maintenance/proposal/${proposal.id}`)}
+                    onClick={() => navigate(`/employee/service/care/proposal/${proposal.id}`)}
                   />
                 ))}
               </ul>
@@ -1270,7 +1270,7 @@ export default function CommercialDashboard() {
                 <QuickAction
                   icon={Plus}
                   label="Nueva propuesta de mantenimiento"
-                  onClick={() => navigate("/employee/maintenance")}
+                  onClick={() => navigate("/employee/service/care")}
                 />
               ) : null}
 
@@ -1282,7 +1282,7 @@ export default function CommercialDashboard() {
               <QuickAction
                 icon={Wrench}
                 label="Mantenimiento"
-                onClick={() => navigate("/employee/maintenance")}
+                onClick={() => navigate("/employee/service/care")}
               />
               <QuickAction
                 icon={Users}

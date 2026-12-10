@@ -159,13 +159,10 @@ export function useEmployeeMenu() {
     if (hasPermission("invoices.read")) {
       managementItems.push({ id: "billing", label: "Facturación", route: "/employee/billing", icon: Receipt });
     }
-    if (hasPermission("maintenance.read")) {
-      managementItems.push({ id: "maintenance", label: "Mantenimiento", route: "/employee/maintenance", icon: CalendarDays });
-    }
-    // Migración 216: coberturas de mantenimiento y garantías (operativa,
-    // tareas y tiempo). Distinta de «Mantenimiento» (contratos y cobro).
-    if (hasPermission("service_coverage.read")) {
-      managementItems.push({ id: "service-coverage", label: "Mantenimientos y garantías", route: "/employee/service-coverage", icon: ShieldCheck });
+    // Servicio: mantenimiento (Care), hosting y garantía en una sola entrada.
+    // Mismos roles que veían «Mantenimiento» o «Mantenimientos y garantías».
+    if (hasPermission("maintenance.read") || hasPermission("service_coverage.read")) {
+      managementItems.push({ id: "service", label: "Servicio", route: "/employee/service", icon: ShieldCheck });
     }
     if (managementItems.length > 0) groups.push({ title: "Gestión", items: managementItems });
 

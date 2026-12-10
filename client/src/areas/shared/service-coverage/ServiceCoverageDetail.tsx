@@ -307,9 +307,9 @@ function NotesPanel({
 
 /**
  * Ficha de una cobertura (mantenimiento o garantía).
- * Ruta: /employee/service-coverage/:id (requiere service_coverage.read).
+ * Ruta: /employee/service/coverage/:id (requiere service_coverage.read). La antigua /employee/service-coverage/:id redirige aquí.
  */
-export default function ServiceCoverageDetail({ id, basePath = "/employee/service-coverage" }: { id: string; basePath?: string }) {
+export default function ServiceCoverageDetail({ id, basePath = "/employee/service/coverage" }: { id: string; basePath?: string }) {
   const { hasPermission, hasRole, worker, loading: authLoading } = useAuth();
   const canRead = hasPermission(PERM.read);
   const canManage = hasPermission(PERM.manage);
@@ -383,7 +383,7 @@ export default function ServiceCoverageDetail({ id, basePath = "/employee/servic
   if (!detail) {
     return (
       <Page>
-        <PageHeader back={{ label: "Volver a mantenimientos y garantías", href: basePath }} title="Cobertura" />
+        <PageHeader back={{ label: "Volver a coberturas y garantías", href: basePath }} title="Cobertura" />
         <Panel>
           <ErrorState title="No se ha podido abrir la cobertura" message={error ?? "La cobertura no existe o ya no está disponible."} onRetry={() => void load()} />
         </Panel>
@@ -459,7 +459,7 @@ export default function ServiceCoverageDetail({ id, basePath = "/employee/servic
   return (
     <Page>
       <PageHeader
-        back={{ label: "Volver a mantenimientos y garantías", href: basePath }}
+        back={{ label: "Volver a coberturas y garantías", href: basePath }}
         title={c.title}
         description={
           <>
@@ -509,7 +509,7 @@ export default function ServiceCoverageDetail({ id, basePath = "/employee/servic
         <InlineAlert tone="brand" title="Viene del contrato de mantenimiento">
           Las fechas, el estado y el proyecto se sincronizan con el contrato comercial y no se editan aquí.{" "}
           {c.maintenance_contract_id && canReadMaintenance ? (
-            <Link href={`/employee/maintenance/contract/${c.maintenance_contract_id}`} className="inline-flex items-center gap-1 font-semibold text-brand-ink underline-offset-2 hover:underline">
+            <Link href={`/employee/service/care/contract/${c.maintenance_contract_id}`} className="inline-flex items-center gap-1 font-semibold text-brand-ink underline-offset-2 hover:underline">
               Abrir el contrato
               <ExternalLink className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
             </Link>
