@@ -295,12 +295,12 @@ function SupersededNotice({company,basePath}:{company:Company;basePath:string}){
   })();return()=>{alive=false;};},[company.id,company.superseded_by]);
   if(company.superseded_at){
     return <InlineAlert tone="warning" title="Empresa sustituida">
-      Desde el {formatDate(company.superseded_at)} la sustituye {links.by?<Link href={`${basePath}/${links.by.id}`} className="font-semibold underline">«{textValue(links.by.company_name)}»</Link>:"otra empresa"}, tras un cambio de empresa aprobado. Sus facturas, presupuestos y documentos se conservan aquí; lo nuevo va a la empresa vigente.
+      Desde el {formatDate(company.superseded_at)} la sustituye {links.by?<Link href={`${basePath}/${links.by.id}`} className="font-semibold underline">«{textValue(links.by.company_name)}»</Link>:"otra empresa"}, tras un cambio de empresa aprobado. Sus servicios vigentes (proyectos, Care, hosting, garantías, automatizaciones, tickets y presupuestos pendientes) pasaron a esa empresa. Aquí queda el historial: facturas emitidas, pagos, presupuestos aceptados y documentos firmados.
     </InlineAlert>;
   }
   if(links.replaces.length){
     return <InlineAlert tone="brand" title="Sustituye a una empresa anterior">
-      Sustituye a {links.replaces.map((r,i)=><span key={String(r.id)}>{i>0?", ":""}<Link href={`${basePath}/${r.id}`} className="font-semibold underline">«{textValue(r.company_name)}»</Link> (desde el {formatDate(r.superseded_at)})</span>)}. El historial anterior al cambio está en esa ficha.
+      Sustituye a {links.replaces.map((r,i)=><span key={String(r.id)}>{i>0?", ":""}<Link href={`${basePath}/${r.id}`} className="font-semibold underline">«{textValue(r.company_name)}»</Link> (desde el {formatDate(r.superseded_at)})</span>)}. Sus servicios vigentes pasaron a esta empresa al aprobar el cambio; las facturas emitidas y los documentos firmados antes siguen en esa ficha.
     </InlineAlert>;
   }
   return null;
