@@ -30,6 +30,25 @@ export const COMPLEXITY_LABELS: Record<AutomationComplexity, string> = {
 export const complexityLabel = (value: unknown) =>
   typeof value === "string" && value in COMPLEXITY_LABELS ? COMPLEXITY_LABELS[value as AutomationComplexity] : "Sin complejidad";
 
+/**
+ * Asignación confirmada (de cliente o interna). Desde la migración 260 (decisión D1),
+ * confirmada, solo Dirección cambia algo de la automatización: cliente, proyecto,
+ * visibilidad, fecha de instalación, complejidad y ficha. La BD lo impone igualmente.
+ */
+export function isAssignmentLocked(a: Pick<DetailAutomation, "scope" | "client_assignment_confirmed_at">): boolean {
+  return (a.scope === "client" || a.scope === "internal") && Boolean(a.client_assignment_confirmed_at);
+}
+
+/** Por qué un trabajador sin Dirección ve los datos sin poder editarlos. */
+export function LockedByDirectionNotice() {
+  return (
+    <p className="flex items-start gap-2 text-xs leading-5 text-ink-muted">
+      <Lock className="mt-0.5 h-3.5 w-3.5 shrink-0" strokeWidth={1.75} aria-hidden="true" />
+      <span>La asignación está confirmada: solo Dirección puede cambiar estos datos. Si hace falta un cambio, pídeselo a Dirección.</span>
+    </p>
+  );
+}
+
 /** Texto para lo que todavía depende de la Fase 4 (cobro del hosting). */
 export const PENDING_SETUP = "Pendiente de configurar";
 
@@ -102,14 +121,15 @@ function ChangeRequestDialog({
   const ids = { scope: useId(), company: useId(), project: useId(), reason: useId() };
   const projects = useMemo(() => (options?.projects ?? []).filter((p) => p.company_id === companyId), [options, companyId]);
 
+  // Parte de la asignación actual: cambiar solo el proyecto también se pide a Dirección (260).
   useEffect(() => {
     if (!open) return;
-    setScope("client");
-    setCompanyId("");
-    setProjectId("");
+    setScope(a.scope === "internal" || a.scope === "unclassified" ? a.scope : "client");
+    setCompanyId(a.company_id ?? "");
+    setProjectId(a.project_id ?? "");
     setReason("");
     setFormError(null);
-  }, [open]);
+  }, [open, a.scope, a.company_id, a.project_id]);
 
   const submit = async () => {
     setBusy(true);
@@ -132,17 +152,23 @@ function ChangeRequestDialog({
     }
   };
 
-  const invalid = reason.trim().length < 10 || (scope === "client" && !companyId);
+  const sameAsNow =
+    scope === a.scope &&
+    (scope === "client" ? companyId || null : null) === (a.company_id ?? null) &&
+    (scope === "client" ? projectId || null : null) === (a.project_id ?? null);
+  const invalid = reason.trim().length < 10 || (scope === "client" && !companyId) || sameAsNow;
   return (
     <Dialog open={open} onOpenChange={(next) => (!busy ? onOpenChange(next) : undefined)}>
       <DialogContent className="sm:max-w-[500px]">
         <DialogHeader>
-          <DialogTitle>Solicitar cambio de cliente</DialogTitle>
-          <DialogDescription>La asignación está confirmada. Dirección decide el cambio y recibe el aviso.</DialogDescription>
+          <DialogTitle>Solicitar cambio de asignación</DialogTitle>
+          <DialogDescription>
+            La asignación está confirmada: el cliente y el proyecto solo los cambia Dirección, que recibe el aviso y decide.
+          </DialogDescription>
         </DialogHeader>
         <Field label="Destino" htmlFor={ids.scope}>
           <select id={ids.scope} className={selectClass} value={scope} onChange={(e) => setScope(e.target.value as typeof scope)}>
-            <option value="client">Otro cliente</option>
+            <option value="client">De un cliente</option>
             <option value="internal">Interna de Modira</option>
             <option value="unclassified">Sin clasificar</option>
           </select>
@@ -179,6 +205,7 @@ function ChangeRequestDialog({
             </Field>
           </>
         )}
+        {sameAsNow && <p className="text-xs text-ink-muted">Es la asignación actual: cambia el cliente o el proyecto.</p>}
         <Field label="Motivo" htmlFor={ids.reason} required hint="Mínimo 10 caracteres.">
           <Textarea id={ids.reason} value={reason} maxLength={2000} rows={3} onChange={(e) => setReason(e.target.value)} />
         </Field>
@@ -312,7 +339,7 @@ export function AssignmentPanel({
   const [requests, setRequests] = useState<AssignmentChangeRequest[]>([]);
   const [requestOpen, setRequestOpen] = useState(false);
   const [confirming, setConfirming] = useState(false);
-  const locked = a.scope === "client" && Boolean(a.client_assignment_confirmed_at);
+  const locked = isAssignmentLocked(a);
   const proposed = a.scope === "client" && !a.client_assignment_confirmed_at;
 
   const loadRequests = useCallback(async () => {
@@ -353,7 +380,8 @@ export function AssignmentPanel({
       {proposed && (
         <InlineAlert tone="warning" title="Asignación sin confirmar">
           {a.classification_source === "tag" ? "La etiqueta de n8n propone este cliente. " : ""}
-          El cliente no la verá hasta que se confirme. Al confirmarla, solo Dirección podrá cambiarla.
+          El cliente no la verá hasta que se confirme. Al confirmarla, solo Dirección podrá cambiar su cliente, proyecto,
+          visibilidad, complejidad y ficha: fija antes la complejidad.
           {canUpdate && a.company_id ? (
             <div className="mt-2">
               <Button size="sm" onClick={() => void confirm()} {...busyProps(confirming)}>
@@ -375,7 +403,7 @@ export function AssignmentPanel({
           {editor}
         </>
       ) : (
-        <Panel title="Asignación" icon={Lock} description="Confirmada el día que se asignó. Para cambiarla, pídeselo a Dirección.">
+        <Panel title="Asignación" icon={Lock} description="Confirmada: solo Dirección cambia el cliente o el proyecto. Para cambiarlos, pídeselo a Dirección.">
           <div className="flex flex-col gap-4">
             <DescriptionList
               columns={1}
@@ -389,7 +417,7 @@ export function AssignmentPanel({
               <div>
                 <Button variant="secondary" onClick={() => setRequestOpen(true)}>
                   <ArrowRightLeft strokeWidth={1.75} aria-hidden="true" />
-                  Solicitar cambio de cliente
+                  Solicitar cambio de cliente o proyecto
                 </Button>
               </div>
             )}
@@ -428,10 +456,13 @@ export function AssignmentPanel({
 export function ClientSettingsPanel({
   automation: a,
   canUpdate,
+  lockedForMe = false,
   onSaved,
 }: {
   automation: DetailAutomation;
   canUpdate: boolean;
+  /** Confirmada y sin Dirección: se ve, pero no se edita (260). */
+  lockedForMe?: boolean;
   onSaved: () => void;
 }) {
   const [visible, setVisible] = useState(a.client_visible ?? true);
@@ -477,6 +508,7 @@ export function ClientSettingsPanel({
         {!a.client_assignment_confirmed_at && (
           <p className="text-xs text-ink-muted">Mientras la asignación no esté confirmada, el cliente no la ve aunque esté marcada como visible.</p>
         )}
+        {lockedForMe && <LockedByDirectionNotice />}
         <label htmlFor={visibleId} className="inline-flex min-h-6 items-center gap-2 text-sm text-ink">
           <input
             id={visibleId}
@@ -519,11 +551,14 @@ export function ComplexityPanel({
   automation: a,
   sheet,
   canUpdate,
+  lockedForMe = false,
   onSaved,
 }: {
   automation: DetailAutomation;
   sheet: AutomationServiceSheet | null | undefined;
   canUpdate: boolean;
+  /** Confirmada y sin Dirección: se ve, pero no se edita (260). */
+  lockedForMe?: boolean;
   onSaved: () => void;
 }) {
   const [value, setValue] = useState<AutomationComplexity | "">(a.complexity ?? "");
@@ -574,6 +609,10 @@ export function ComplexityPanel({
       <div className="flex flex-col gap-4">
         {!a.complexity && (
           <InlineAlert tone="warning">Sin complejidad: hace falta antes de entregar el proyecto.</InlineAlert>
+        )}
+        {lockedForMe && <LockedByDirectionNotice />}
+        {canUpdate && !isAssignmentLocked(a) && (
+          <p className="text-xs text-ink-muted">Fíjala antes de confirmar la asignación: después solo podrá cambiarla Dirección.</p>
         )}
         <Field label="Complejidad" htmlFor={selectId}>
           <select
