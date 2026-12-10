@@ -60,7 +60,7 @@ export function warrantyText(sheet: AutomationServiceSheet | null | undefined): 
 }
 
 export function hostingBillingText(sheet: AutomationServiceSheet | null | undefined): string {
-  if (!sheet || !sheet.hosting_billing) return sheet?.hosting_tier === "none" ? "Sin hosting" : "—";
+  if (!sheet || !sheet.hosting_billing) return sheet?.hosting_tier === "none" ? "Sin hosting · 0 €" : "—";
   return sheet.hosting_billing === "included_in_maintenance" ? "Incluido en el mantenimiento" : `Se factura aparte · ${PENDING_SETUP}`;
 }
 

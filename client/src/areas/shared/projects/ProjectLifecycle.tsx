@@ -679,7 +679,7 @@ export default function ProjectLifecycle({
                             label: "Hosting",
                             value:
                               preview.hosting_tier === "none"
-                                ? "Sin hosting"
+                                ? "Sin hosting · 0 €"
                                 : preview.has_active_maintenance
                                   ? "Incluido en el mantenimiento"
                                   : "Cobro pendiente de configurar",
