@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { ComponentType } from "react";
-import { useLocation } from "wouter";
+import { Link, useLocation } from "wouter";
 import { supabase } from "@/lib/supabase";
 import { useAuth } from "@/contexts/AuthContext";
 
@@ -107,6 +107,24 @@ interface CompanyChangeRequest {
   review_notes: string | null;
   created_at: string;
   updated_at: string;
+  apply_to_active_projects?: boolean | null;
+  current_company_name?: string | null;
+  current_legal_name?: string | null;
+  current_cif_vat?: string | null;
+  current_billing_email?: string | null;
+  current_address?: string | null;
+  current_postal_code?: string | null;
+  current_city?: string | null;
+  current_province?: string | null;
+  current_country?: string | null;
+  requested_legal_name?: string | null;
+  requested_cif_vat?: string | null;
+  requested_billing_email?: string | null;
+  requested_address?: string | null;
+  requested_postal_code?: string | null;
+  requested_city?: string | null;
+  requested_province?: string | null;
+  requested_country?: string | null;
 }
 
 interface EmployeeCompanyChangesProps {
@@ -208,277 +226,27 @@ function ChangeStatusBadge({ status }: { status: ChangeStatus }) {
    fuera de pantalla.
    ========================================================================== */
 
-function EmployeeCompanyChangesNavigation({
-  open,
-  location,
-  employeeRoot,
-  companyChangesBase,
-  onClose,
-  onNavigate,
-}: {
-  open: boolean;
-  location: string;
-  employeeRoot: string;
-  companyChangesBase: string;
-  onClose: () => void;
-  onNavigate: (id: string) => void;
-}) {
-  const groups: Array<{
-    title: string;
-    items: Array<{
-      id: string;
-      label: string;
-      icon: ComponentType<{
-        className?: string;
-        strokeWidth?: number;
-      }>;
-    }>;
-  }> = [
-    {
-      title: "Principal",
-      items: [{ id: "dashboard", label: "Dashboard", icon: BarChart3 }],
-    },
-    {
-      title: "Gestión",
-      items: [
-        { id: "projects", label: "Proyectos", icon: FolderKanban },
-        { id: "companies", label: "Empresas", icon: Building2 },
-        { id: "quotations", label: "Presupuestos", icon: FileText },
-        { id: "billing", label: "Facturación", icon: CreditCard },
-        { id: "payments", label: "Pagos", icon: CircleDollarSign },
-        { id: "support", label: "Tickets", icon: Ticket },
-      ],
-    },
-    {
-      title: "Comunicación",
-      items: [
-        { id: "ai", label: "Conversaciones IA", icon: Zap },
-        { id: "notifications", label: "Notificaciones", icon: Bell },
-      ],
-    },
-    {
-      title: "Operaciones",
-      items: [
-        { id: "activity", label: "Actividad", icon: Activity },
-        { id: "audits", label: "Auditorías", icon: FileText },
-        { id: "companyChanges", label: "Cambios de empresa", icon: Building2 },
-        { id: "maintenance", label: "Contratos de mantenimiento", icon: CalendarDays },
-      ],
-    },
-    {
-      title: "Automatización",
-      items: [
-        { id: "automations", label: "Automatizaciones", icon: Zap },
-        { id: "automationRuns", label: "Ejecuciones", icon: RefreshCw },
-      ],
-    },
-  ];
-
-  const isActive = (id: string) => {
-    if (id === "companyChanges") {
-      return (
-        location === companyChangesBase ||
-        location.startsWith(`${companyChangesBase}/`)
-      );
-    }
-
-    if (id === "dashboard") {
-      return (
-        location === employeeRoot ||
-        location === `${employeeRoot}/`
-      );
-    }
-
-    return (
-      location === `${employeeRoot}/${id}` ||
-      location.startsWith(`${employeeRoot}/${id}/`)
-    );
-  };
-
-  if (!open) return null;
-
-  return (
-    <aside
-      className="fixed inset-y-0 left-0 z-50 flex w-[300px] max-w-[86vw] flex-col border-r border-line-subtle bg-surface"
-      aria-label="Menú de operaciones"
-    >
-      <div className="flex h-14 items-center justify-between border-b border-line-subtle px-5">
-        <div>
-          <p className="m-h3 text-ink">Modira</p>
-          <p className="text-xs text-ink-muted">Operaciones</p>
-        </div>
-
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon-sm"
-          onClick={onClose}
-          aria-label="Cerrar menú"
-        >
-          <X strokeWidth={1.75} aria-hidden="true" />
-        </Button>
-      </div>
-
-      <nav className="flex-1 overflow-y-auto px-3 py-4" aria-label="Secciones">
-        <div className="flex flex-col gap-5">
-          {groups.map((group) => (
-            <div key={group.title}>
-              <p className="m-label px-2 text-ink-muted">{group.title}</p>
-
-              <div className="mt-1.5 flex flex-col gap-0.5">
-                {group.items.map((item) => {
-                  const active = isActive(item.id);
-                  const Icon = item.icon;
-
-                  return (
-                    <button
-                      key={item.id}
-                      type="button"
-                      onClick={() => onNavigate(item.id)}
-                      className={cn(
-                        "flex h-9 w-full items-center gap-2.5 rounded-md px-2.5 text-left text-[13px] leading-[18px]",
-                        active
-                          ? "bg-brand-soft font-semibold text-brand-ink"
-                          : "font-normal text-ink-2 hover:bg-surface-2 hover:text-ink",
-                      )}
-                      aria-current={active ? "page" : undefined}
-                    >
-                      <Icon className="h-4 w-4 shrink-0" strokeWidth={1.75} />
-                      <span className="truncate">{item.label}</span>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          ))}
-        </div>
-      </nav>
-
-      <div className="border-t border-line-subtle px-5 py-4">
-        <p className="text-xs text-ink-muted">Sesión de trabajador interno</p>
-        <p className="mt-0.5 truncate text-[13px] font-semibold text-ink">Modira</p>
-      </div>
-    </aside>
-  );
-}
-
-function MenuButton({ onClick }: { onClick: () => void }) {
-  return (
-    <Button
-      type="button"
-      variant="secondary"
-      size="icon"
-      onClick={onClick}
-      aria-label="Abrir menú"
-    >
-      <Menu strokeWidth={1.75} aria-hidden="true" />
-    </Button>
-  );
-}
-
-/* ============================================================================
-   COMPONENTE PRINCIPAL
-   ========================================================================== */
-
 export default function EmployeeCompanyChanges({
   basePath = "/employee/company-changes",
-  onMenuNavigate,
 }: EmployeeCompanyChangesProps) {
+  // El menú propio que tenía esta pantalla duplicaba el menú lateral del CRM
+  // (con rutas que ya no existían); se ha retirado: la navegación es la del armazón.
   const [location, setLocation] = useLocation();
-  const [menuOpen, setMenuOpen] = useState(false);
-
-  const base =
-    basePath.replace(/\/+$/, "") || "/employee/company-changes";
-
-  const employeeRoot =
-    base.replace(/\/company-changes$/, "") || "/employee";
+  const base = basePath.replace(/\/+$/, "") || "/employee/company-changes";
 
   const selectedId = useMemo(() => {
     const prefix = `${base}/`;
-
-    if (!location.startsWith(prefix)) {
-      return null;
-    }
-
-    const value = location.slice(prefix.length).split("/")[0];
-
-    return value || null;
+    if (!location.startsWith(prefix)) return null;
+    return location.slice(prefix.length).split("/")[0] || null;
   }, [base, location]);
 
-  const navigateFromMenu = useCallback(
-    (id: string) => {
-      setMenuOpen(false);
-
-      if (onMenuNavigate) {
-        onMenuNavigate(id);
-        return;
-      }
-
-      const pathMap: Record<string, string> = {
-        dashboard: employeeRoot,
-
-        projects: `${employeeRoot}/projects`,
-        companies: `${employeeRoot}/companies`,
-        quotations: `${employeeRoot}/quotations`,
-        billing: `${employeeRoot}/billing`,
-        payments: `${employeeRoot}/payments`,
-        support: `${employeeRoot}/support`,
-
-        ai: `${employeeRoot}/ai`,
-        notifications: `${employeeRoot}/notifications`,
-
-        activity: `${employeeRoot}/activity`,
-        audits: `${employeeRoot}/audits`,
-        companyChanges: base,
-        maintenance: `${employeeRoot}/maintenance`,
-
-        automations: `${employeeRoot}/automations`,
-        automationRuns: `${employeeRoot}/automationRuns`,
-      };
-
-      const target = pathMap[id];
-
-      if (target) {
-        setLocation(target);
-      }
-    },
-    [base, employeeRoot, onMenuNavigate, setLocation]
-  );
-
-  const navigation = (
-    <EmployeeCompanyChangesNavigation
-      open={menuOpen}
-      location={location}
-      employeeRoot={employeeRoot}
-      companyChangesBase={base}
-      onClose={() => setMenuOpen(false)}
-      onNavigate={navigateFromMenu}
-    />
-  );
-
-  const overlay = menuOpen ? (
-    <div
-      className="fixed inset-0 z-40 bg-scrim"
-      onClick={() => setMenuOpen(false)}
-      aria-hidden="true"
-    />
-  ) : null;
-
   return (
-    <>
-      {navigation}
-      {overlay}
-
-      <CompanyChangesPage
-        basePath={base}
-        selectedId={selectedId}
-        onOpenMenu={() => setMenuOpen(true)}
-        onOpenRequest={(id) => {
-          setLocation(`${base}/${id}`);
-        }}
-        onBackToList={() => setLocation(base)}
-      />
-    </>
+    <CompanyChangesPage
+      basePath={base}
+      selectedId={selectedId}
+      onOpenRequest={(id) => setLocation(`${base}/${id}`)}
+      onBackToList={() => setLocation(base)}
+    />
   );
 }
 
@@ -489,13 +257,11 @@ export default function EmployeeCompanyChanges({
 function CompanyChangesPage({
   basePath,
   selectedId,
-  onOpenMenu,
   onOpenRequest,
   onBackToList,
 }: {
   basePath: string;
   selectedId: string | null;
-  onOpenMenu: () => void;
   onOpenRequest: (id: string) => void;
   onBackToList: () => void;
 }) {
@@ -543,7 +309,7 @@ function CompanyChangesPage({
           supabase
             .from("company_change_requests")
             .select(
-              "id, user_id, current_company_id, requested_company_id, requested_company_name, reason, status, reviewed_by, reviewed_at, review_notes, created_at, updated_at"
+              "id, user_id, current_company_id, requested_company_id, requested_company_name, reason, status, reviewed_by, reviewed_at, review_notes, created_at, updated_at, apply_to_active_projects, current_company_name, current_legal_name, current_cif_vat, current_billing_email, current_address, current_postal_code, current_city, current_province, current_country, requested_legal_name, requested_cif_vat, requested_billing_email, requested_address, requested_postal_code, requested_city, requested_province, requested_country"
             )
             .order("created_at", {
               ascending: false,
@@ -838,7 +604,6 @@ function CompanyChangesPage({
         workerMap={workerMap}
         processing={processingId === selectedRequest.id}
         onBack={onBackToList}
-        onOpenMenu={onOpenMenu}
         onResolve={(action) =>
           void resolveRequest(
             selectedRequest,
@@ -862,11 +627,10 @@ function CompanyChangesPage({
   return (
     <Page>
       <PageHeader
-        title="Cambios de empresa"
-        description="Consulta y gestión de las solicitudes de cambio de empresa realizadas por los usuarios."
+        title="Solicitudes de empresa"
+        description="Solicitudes de los usuarios para cambiar de empresa o de datos fiscales. Aquí se comparan, se aprueban o se rechazan."
         actions={
           <>
-            <MenuButton onClick={onOpenMenu} />
             <RefreshButton
               onClick={() => void loadData(true)}
               loading={refreshing}
@@ -1075,7 +839,6 @@ function CompanyChangeDetail({
   workerMap,
   processing,
   onBack,
-  onOpenMenu,
   onResolve,
   onRefresh,
 }: {
@@ -1085,7 +848,6 @@ function CompanyChangeDetail({
   workerMap: Map<string, Worker>;
   processing: boolean;
   onBack: () => void;
-  onOpenMenu: () => void;
   onResolve: (action: "approved" | "rejected") => void;
   onRefresh: () => void;
 }) {
@@ -1107,6 +869,7 @@ function CompanyChangeDetail({
   // (migración 187), que exige companies.update.
   const { hasPermission } = useAuth();
   const canEditNotes = hasPermission("companies.update");
+  const canReadCompanies = hasPermission("companies.read");
 
   const [reviewNotes, setReviewNotes] = useState(
     request.review_notes || ""
@@ -1162,10 +925,9 @@ function CompanyChangeDetail({
         title="Solicitud de cambio"
         description={formatDate(request.created_at)}
         meta={<ChangeStatusBadge status={request.status} />}
-        back={{ label: "Volver a cambios de empresa", onClick: onBack }}
+        back={{ label: "Volver a solicitudes", onClick: onBack }}
         actions={
           <>
-            <MenuButton onClick={onOpenMenu} />
             <RefreshButton onClick={onRefresh} />
           </>
         }
@@ -1179,6 +941,7 @@ function CompanyChangeDetail({
           >
             <div className="grid items-stretch gap-4 md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] md:items-center">
               <CompanyDetailCard
+                href={canReadCompanies && request.current_company_id ? `/employee/companies/${request.current_company_id}` : undefined}
                 eyebrow="Empresa actual"
                 company={
                   currentCompany?.company_name ||
@@ -1195,7 +958,8 @@ function CompanyChangeDetail({
               </div>
 
               <CompanyDetailCard
-                eyebrow="Empresa solicitada"
+                href={canReadCompanies && request.requested_company_id ? `/employee/companies/${request.requested_company_id}` : undefined}
+                eyebrow={request.status === "approved" ? "Empresa de destino" : "Empresa solicitada"}
                 company={
                   requestedCompany?.company_name ||
                   request.requested_company_name ||
@@ -1207,6 +971,8 @@ function CompanyChangeDetail({
               />
             </div>
           </Panel>
+
+          <FiscalComparison request={request} />
 
           <Panel title="Motivo">
             {request.reason ? (
@@ -1389,10 +1155,12 @@ function CompanyDetailCard({
   eyebrow,
   company,
   companyCode,
+  href,
 }: {
   eyebrow: string;
   company: string;
   companyCode?: string | null;
+  href?: string;
 }) {
   return (
     <div className="min-w-0 rounded-lg border border-line-subtle bg-surface-2 p-4">
@@ -1401,7 +1169,13 @@ function CompanyDetailCard({
       </p>
 
       <p className="mt-2 break-words text-[13px] font-semibold leading-[18px] text-ink">
-        {company}
+        {href ? (
+          <Link href={href} className="underline-offset-2 hover:text-brand-ink hover:underline">
+            {company}
+          </Link>
+        ) : (
+          company
+        )}
       </p>
 
       {companyCode && (
@@ -1437,5 +1211,69 @@ function TimelineItem({
         </p>
       </div>
     </li>
+  );
+}
+
+const FISCAL_FIELDS: Array<{ label: string; before: keyof CompanyChangeRequest; after: keyof CompanyChangeRequest }> = [
+  { label: "Nombre", before: "current_company_name", after: "requested_company_name" },
+  { label: "Razón social", before: "current_legal_name", after: "requested_legal_name" },
+  { label: "NIF / CIF", before: "current_cif_vat", after: "requested_cif_vat" },
+  { label: "Email de facturación", before: "current_billing_email", after: "requested_billing_email" },
+  { label: "Dirección", before: "current_address", after: "requested_address" },
+  { label: "Código postal", before: "current_postal_code", after: "requested_postal_code" },
+  { label: "Ciudad", before: "current_city", after: "requested_city" },
+  { label: "Provincia", before: "current_province", after: "requested_province" },
+  { label: "País", before: "current_country", after: "requested_country" },
+];
+
+/** Comparación antes → propuesto con los datos que guardó la solicitud (no los de hoy). */
+function FiscalComparison({ request }: { request: CompanyChangeRequest }) {
+  const value = (key: keyof CompanyChangeRequest) => {
+    const v = request[key];
+    return typeof v === "string" && v.trim() ? v.trim() : null;
+  };
+  const rows = FISCAL_FIELDS.map((f) => ({ ...f, a: value(f.before), b: value(f.after) })).filter((r) => r.a || r.b);
+  const changed = rows.filter((r) => (r.a ?? "") !== (r.b ?? "")).length;
+  return (
+    <Panel
+      title="Datos: antes y propuestos"
+      description={
+        rows.length
+          ? `${changed} ${changed === 1 ? "dato cambia" : "datos cambian"}. Los valores son los que se guardaron al enviar la solicitud.${request.apply_to_active_projects ? " Pide trasladar también sus proyectos activos sin facturas." : " Los proyectos se quedan en la empresa actual."}`
+          : "La solicitud no guardó datos fiscales para comparar."
+      }
+      flush
+    >
+      {rows.length > 0 && (
+        <TableScroll minWidth={520} label="Comparación de datos" stickyFirst>
+          <table className={tableClasses.table}>
+            <thead className={tableClasses.thead}>
+              <tr className={tableClasses.headRow}>
+                <th scope="col" className={tableClasses.th}>Dato</th>
+                <th scope="col" className={tableClasses.th}>Antes</th>
+                <th scope="col" className={tableClasses.th}>Propuesto</th>
+              </tr>
+            </thead>
+            <tbody className={tableClasses.tbody}>
+              {rows.map((r) => {
+                const diff = (r.a ?? "") !== (r.b ?? "");
+                return (
+                  <tr key={r.label} className={tableClasses.row}>
+                    <th scope="row" className={cn(tableClasses.td, "text-left font-medium text-ink-2")}>
+                      {r.label}
+                    </th>
+                    <td className={cn(tableClasses.td, "break-words text-ink-2 [overflow-wrap:anywhere]")}>{r.a ?? "—"}</td>
+                    <td className={cn(tableClasses.td, "break-words [overflow-wrap:anywhere]", diff ? "font-semibold text-ink" : "text-ink-2")}>
+                      {r.b ?? "—"}
+                      {diff ? <span className="ml-1.5 text-xs font-medium text-warning">cambia</span> : null}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </TableScroll>
+      )}
+    </Panel>
   );
 }

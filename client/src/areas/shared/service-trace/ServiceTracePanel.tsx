@@ -43,7 +43,7 @@ import {
  */
 
 const AUTOMATIONS_PATH = "/employee/automations";
-const COVERAGE_PATH = "/employee/service-coverage";
+const COVERAGE_PATH = "/employee/service/coverage";
 /** ?tab=client abre Automatizaciones en la vista «Clientes». */
 const CLIENT_AUTOMATIONS_PATH = `${AUTOMATIONS_PATH}?tab=client`;
 
@@ -492,6 +492,8 @@ export function CompanyServiceTrace({ companyId }: { companyId: string }) {
                           {p.coverages && hasBothTypes(p.coverages) ? (
                             <span className={tableClasses.sub}>Garantía y mantenimiento a la vez</span>
                           ) : null}
+                        </td>
+                      ) : null}
                       <td className={tableClasses.td}>
                         <StatusPill status={p.estado} label={projectStatusLabel(p.estado)} />
                       </td>
@@ -499,8 +501,6 @@ export function CompanyServiceTrace({ companyId }: { companyId: string }) {
                         <td className={cn(tableClasses.td, tableClasses.tdNum)}>
                           {p.automations ?? "—"}
                           {failing > 0 ? <span className={cn(tableClasses.sub, "font-semibold text-danger")}>{failing} fallando</span> : null}
-                        </td>
-                      ) : null}
                         </td>
                       ) : null}
                     </tr>

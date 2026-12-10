@@ -48,7 +48,7 @@ export default function MaintenanceContractDetail({contract,companies,plans,proj
  return (
  <Page>
   <PageHeader
-   back={{label:"Volver a mantenimiento",onClick:onBack}}
+   back={{label:"Volver a Care",onClick:onBack}}
    title={companyLabel(company)}
    description={`${plan?.nombre||contract.nombre_plan||"Plan"} · ${price}/mes`}
    meta={<MaintenanceStatus value={contract.estado}/>}

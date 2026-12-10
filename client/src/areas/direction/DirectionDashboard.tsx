@@ -22,7 +22,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/lib/supabase";
 import { useLocation } from "wouter";
 import DirectionProjectDecisions from "./DirectionProjectDecisions";
-import DirectionHostingPanel from "./DirectionHostingPanel";
+import DirectionServiceCard from "./DirectionServiceCard";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   Activity,
@@ -1601,7 +1601,7 @@ useEffect(() => {
 
       <DirectionProjectDecisions />
 
-      <DirectionHostingPanel />
+      <DirectionServiceCard />
 
       <div className={splitClass}>
         <div className={splitMainClass}>

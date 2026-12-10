@@ -99,6 +99,13 @@ const detailLabel = (rest: string) => {
   if (!rest) return null;
   if (rest === "new" || rest.endsWith("/new")) return "Nuevo";
   if (rest.startsWith("draft/")) return "Borrador";
+  if (rest === "care") return "Care";
+  if (rest.startsWith("care/contract/")) return "Contrato Care";
+  if (rest.startsWith("care/proposal/")) return "Propuesta Custom";
+  if (rest === "coverage") return "Coberturas y garantías";
+  if (rest.startsWith("coverage/")) return "Cobertura";
+  if (rest.startsWith("company/")) return "Ficha de servicio";
+  if (rest === "catalog") return "Catálogo";
   if (rest.startsWith("plan/")) return "Plan";
   if (rest.startsWith("contract/")) return "Contrato";
   if (rest.startsWith("proposal/")) return "Propuesta";

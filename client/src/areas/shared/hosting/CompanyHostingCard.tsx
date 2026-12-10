@@ -75,7 +75,7 @@ export default function CompanyHostingCard({ companyId }: { companyId: string })
           columns={3}
           items={[
             { label: "Modalidad que se cobra", value: data.required_tier_label ?? "—" },
-            { label: "Cuota", value: data.required_tier === "none" ? "—" : `${euro(data.monthly_price)}/mes (IVA incl.)` },
+            { label: "Cuota", value: data.status === "included_in_maintenance" ? "Incluida en el mantenimiento" : data.required_tier === "none" ? "Sin hosting · 0 €" : `${euro(data.monthly_price)}/mes (IVA incl.)` },
             { label: "Contrato", value: contract ? `${contract.plan} · ${contract.estado}` : "Sin suscripción" },
             { label: "Desde", value: formatDay(contract?.started_on) },
             {
@@ -111,7 +111,7 @@ export default function CompanyHostingCard({ companyId }: { companyId: string })
                     {project.nombre}
                   </Link>
                   <span className="flex flex-wrap items-center gap-1.5">
-                    <StatusBadge tone="neutral">{project.tier_label ?? "Sin definir"}</StatusBadge>
+                    <StatusBadge tone="neutral">{project.tier === "none" ? "Sin hosting · 0 €" : project.tier_label ?? "Sin definir"}</StatusBadge>
                     {project.covered_by_maintenance ? (
                       <StatusBadge tone="brand">Mantenimiento{project.maintenance_plan ? ` · ${project.maintenance_plan}` : ""}</StatusBadge>
                     ) : project.billable ? (

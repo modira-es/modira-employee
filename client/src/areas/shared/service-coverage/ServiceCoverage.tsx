@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { Link, useLocation } from "wouter";
 import { AlertTriangle, CalendarClock, Clock, Gauge, ListTodo, Plus, ShieldCheck, Wrench } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -59,9 +59,9 @@ const ATTENTION_LIMIT = 8;
 
 /**
  * Mantenimientos y garantías · panel y listado.
- * Ruta: /employee/service-coverage (requiere service_coverage.read).
+ * Ruta: /employee/service/coverage (requiere service_coverage.read). La antigua /employee/service-coverage redirige aquí.
  */
-export default function ServiceCoverage({ basePath = "/employee/service-coverage" }: { basePath?: string }) {
+export default function ServiceCoverage({ basePath = "/employee/service/coverage", nav }: { basePath?: string; nav?: ReactNode }) {
   const { hasPermission, loading: authLoading } = useAuth();
   const canRead = hasPermission(PERM.read);
   const canManage = hasPermission(PERM.manage);
@@ -72,7 +72,10 @@ export default function ServiceCoverage({ basePath = "/employee/service-coverage
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [tab, setTab] = useState<Tab>("summary");
+  const [tab, setTab] = useState<Tab>(() => {
+    const t = typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("tab") : null;
+    return t === "maintenance" || t === "warranty" || t === "tasks" || t === "time" ? t : "summary";
+  });
   const [search, setSearch] = useState("");
   const [company, setCompany] = useState("all");
   const [lifecycle, setLifecycle] = useState("all");
@@ -424,8 +427,9 @@ export default function ServiceCoverage({ basePath = "/employee/service-coverage
   return (
     <Page>
       <PageHeader
-        title="Mantenimientos y garantías"
+        title="Coberturas y garantías"
         description="Qué cubre cada cliente, hasta cuándo, cuánto se ha consumido y qué queda por hacer."
+        back={nav ? { label: "Volver a Servicio", href: "/employee/service" } : undefined}
         actions={
           <>
             <RefreshButton onClick={() => void load(true)} loading={refreshing} />
@@ -434,6 +438,7 @@ export default function ServiceCoverage({ basePath = "/employee/service-coverage
         }
       />
 
+      {nav}
       {error && data ? (
         <InlineAlert title="No se han podido actualizar los datos" onDismiss={() => setError(null)}>
           {error}

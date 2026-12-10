@@ -170,7 +170,7 @@ function getTypeLabel(type: NotificationType): string {
     project_change_request: "Solicitud de cambio",
     maintenance_proposal: "Mantenimiento",
     automation: "Automatización",
-    service_coverage: "Mantenimiento y garantía",
+    service_coverage: "Servicio: mantenimiento y garantía",
     system: "Sistema",
   };
 
@@ -207,10 +207,11 @@ function getAllowedDestination(
       if (hasPermission("finance.read")) return "/employee/financials";
       return null;
 
-    case "maintenance_proposal":
-      return hasPermission("maintenance.read")
-        ? "/employee/maintenance"
-        : null;
+    case "maintenance_proposal": {
+      if (!hasPermission("maintenance.read")) return null;
+      const proposalId = metadataId(notification.metadata, "proposal_id") ?? metadataId(notification.metadata, "maintenance_custom_proposal_id");
+      return proposalId ? `/employee/service/care/proposal/${proposalId}` : "/employee/service/care?tab=proposals";
+    }
 
     // Migración 215: fallos, incidencias asignadas y sincronización obsoleta.
     case "automation": {
@@ -223,7 +224,7 @@ function getAllowedDestination(
     case "service_coverage": {
       if (!hasPermission("service_coverage.read")) return null;
       const coverageId = metadataId(notification.metadata, "coverage_id");
-      return coverageId ? `/employee/service-coverage/${coverageId}` : "/employee/service-coverage";
+      return coverageId ? `/employee/service/coverage/${coverageId}` : "/employee/service/coverage";
     }
 
     default:

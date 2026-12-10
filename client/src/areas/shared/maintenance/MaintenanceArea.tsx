@@ -1,6 +1,7 @@
 import { useLocation } from "wouter";
 import Maintenance from "./Maintenance";
-export default function MaintenanceArea({basePath="/employee/maintenance",onMenuNavigate}:{basePath?:string;onMenuNavigate?:(id:string)=>void}){
+import type { ReactNode } from "react";
+export default function MaintenanceArea({basePath="/employee/service/care",onMenuNavigate,nav}:{basePath?:string;onMenuNavigate?:(id:string)=>void;nav?:ReactNode}){
   const [,setLocation]=useLocation();
-  return <Maintenance basePath={basePath} onMenuNavigate={onMenuNavigate} onNavigate={setLocation}/>;
+  return <Maintenance basePath={basePath} onMenuNavigate={onMenuNavigate} onNavigate={setLocation} nav={nav}/>;
 }

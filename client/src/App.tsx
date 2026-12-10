@@ -1,7 +1,5 @@
 import { useEffect } from "react";
-import { SlidersHorizontal } from "lucide-react";
 import { Route, Switch, useLocation } from "wouter";
-import { EmptyState, Page, PageHeader, Panel } from "@/components/page";
 
 import ResetPassword from "./pages/ResetPassword";
 import EmployeeAuth from "./pages/EmployeeAuth";
@@ -23,9 +21,8 @@ import Projects from "./areas/shared/projects/Projects";
 import CompaniesArea from "./areas/shared/companies/CompaniesArea";
 import QuotationsArea from "./areas/shared/quotations/QuotationsArea";
 import BillingArea from "./areas/shared/billing/BillingArea";
-import MaintenanceArea from "./areas/shared/maintenance/MaintenanceArea";
-import ServiceCoverage from "./areas/shared/service-coverage/ServiceCoverage";
-import ServiceCoverageDetail from "./areas/shared/service-coverage/ServiceCoverageDetail";
+import ServiceArea, { LegacyRedirect } from "./areas/shared/service/ServiceArea";
+import FiscalIssuerSettings from "./areas/direction/FiscalIssuerSettings";
 import EmployeeNotifications from "./areas/shared/notifications/EmployeeNotifications";
 import Expenses from "./areas/shared/expenses/Expenses";
 import AIConversations from "./areas/shared/AIConversations/AIConversations";
@@ -92,28 +89,6 @@ function RoleDashboard() {
   }
 }
 
-function ModuleComingSoon({
-  title,
-  description,
-}: {
-  title: string;
-  description: string;
-}) {
-  // Misma gramática que el resto de pestañas: cabecera de página + panel
-  // con estado vacío (no una pantalla centrada distinta).
-  return (
-    <Page>
-      <PageHeader title={title} description={description} />
-      <Panel>
-        <EmptyState
-          icon={SlidersHorizontal}
-          title="Sin ajustes disponibles todavía"
-          description="La base de datos todavía no tiene una tabla de configuración que gestionar desde aquí."
-        />
-      </Panel>
-    </Page>
-  );
-}
 
 function EmployeeProjectDetailRoute({
   params,
@@ -336,60 +311,21 @@ function Router() {
       />
 
       {/* ==========================================================
-          MANTENIMIENTO — módulo existente
+          SERVICIO — mantenimiento (Care), hosting y garantía
+          Reúne Mantenimiento, Mantenimientos y garantías y el panel de
+          hosting. Cada vista conserva su permiso (ServiceArea).
          ========================================================== */}
-      <Route
-        path="/employee/maintenance/plan/:id"
-        component={() => (
-          <EmployeeRoute requiredPermission="maintenance.read">
-            <MaintenanceArea basePath="/employee/maintenance" />
-          </EmployeeRoute>
-        )}
-      />
-      <Route
-        path="/employee/maintenance/contract/:id"
-        component={() => (
-          <EmployeeRoute requiredPermission="maintenance.read">
-            <MaintenanceArea basePath="/employee/maintenance" />
-          </EmployeeRoute>
-        )}
-      />
-      <Route
-        path="/employee/maintenance/proposal/:id"
-        component={() => (
-          <EmployeeRoute requiredPermission="maintenance.read">
-            <MaintenanceArea basePath="/employee/maintenance" />
-          </EmployeeRoute>
-        )}
-      />
-      <Route
-        path="/employee/maintenance"
-        component={() => (
-          <EmployeeRoute requiredPermission="maintenance.read">
-            <MaintenanceArea basePath="/employee/maintenance" />
-          </EmployeeRoute>
-        )}
-      />
+      <Route path="/employee/service" component={ServiceArea} />
+      <Route path="/employee/service/*" component={ServiceArea} />
 
-      {/* ==========================================================
-          MANTENIMIENTOS Y GARANTÍAS — coberturas, tareas y tiempo (mig. 216)
-         ========================================================== */}
-      <Route
-        path="/employee/service-coverage/:id"
-        component={({ params }) => (
-          <EmployeeRoute requiredPermission="service_coverage.read">
-            <ServiceCoverageDetail key={params.id} id={params.id} />
-          </EmployeeRoute>
-        )}
-      />
-      <Route
-        path="/employee/service-coverage"
-        component={() => (
-          <EmployeeRoute requiredPermission="service_coverage.read">
-            <ServiceCoverage />
-          </EmployeeRoute>
-        )}
-      />
+      {/* Rutas antiguas: redirigen conservando :id y la consulta.
+          get_worker_calendar (200/237) guarda /employee/maintenance/contract|proposal/:id. */}
+      <Route path="/employee/maintenance/plan/:id" component={({ params }) => <LegacyRedirect to={`/employee/service/care?plan=${encodeURIComponent(params.id)}`} />} />
+      <Route path="/employee/maintenance/contract/:id" component={({ params }) => <LegacyRedirect to={`/employee/service/care/contract/${params.id}`} />} />
+      <Route path="/employee/maintenance/proposal/:id" component={({ params }) => <LegacyRedirect to={`/employee/service/care/proposal/${params.id}`} />} />
+      <Route path="/employee/maintenance" component={() => <LegacyRedirect to="/employee/service/care" />} />
+      <Route path="/employee/service-coverage/:id" component={({ params }) => <LegacyRedirect to={`/employee/service/coverage/${params.id}`} />} />
+      <Route path="/employee/service-coverage" component={() => <LegacyRedirect to="/employee/service/coverage" />} />
 
       {/* ==========================================================
           SOPORTE — módulo existente
@@ -668,10 +604,7 @@ function Router() {
         path="/employee/settings"
         component={() => (
           <EmployeeRoute requiredPermission="system.settings.read">
-            <ModuleComingSoon
-              title="Configuración"
-              description="La configuración del sistema está reservada a Dirección."
-            />
+            <FiscalIssuerSettings />
           </EmployeeRoute>
         )}
       />

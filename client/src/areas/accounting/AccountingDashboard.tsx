@@ -1247,7 +1247,7 @@ export default function AccountingDashboard() {
             description="Seguimiento económico del mantenimiento recurrente."
             count={activeContracts.length}
             actions={
-              <Button type="button" variant="tertiary" size="sm" onClick={() => navigate("/employee/maintenance")}>
+              <Button type="button" variant="tertiary" size="sm" onClick={() => navigate("/employee/service/care")}>
                 Ver mantenimiento
               </Button>
             }
@@ -1271,7 +1271,7 @@ export default function AccountingDashboard() {
                   <tbody className={tableClasses.tbody}>
                     {activeContracts.slice(0, 6).map((contract) => {
                       const periodEnd = dateOf(contract.current_period_end);
-                      const open = () => navigate(`/employee/maintenance/contract/${contract.id}`);
+                      const open = () => navigate(`/employee/service/care/contract/${contract.id}`);
                       return (
                         <tr key={contract.id} onClick={open} className={tableClasses.rowLink}>
                           <td className={tableClasses.td}>
