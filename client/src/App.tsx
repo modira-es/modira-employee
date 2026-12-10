@@ -1,7 +1,5 @@
 import { useEffect } from "react";
-import { SlidersHorizontal } from "lucide-react";
 import { Route, Switch, useLocation } from "wouter";
-import { EmptyState, Page, PageHeader, Panel } from "@/components/page";
 
 import ResetPassword from "./pages/ResetPassword";
 import EmployeeAuth from "./pages/EmployeeAuth";
@@ -24,6 +22,7 @@ import CompaniesArea from "./areas/shared/companies/CompaniesArea";
 import QuotationsArea from "./areas/shared/quotations/QuotationsArea";
 import BillingArea from "./areas/shared/billing/BillingArea";
 import ServiceArea, { LegacyRedirect } from "./areas/shared/service/ServiceArea";
+import FiscalIssuerSettings from "./areas/direction/FiscalIssuerSettings";
 import EmployeeNotifications from "./areas/shared/notifications/EmployeeNotifications";
 import Expenses from "./areas/shared/expenses/Expenses";
 import AIConversations from "./areas/shared/AIConversations/AIConversations";
@@ -90,28 +89,6 @@ function RoleDashboard() {
   }
 }
 
-function ModuleComingSoon({
-  title,
-  description,
-}: {
-  title: string;
-  description: string;
-}) {
-  // Misma gramática que el resto de pestañas: cabecera de página + panel
-  // con estado vacío (no una pantalla centrada distinta).
-  return (
-    <Page>
-      <PageHeader title={title} description={description} />
-      <Panel>
-        <EmptyState
-          icon={SlidersHorizontal}
-          title="Sin ajustes disponibles todavía"
-          description="La base de datos todavía no tiene una tabla de configuración que gestionar desde aquí."
-        />
-      </Panel>
-    </Page>
-  );
-}
 
 function EmployeeProjectDetailRoute({
   params,
@@ -627,10 +604,7 @@ function Router() {
         path="/employee/settings"
         component={() => (
           <EmployeeRoute requiredPermission="system.settings.read">
-            <ModuleComingSoon
-              title="Configuración"
-              description="La configuración del sistema está reservada a Dirección."
-            />
+            <FiscalIssuerSettings />
           </EmployeeRoute>
         )}
       />
