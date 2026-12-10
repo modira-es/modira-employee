@@ -60,12 +60,15 @@ export default function QuotationCreate({
       const canUpdate = permissions.update;
 
       const [companiesResult, projectsResult] = await Promise.all([
-        supabase.from("companies").select("id,company_name,iva_recomendado_aplicado,iva_recomendado_porcentaje,iva_aprobado_aplicado,iva_aprobado_porcentaje,iva_aprobado_at").order("company_name"),
+        supabase.from("companies").select("id,company_name,superseded_at,iva_recomendado_aplicado,iva_recomendado_porcentaje,iva_aprobado_aplicado,iva_aprobado_porcentaje,iva_aprobado_at").order("company_name"),
         supabase.from("projects").select("id,nombre,company_id,client_id,user_id,estado").order("nombre"),
       ]);
       if (companiesResult.error) throw companiesResult.error;
       if (projectsResult.error) throw projectsResult.error;
-      const loadedCompanies = (companiesResult.data || []) as Company[];
+      // 262: las sustituidas se marcan y van al final (pueden conservar proyectos sin mover).
+      const loadedCompanies = ((companiesResult.data || []) as (Company & { superseded_at?: string | null })[])
+        .map((c) => (c.superseded_at ? { ...c, company_name: `${c.company_name} (sustituida)` } : c))
+        .sort((a, b) => Number(!!a.superseded_at) - Number(!!b.superseded_at)) as Company[];
       const loadedProjects = (projectsResult.data || []) as Project[];
       setCompanies(loadedCompanies);
       setProjects(loadedProjects);

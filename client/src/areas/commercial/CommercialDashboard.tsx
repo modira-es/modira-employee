@@ -94,6 +94,7 @@ type CompanyRow = {
   legal_name?: string | null;
   created_at?: string | null;
   is_active?: boolean | null;
+  superseded_at?: string | null;
 };
 
 type ClientRow = {
@@ -513,7 +514,7 @@ export default function CommercialDashboard() {
 
           supabase
             .from("companies")
-            .select("id, company_name, legal_name, created_at, is_active")
+            .select("id, company_name, legal_name, created_at, is_active, superseded_at")
             .order("company_name", { ascending: true }),
 
           supabase
@@ -656,8 +657,9 @@ export default function CommercialDashboard() {
       (client) => client.is_active === true,
     ).length;
 
+    // 262: una empresa sustituida tras un cambio no cuenta como activa.
     const activeCompanies = data.companies.filter(
-      (company) => company.is_active === true,
+      (company) => company.is_active === true && !company.superseded_at,
     ).length;
 
     const pendingCustomProposals = data.customProposals.filter((proposal) =>

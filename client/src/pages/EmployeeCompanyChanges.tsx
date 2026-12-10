@@ -582,9 +582,11 @@ function CompanyChangesPage({
         error
       );
 
+      // Un error de Supabase no es un Error de JS: se muestra su mensaje (p. ej. NIF repetido).
+      const message = (error as { message?: unknown } | null)?.message;
       toast.error(
-        error instanceof Error
-          ? error.message
+        typeof message === "string" && message
+          ? message
           : "No se ha podido gestionar la solicitud."
       );
     } finally {
