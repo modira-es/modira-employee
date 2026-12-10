@@ -3,8 +3,8 @@
 // Solo lectura y composición de lo que el CRM ya leía: tablas de mantenimiento
 // (maintenance.read), get_service_coverage_overview (service_coverage.read),
 // get_hosting_overview (Dirección) y get_company_hosting (Dirección, maintenance.read,
-// companies.read…). Ninguna consulta nueva a la BD: cada bloque se pide solo si el rol
-// ya lo podía ver y, si la RPC o la RLS lo niegan, el bloque no se muestra.
+// companies.read…), estas últimas juntas en get_service_overview (264). Cada bloque se pide
+// solo si el rol ya lo podía ver y, si la RPC o la RLS lo niegan, el bloque no se muestra.
 import { supabase } from "@/lib/supabase";
 import { withEntityNames } from "@/lib/entityNames";
 import { fetchCoverageOverview, type CoverageOverview, type CoverageSummary } from "../service-coverage/coverageTypes";
@@ -224,7 +224,19 @@ export async function loadServiceData(access: ServiceAccess, { withCompanyHostin
   }
 
   const companyHosting = new Map<string, HostingSnapshot>();
+  // 264: una sola llamada (get_service_overview) en lugar de get_company_hosting por empresa.
+  // Devuelve la misma instantánea, con los mismos permisos; si falla, se vuelve a la vía antigua.
+  let overviewLoaded = false;
   if (access.companyHosting && withCompanyHosting && ids.size) {
+    const { data: overview, error: overviewError } = await supabase.rpc("get_service_overview");
+    if (!overviewError && overview) {
+      overviewLoaded = true;
+      ((overview as { companies?: Array<{ company_id: string; hosting: HostingSnapshot | null }> }).companies ?? []).forEach((c) => {
+        if (c.hosting && ids.has(c.company_id)) companyHosting.set(c.company_id, c.hosting);
+      });
+    }
+  }
+  if (access.companyHosting && withCompanyHosting && ids.size && !overviewLoaded) {
     const results = await Promise.all(
       Array.from(ids).map(async (id) => {
         const { data, error } = await supabase.rpc("get_company_hosting", { p_company_id: id });
