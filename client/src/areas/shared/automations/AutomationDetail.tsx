@@ -82,7 +82,15 @@ import {
   safeExternalUrl,
 } from "./automationUI";
 
-import { AssignmentPanel, ClientSettingsPanel, ClientSummaryBlock, ComplexityPanel, ServiceSheetPanel } from "./AutomationAssignment";
+import {
+  AssignmentPanel,
+  ClientSettingsPanel,
+  ClientSummaryBlock,
+  ComplexityPanel,
+  LockedByDirectionNotice,
+  ServiceSheetPanel,
+  isAssignmentLocked,
+} from "./AutomationAssignment";
 
 const RUNS_PAGE = 50;
 
@@ -92,6 +100,8 @@ const RUNS_PAGE = 50;
  * get_automation_classification_options (automations.read).
  * Escritura (automations.update): classify_automation, update_automation_profile,
  * add_automation_note, open_automation_incident, update_automation_incident.
+ * Con la asignación confirmada, solo Dirección cambia la clasificación, la visibilidad,
+ * la complejidad y la ficha (migración 260, decisión D1). Notas e incidencias, no.
  */
 export default function AutomationDetail({ id, basePath = AUTOMATIONS_BASE }: { id: string; basePath?: string }) {
   const { hasPermission, hasRole, loading: authLoading } = useAuth();
@@ -163,6 +173,8 @@ export default function AutomationDetail({ id, basePath = AUTOMATIONS_BASE }: { 
   const s = detail.stats;
   const providerLabel = a.provider_name || a.provider_code;
   const health = healthMeta(a.health_status);
+  const lockedForMe = canUpdate && isAssignmentLocked(a) && !isDirection;
+  const canEdit = canUpdate && !lockedForMe;
 
   return (
     <Page>
@@ -237,12 +249,20 @@ export default function AutomationDetail({ id, basePath = AUTOMATIONS_BASE }: { 
             canUpdate={canUpdate}
             isDirection={isDirection}
             onChanged={() => void load(true)}
-            editor={<ClassificationPanel automation={a} options={options} canUpdate={canUpdate} onSaved={() => void load(true)} />}
+            editor={
+              <ClassificationPanel
+                automation={a}
+                options={options}
+                canUpdate={canUpdate}
+                confirmsOnSave={!isAssignmentLocked(a) && !isDirection}
+                onSaved={() => void load(true)}
+              />
+            }
           />
-          <ClientSettingsPanel automation={a} canUpdate={canUpdate} onSaved={() => void load(true)} />
-          <ComplexityPanel automation={a} sheet={detail.service} canUpdate={canUpdate} onSaved={() => void load(true)} />
+          <ClientSettingsPanel automation={a} canUpdate={canEdit} lockedForMe={lockedForMe} onSaved={() => void load(true)} />
+          <ComplexityPanel automation={a} sheet={detail.service} canUpdate={canEdit} lockedForMe={lockedForMe} onSaved={() => void load(true)} />
           <ServiceSheetPanel automation={a} sheet={detail.service} />
-          <ProfilePanel automation={a} options={options} canUpdate={canUpdate} onSaved={() => void load(true)} />
+          <ProfilePanel automation={a} options={options} canUpdate={canEdit} lockedForMe={lockedForMe} onSaved={() => void load(true)} />
           <TechnicalPanel automation={a} />
           <CoveragesPanel coverages={coverages} error={coverageError} />
         </aside>
@@ -261,11 +281,14 @@ function ClassificationPanel({
   automation: a,
   options,
   canUpdate,
+  confirmsOnSave = false,
   onSaved,
 }: {
   automation: DetailAutomation;
   options: ClassificationOptions | null;
   canUpdate: boolean;
+  /** Guardar confirma la asignación y, sin Dirección, ya no se podrá cambiar (260). */
+  confirmsOnSave?: boolean;
   onSaved: () => void;
 }) {
   const [scope, setScope] = useState(a.scope);
@@ -407,6 +430,12 @@ function ClassificationPanel({
           <p className="text-xs text-ink-muted">Las automatizaciones internas o sin clasificar no se vinculan a proyectos de cliente.</p>
         )}
         {source}
+        {confirmsOnSave && scope !== "unclassified" && (
+          <p className="text-xs text-ink-muted">
+            Al guardar, la asignación queda confirmada y solo Dirección podrá cambiar su cliente, proyecto, visibilidad, complejidad y
+            ficha. Fija antes la complejidad.
+          </p>
+        )}
         <div>
           <Button type="submit" disabled={!dirty} {...busyProps(saving)}>
             <BusyIcon busy={saving} icon={Save} />
@@ -426,11 +455,14 @@ function ProfilePanel({
   automation: a,
   options,
   canUpdate,
+  lockedForMe = false,
   onSaved,
 }: {
   automation: DetailAutomation;
   options: ClassificationOptions | null;
   canUpdate: boolean;
+  /** Confirmada y sin Dirección: se ve, pero no se edita (260). */
+  lockedForMe?: boolean;
   onSaved: () => void;
 }) {
   const initial = useMemo(
@@ -482,17 +514,20 @@ function ProfilePanel({
   if (!canUpdate) {
     return (
       <Panel title="Perfil">
-        <DescriptionList
-          columns={1}
-          items={[
-            { label: "Para qué sirve", value: a.purpose },
-            { label: "Tecnología", value: a.technology },
-            { label: "Responsable", value: a.owner_name ?? "Sin responsable" },
-            { label: "Criticidad", value: <MetaBadge map={CRITICALITY} value={a.criticality} /> },
-            { label: "Estado", value: <MetaBadge map={ESTADO} value={a.estado} /> },
-            { label: "Descripción", value: a.descripcion },
-          ]}
-        />
+        <div className="flex flex-col gap-4">
+          <DescriptionList
+            columns={1}
+            items={[
+              { label: "Para qué sirve", value: a.purpose },
+              { label: "Tecnología", value: a.technology },
+              { label: "Responsable", value: a.owner_name ?? "Sin responsable" },
+              { label: "Criticidad", value: <MetaBadge map={CRITICALITY} value={a.criticality} /> },
+              { label: "Estado", value: <MetaBadge map={ESTADO} value={a.estado} /> },
+              { label: "Descripción", value: a.descripcion },
+            ]}
+          />
+          {lockedForMe && <LockedByDirectionNotice />}
+        </div>
       </Panel>
     );
   }
