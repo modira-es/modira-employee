@@ -66,12 +66,27 @@ export default function QuotationHostingPanel({ quotation, canEdit, onChanged }:
     setSaving(true);
     setError(null);
     const { data, error: rpcError } = await supabase.rpc("set_quotation_hosting_tier", { p_quotation_id: quotation.id, p_tier: tier });
-    setSaving(false);
     if (rpcError) {
+      setSaving(false);
       setError(errorMessage(rpcError));
       return;
     }
-    const result = (data ?? {}) as { document_invalidated?: boolean };
+    const result = (data ?? {}) as { document_invalidated?: boolean; version_id?: string | null; version_label?: string | null };
+    if (result.version_id) {
+      // 263: la modalidad abre una versión oficial nueva; se genera su PDF, que el cliente necesita para aceptar.
+      const { data: doc, error: docError } = await supabase.functions.invoke("set-quotation-document-hash", {
+        body: { action: "generate_quotation_official_version_document", version_id: result.version_id },
+      });
+      setSaving(false);
+      if (docError || !(doc as { success?: boolean } | null)?.success) {
+        setError(`Modalidad guardada en la versión ${result.version_label}, pero no se pudo generar su PDF. Genera el documento desde «Versiones oficiales» antes de que el cliente lo acepte.`);
+      } else {
+        toast.success(`Modalidad guardada. Se ha publicado la versión ${result.version_label} con su PDF.`);
+      }
+      await onChanged();
+      return;
+    }
+    setSaving(false);
     toast.success(
       result.document_invalidated
         ? "Modalidad guardada. El PDF anterior ya no vale: genera de nuevo el documento."
@@ -88,7 +103,7 @@ export default function QuotationHostingPanel({ quotation, canEdit, onChanged }:
             {current
               ? current === "not_applicable"
                 ? "No aplica"
-                : `${hostingTierLabel(current)}${quotation.hosting_monthly_price ? ` · ${euro(quotation.hosting_monthly_price)}/mes (IVA incl.)` : ""}`
+                : `${hostingTierLabel(current)}${quotation.hosting_monthly_price != null ? ` · ${euro(quotation.hosting_monthly_price)}/mes (IVA incl.)` : ""}`
               : "Sin indicar"}
           </p>
         ) : (
@@ -104,10 +119,10 @@ export default function QuotationHostingPanel({ quotation, canEdit, onChanged }:
               </select>
             </Field>
             <p className="text-xs leading-5 text-ink-muted">
-              Elige la modalidad de la automatización más exigente del proyecto. «Sin hosting»: se instala en el servidor o la cuenta de n8n Cloud del
+              Elige la modalidad de la automatización más exigente del proyecto. Si el cliente aún no ha respondido, guardarla publica una versión oficial nueva con la cuota. «Sin hosting»: se instala en el servidor o la cuenta de n8n Cloud del
               cliente y Modira no la ejecuta ni la supervisa.
             </p>
-            {current && current !== "not_applicable" && quotation.hosting_monthly_price ? (
+            {current && current !== "not_applicable" && quotation.hosting_monthly_price != null ? (
               <p className="text-xs text-ink-muted">Cuota en el presupuesto: {euro(quotation.hosting_monthly_price)}/mes (IVA incl.).</p>
             ) : null}
             <Button size="sm" variant="secondary" onClick={() => void save()} disabled={!tier || tier === current} aria-busy={saving}>
