@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { completeCompanySuccession } from "@/areas/shared/companies/companySuccession";
 import type { ComponentType } from "react";
 import { Link, useLocation } from "wouter";
 import { supabase } from "@/lib/supabase";
@@ -569,11 +570,29 @@ function CompanyChangesPage({
         );
       }
 
-      toast.success(
-        action === "approved"
-          ? "Solicitud aprobada correctamente."
-          : "Solicitud rechazada correctamente."
-      );
+      if (action === "approved") {
+        // 265: PDF de los presupuestos traspasados y empresa nueva en Stripe.
+        const followUp = await completeCompanySuccession(request.id);
+        const notes: string[] = [];
+        if (followUp.regenerated) notes.push(`${followUp.regenerated === 1 ? "1 presupuesto pendiente tiene" : `${followUp.regenerated} presupuestos pendientes tienen`} ya su PDF con los datos nuevos`);
+        if (followUp.failed) {
+          toast.warning(
+            `Solicitud aprobada, pero no se pudo generar el PDF de ${followUp.failed === 1 ? "1 presupuesto" : `${followUp.failed} presupuestos`}. Se ha avisado al equipo y aparece en Presupuestos para generarlo.`
+          );
+        }
+        if (followUp.stripeError) {
+          toast.warning(
+            `Solicitud aprobada, pero Stripe no se actualizó (${followUp.stripeError}). Los cobros y las facturas no dependen de ello: usan la empresa del contrato, que ya es la nueva, y Stripe se corrige solo cuando el cliente vuelva a contratar.`
+          );
+        }
+        toast.success(
+          notes.length
+            ? `Solicitud aprobada correctamente. ${notes.join(". ")}.`
+            : "Solicitud aprobada correctamente."
+        );
+      } else {
+        toast.success("Solicitud rechazada correctamente.");
+      }
 
       await loadData(true);
     } catch (error) {

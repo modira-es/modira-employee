@@ -8,6 +8,7 @@ import { Check, ChevronRight, ExternalLink, Loader2, X } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { Company, Row } from "./companyTypes";
+import { PendingQuotationDocumentsAlert, fetchSuccessionLegalStatus, type SuccessionLegalStatus } from "./companySuccession";
 import { ACTIVITY_PERMISSION, ActivityRestricted, DescriptionList, InlineAlert, Field, Panel, RefreshButton, StatGrid, ViewTabs, inputClass, splitClass, splitMainClass, splitSideClass, tableClasses, textareaClass } from "@/components/page";
 import { CompanyServiceTrace } from "../service-trace/ServiceTracePanel";
 import CompanyHostingCard from "../hosting/CompanyHostingCard";
@@ -126,7 +127,7 @@ const [resolving,setResolving]=useState<string|null>(null);
   return <PageShell>
     <PageHeader title={company.company_name} subtitle={`${company.company_code} · ${textValue(company.legal_name)}`} back={{label:"Volver a empresas",href:basePath}} meta={<StatusBadge value={company.is_active===false?"inactivo":"activo"}/>} action={<RefreshButton onClick={()=>void load()}/>}/>
     {error&&<ErrorBox message={error}/>}
-    <SupersededNotice company={company} basePath={basePath}/>
+    <SupersededNotice company={company} basePath={basePath} canGenerateQuotations={hasPermission("quotations.update")||hasPermission("quotations.create")}/>
     <StatGrid>
       <SummaryCard label="Usuarios" value={companyProfiles.length} detail="Perfiles asociados"/>
       <SummaryCard label="Proyectos" value={projects.length} detail="Proyectos de la empresa"/>
@@ -284,8 +285,12 @@ function DocumentsSection({documents,projects}:{documents:Row[];projects:Row[]})
 }
 
 /** 262: empresa sustituida tras un cambio aprobado, o empresa que sustituye a otra. */
-function SupersededNotice({company,basePath}:{company:Company;basePath:string}){
+function SupersededNotice({company,basePath,canGenerateQuotations}:{company:Company;basePath:string;canGenerateQuotations:boolean}){
   const [links,setLinks]=useState<{by?:Row|null;replaces:Row[]}>({replaces:[]});
+  const [legal,setLegal]=useState<SuccessionLegalStatus|null>(null);
+  useEffect(()=>{let alive=true;if(company.superseded_at){setLegal(null);return;}
+    void fetchSuccessionLegalStatus(company.id).then(s=>{if(alive)setLegal(s);});
+    return()=>{alive=false;};},[company.id,company.superseded_at]);
   useEffect(()=>{let alive=true;(async()=>{
     const [by,rep]=await Promise.all([
       company.superseded_by?supabase.from("companies").select("id,company_name").eq("id",company.superseded_by).maybeSingle():Promise.resolve({data:null}),
@@ -299,9 +304,16 @@ function SupersededNotice({company,basePath}:{company:Company;basePath:string}){
     </InlineAlert>;
   }
   if(links.replaces.length){
-    return <InlineAlert tone="brand" title="Sustituye a una empresa anterior">
-      Sustituye a {links.replaces.map((r,i)=><span key={String(r.id)}>{i>0?", ":""}<Link href={`${basePath}/${r.id}`} className="font-semibold underline">«{textValue(r.company_name)}»</Link> (desde el {formatDate(r.superseded_at)})</span>)}. Sus servicios vigentes pasaron a esta empresa al aprobar el cambio; las facturas emitidas y los documentos firmados antes siguen en esa ficha.
-    </InlineAlert>;
+    const pendingDocs=legal?.documents.filter(d=>!d.satisfied)??[];
+    return <div className="flex flex-col gap-3">
+      <InlineAlert tone="brand" title="Sustituye a una empresa anterior">
+        Sustituye a {links.replaces.map((r,i)=><span key={String(r.id)}>{i>0?", ":""}<Link href={`${basePath}/${r.id}`} className="font-semibold underline">«{textValue(r.company_name)}»</Link> (desde el {formatDate(r.superseded_at)})</span>)}. Sus servicios vigentes pasaron a esta empresa al aprobar el cambio; las facturas emitidas y los documentos firmados antes siguen en esa ficha.
+        {legal&&legal.documents.length?<span className="mt-1 block">{pendingDocs.length
+          ?<>Condiciones a nombre de esta empresa: <strong className="font-semibold">pendientes</strong> ({pendingDocs.map(d=>d.title||d.document_type).join(", ")}). El cliente las acepta en su próxima entrada al portal; mientras tanto, sus servicios siguen funcionando.</>
+          :<>Condiciones a nombre de esta empresa: <strong className="font-semibold">aceptadas</strong>{legal.documents[0]?.accepted_at?` el ${formatDate(legal.documents[0].accepted_at)}`:""}.</>}</span>:null}
+      </InlineAlert>
+      <PendingQuotationDocumentsAlert companyId={company.id} canGenerate={canGenerateQuotations}/>
+    </div>;
   }
   return null;
 }
