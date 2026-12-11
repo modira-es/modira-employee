@@ -500,6 +500,7 @@ const [creationForm, setCreationForm] = useState({
     const total = projects.length;
     const active = projects.filter((p) => p.estado === "Activo").length;
     const pending = projects.filter((p) => p.estado === "Pendiente").length;
+    const approvalPending = projects.filter((p) => p.estado === "Aprobación pendiente").length;
     const completed = projects.filter((p) => isProjectDevelopmentFinished(p.estado)).length;
 
     const overdue = projects.filter((p) => {
@@ -534,6 +535,7 @@ const [creationForm, setCreationForm] = useState({
       total,
       active,
       pending,
+      approvalPending,
       completed,
       overdue,
       upcoming,
@@ -681,43 +683,26 @@ const [creationForm, setCreationForm] = useState({
 
       <StatGrid label="Resumen de proyectos">
         <StatCard
-          label="Total"
-          value={stats.total}
-          hint={`${companies.length} empresas`}
+          label="Proyectos activos"
+          value={stats.active}
+          hint="En curso"
           loading={loading}
+          onClick={() => setStatusFilter("Activo")}
         />
-        <StatCard label="Activos" value={stats.active} hint="En curso" loading={loading} />
         <StatCard
-          label="Pendientes"
+          label="Pendientes por comenzar"
           value={stats.pending}
-          hint="Por comenzar"
+          hint="Aún sin empezar"
           loading={loading}
+          onClick={() => setStatusFilter("Pendiente")}
         />
         <StatCard
-          label="Finalizados"
-          value={stats.completed}
-          hint="Entregados o completados"
+          label="Aprobación pendiente"
+          value={stats.approvalPending}
+          hint="Entregados, a la espera del cliente"
+          tone={stats.approvalPending > 0 ? "warning" : "neutral"}
           loading={loading}
-        />
-        <StatCard
-          label="Próximos"
-          value={stats.upcoming}
-          hint="Vencen en 14 días"
-          loading={loading}
-        />
-        <StatCard
-          label="Progreso medio"
-          value={`${stats.averageProgress}%`}
-          hint={
-            stats.overdue ? (
-              <span className="font-semibold text-danger">
-                {stats.overdue} fuera de plazo
-              </span>
-            ) : (
-              "Calculado por hitos"
-            )
-          }
-          loading={loading}
+          onClick={() => setStatusFilter("Aprobación pendiente")}
         />
       </StatGrid>
 

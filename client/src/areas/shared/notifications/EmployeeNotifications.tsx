@@ -27,8 +27,6 @@ import {
   Panel,
   RefreshButton,
   SearchField,
-  StatCard,
-  StatGrid,
   StatusBadge,
   ViewTabs,
 } from "@/components/page";
@@ -633,6 +631,16 @@ const openNotification = useCallback(
     <Page>
       <PageHeader
         title={showingActivity ? "Actividad" : "Notificaciones"}
+        meta={
+          showingActivity ? undefined : (
+            <span
+              className="inline-flex h-6 items-center rounded-full border border-line-subtle bg-surface-2 px-2.5 text-xs font-medium text-ink-muted"
+              title="Las notificaciones con más de 90 días se eliminan automáticamente"
+            >
+              Retención de 90 días
+            </span>
+          )
+        }
         description={
           showingActivity
             ? "Consulta la actividad reciente registrada en Modira a la que tu cuenta tiene permiso de acceso."
@@ -683,17 +691,6 @@ const openNotification = useCallback(
 
       {activeTab === "notifications" && (
         <>
-          <StatGrid>
-            <StatCard label="Total" value={totalCount} hint="Notificaciones disponibles" />
-            <StatCard
-              label="Sin leer"
-              value={unreadCount}
-              hint="Pendientes de revisar"
-              tone={unreadCount > 0 ? "warning" : "neutral"}
-            />
-            <StatCard label="Retención" value="90 días" hint="Limpieza automática de avisos antiguos" />
-          </StatGrid>
-
           {error && (
             <InlineAlert tone="danger" onDismiss={() => setError(null)}>
               {error}
@@ -708,7 +705,11 @@ const openNotification = useCallback(
 
           <Panel
             title="Bandeja"
-            count={visibleNotifications.length}
+            count={
+              loading
+                ? undefined
+                : `${Math.max(totalCount - unreadCount, 0)} leídas · ${unreadCount} sin leer`
+            }
             flush
             toolbar={
               <>

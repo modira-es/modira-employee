@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation } from "wouter";
 import {
   Activity,
@@ -9,6 +9,8 @@ import {
   BriefcaseBusiness,
   Building2,
   CalendarDays,
+  ChevronDown,
+  ChevronUp,
   CircleUserRound,
   FileBarChart2,
   FileText,
@@ -256,6 +258,118 @@ export const initialsFrom = (value: string | null | undefined) => {
 };
 
 /**
+ * Posición del scroll del menú por variante (escritorio y móvil). Vive en el
+ * módulo y no en el componente, porque cada página monta de nuevo el armazón:
+ * así el menú sigue donde estaba al cambiar de página.
+ */
+const savedNavScroll: Record<string, number> = {};
+
+const SCROLL_STEP = 160;
+
+/**
+ * Contenedor con scroll del menú, sin barra de desplazamiento. En su lugar,
+ * una flecha arriba o abajo aparece solo cuando queda menú en ese sentido;
+ * pulsarla desplaza el menú. Con teclado, el foco ya desplaza el menú.
+ */
+function ScrollableNav({
+  storageKey,
+  isCollapsed,
+  children,
+}: {
+  storageKey: string;
+  isCollapsed: boolean;
+  children: React.ReactNode;
+}) {
+  const ref = useRef<HTMLElement>(null);
+  const [edges, setEdges] = useState({ up: false, down: false });
+
+  const measure = useCallback(() => {
+    const el = ref.current;
+    if (!el) return;
+    const up = el.scrollTop > 1;
+    const down = el.scrollTop + el.clientHeight < el.scrollHeight - 1;
+    setEdges((prev) => (prev.up === up && prev.down === down ? prev : { up, down }));
+  }, []);
+
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    el.scrollTop = savedNavScroll[storageKey] ?? 0;
+    measure();
+  }, [storageKey, measure]);
+
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    if (el.firstElementChild) observer.observe(el.firstElementChild);
+    return () => observer.disconnect();
+  }, [measure]);
+
+  const onScroll = () => {
+    const el = ref.current;
+    if (!el) return;
+    savedNavScroll[storageKey] = el.scrollTop;
+    measure();
+  };
+
+  const scrollBy = (delta: number) => {
+    const el = ref.current;
+    if (!el) return;
+    const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    el.scrollBy({ top: delta, behavior: reduce ? "auto" : "smooth" });
+  };
+
+  const arrowClass =
+    "pointer-events-auto inline-flex h-6 w-6 items-center justify-center rounded-full border border-line bg-surface text-ink-muted shadow-sm transition-opacity duration-150 ease-out hover:text-ink motion-reduce:transition-none";
+
+  return (
+    <div className="relative min-h-0 flex-1">
+      <nav
+        ref={ref}
+        onScroll={onScroll}
+        aria-label="Navegación principal"
+        className={cn(
+          "h-full overflow-y-auto pb-4 pt-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden",
+          isCollapsed ? "px-3.5" : "px-3",
+        )}
+      >
+        {children}
+      </nav>
+
+      <div
+        aria-hidden="true"
+        className={cn(
+          "pointer-events-none absolute inset-x-0 top-0 flex h-9 items-start justify-center bg-gradient-to-b from-band to-transparent pt-1 transition-opacity duration-150 ease-out motion-reduce:transition-none",
+          edges.up ? "opacity-100" : "opacity-0",
+        )}
+      >
+        {edges.up ? (
+          <button type="button" tabIndex={-1} onClick={() => scrollBy(-SCROLL_STEP)} className={arrowClass}>
+            <ChevronUp className="h-4 w-4" strokeWidth={2} />
+          </button>
+        ) : null}
+      </div>
+
+      <div
+        aria-hidden="true"
+        className={cn(
+          "pointer-events-none absolute inset-x-0 bottom-0 flex h-9 items-end justify-center bg-gradient-to-t from-band to-transparent pb-1 transition-opacity duration-150 ease-out motion-reduce:transition-none",
+          edges.down ? "opacity-100" : "opacity-0",
+        )}
+      >
+        {edges.down ? (
+          <button type="button" tabIndex={-1} onClick={() => scrollBy(SCROLL_STEP)} className={arrowClass}>
+            <ChevronDown className="h-4 w-4" strokeWidth={2} />
+          </button>
+        ) : null}
+      </div>
+    </div>
+  );
+}
+
+/**
  * ============================================================
  * BARRA LATERAL MARINO (Modira Employee)
  * ============================================================
@@ -318,13 +432,7 @@ export default function EmployeeSidebar({
         ) : null}
       </div>
 
-      <nav
-        aria-label="Navegación principal"
-        className={cn(
-          "min-h-0 flex-1 overflow-y-auto pb-4 pt-2 [scrollbar-color:var(--m-line)_transparent]",
-          isCollapsed ? "px-3.5" : "px-3",
-        )}
-      >
+      <ScrollableNav storageKey={isMobile ? "mobile" : "desktop"} isCollapsed={isCollapsed}>
         <div className="flex flex-col gap-[22px]">
           {menuGroups.map((group) => (
             <section key={group.title} aria-label={group.title}>
@@ -373,7 +481,7 @@ export default function EmployeeSidebar({
             </section>
           ))}
         </div>
-      </nav>
+      </ScrollableNav>
 
       <div
         className={cn(

@@ -237,7 +237,7 @@ export type RealtimeSnapshot = {
 /* ------------------------------------------------------------------ */
 
 /** 24 horas en orden, con cero donde GA4 no devolvió fila. */
-export function hourSeries(rows: BreakdownRow[]): Array<{ hour: number; sessions: number; views: number; keyEvents: number }> {
+export function hourSeries(rows: BreakdownRow[]): Array<{ hour: number; sessions: number; previousSessions: number; views: number; keyEvents: number }> {
   const byHour = new Map<number, BreakdownRow>();
   for (const row of rows) {
     const hour = Number.parseInt(row.dim_1, 10);
@@ -246,6 +246,7 @@ export function hourSeries(rows: BreakdownRow[]): Array<{ hour: number; sessions
   return Array.from({ length: 24 }, (_, hour) => ({
     hour,
     sessions: byHour.get(hour)?.sessions ?? 0,
+    previousSessions: byHour.get(hour)?.previous_sessions ?? 0,
     views: byHour.get(hour)?.screen_page_views ?? 0,
     keyEvents: byHour.get(hour)?.key_events ?? 0,
   }));

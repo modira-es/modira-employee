@@ -387,16 +387,6 @@ function AIConversationList({
 
       {error && <InlineAlert>{error}</InlineAlert>}
 
-      <StatGrid label="Resumen de conversaciones IA">
-        <StatCard label="Conversaciones" value={formatInteger(metrics.total)} />
-        <StatCard label="Mensajes" value={formatInteger(metrics.totalMessages)} />
-        <StatCard label="Últimos 7 días" value={formatInteger(metrics.activeLast7Days)} />
-        <StatCard label="Empresas" value={formatInteger(metrics.companiesUsed)} />
-        <StatCard label="Input tokens" value={formatInteger(metrics.inputTokens)} />
-        <StatCard label="Output tokens" value={formatInteger(metrics.outputTokens)} />
-        <StatCard label="Coste real" value={formatEuroFromCents(metrics.costCents)} />
-      </StatGrid>
-
       <Panel
         title="Conversaciones"
         count={filtered.length}
@@ -641,6 +631,15 @@ function AIOperationalPanel({ panelData }: { panelData: AIPanelData }) {
 
       <CollapsiblePanel
         defaultOpen
+        title="Reservas y consumo real"
+        count={(panelData.reservations || []).length}
+        description={<>Todos los registros de <code>ai_usage_reservations</code>, con estimaciones, uso real, estado y trazabilidad.</>}
+      >
+        <ReservationsTable rows={panelData.reservations || []} />
+      </CollapsiblePanel>
+
+      <CollapsiblePanel
+        defaultOpen
         title="Cuotas autenticadas"
         count={currentAuthenticated.length}
         description={<>Todos los registros de <code>ai_usage_periods</code>, incluidos scopes de usuario y empresa.</>}
@@ -662,14 +661,6 @@ function AIOperationalPanel({ panelData }: { panelData: AIPanelData }) {
         ) : (
           <AnonymousUsageTable rows={currentAnonymous} />
         )}
-      </CollapsiblePanel>
-
-      <CollapsiblePanel
-        title="Reservas y consumo real"
-        count={(panelData.reservations || []).length}
-        description={<>Todos los registros de <code>ai_usage_reservations</code>, con estimaciones, uso real, estado y trazabilidad.</>}
-      >
-        <ReservationsTable rows={panelData.reservations || []} />
       </CollapsiblePanel>
 
       <CollapsiblePanel

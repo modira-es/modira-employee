@@ -1,3 +1,4 @@
+import ComparisonChart from "@/components/charts/ComparisonChart";
 import { useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Table2, BarChart3 } from "lucide-react";
@@ -276,7 +277,6 @@ export function billedVsCollectedMonths(invoices: InsightInvoice[], payments: In
 export function BilledVsCollected({ invoices, payments }: { invoices: InsightInvoice[]; payments: InsightPayment[] }) {
   const [table, setTable] = useState(false);
   const months = useMemo(() => billedVsCollectedMonths(invoices, payments), [invoices, payments]);
-  const max = Math.max(1, ...months.flatMap((m) => [m.billed, m.collected]));
   const totalBilled = months.reduce((s, m) => s + m.billed, 0);
   const totalCollected = months.reduce((s, m) => s + m.collected, 0);
   const ratio = totalBilled > 0 ? totalCollected / totalBilled : null;
@@ -299,31 +299,21 @@ export function BilledVsCollected({ invoices, payments }: { invoices: InsightInv
           </tbody>
         </BleedTable>
       ) : (
-        <>
-          <div className="mb-3 flex gap-4 text-xs text-ink-2" aria-hidden="true">
-            <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm bg-chart-1" /> Facturado</span>
-            <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm bg-chart-2" /> Cobrado</span>
-          </div>
-          <div
-            role="img"
-            aria-label={`Facturado y cobrado por mes: ${months.map((m) => `${m.label} facturado ${euro.format(m.billed)}, cobrado ${euro.format(m.collected)}`).join("; ")}`}
-            className="relative flex h-[180px] items-end gap-3 border-b border-chart-grid pt-2"
-          >
-            {months.map((m) => (
-              <div key={m.key} className="flex h-full flex-1 flex-col items-center justify-end gap-2">
-                <div className="flex h-full w-full items-end justify-center gap-[3px]">
-                  <span className="w-full max-w-[18px] rounded-t-[4px] bg-chart-1" style={{ height: `${(m.billed / max) * 100}%` }} />
-                  <span className="w-full max-w-[18px] rounded-t-[4px] bg-chart-2" style={{ height: `${(m.collected / max) * 100}%` }} />
-                </div>
-              </div>
-            ))}
-          </div>
-          <div className="mt-2 flex gap-3" aria-hidden="true">
-            {months.map((m) => (
-              <span key={m.key} className="flex-1 text-center text-xs capitalize text-ink-muted">{m.label}</span>
-            ))}
-          </div>
-        </>
+        <ComparisonChart
+          variant="bars"
+          seriesA="Facturado"
+          seriesB="Cobrado"
+          caption="Facturado y cobrado por mes"
+          axisHeader="Mes"
+          format={(value) => euro.format(value)}
+          formatAxis={(value) =>
+            value >= 1000 ? `${new Intl.NumberFormat("es-ES", { maximumFractionDigits: 1 }).format(value / 1000)}k` : String(Math.round(value))
+          }
+          viewWidth={480}
+          height={220}
+          minWidth={320}
+          points={months.map((m) => ({ key: m.key, labelA: `${m.label} ${String(m.year).slice(-2)}`, a: m.billed, b: m.collected }))}
+        />
       )}
     </InsightCard>
   );

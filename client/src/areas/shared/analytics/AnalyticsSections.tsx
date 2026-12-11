@@ -1,6 +1,7 @@
 import { useMemo, useState, type ReactNode } from "react";
 import { ArrowDown, ArrowUp, ArrowUpDown, CheckCircle2, CircleDashed, Coins } from "lucide-react";
 import { cn } from "@/lib/utils";
+import ComparisonChart from "@/components/charts/ComparisonChart";
 import { EmptyState, SearchField, StatCard, StatGrid, StatusBadge, TableScroll, tableClasses } from "@/components/page";
 import {
   type BreakdownRow,
@@ -246,22 +247,25 @@ function ShareList({
   );
 }
 
-/** Columnas verticales con tabla accesible equivalente. */
+/** Columnas del periodo seleccionado y del anterior, con el formato común de gráficas. */
 function ColumnChart({
   id,
   title,
   description,
   points,
   valueLabel,
+  axisHeader,
+  maxLabels,
 }: {
   id: string;
   title: string;
   description?: string;
-  points: Array<{ label: string; short: string; value: number }>;
+  points: Array<{ label: string; value: number; previous: number | null }>;
   valueLabel: string;
+  axisHeader: string;
+  maxLabels?: number;
 }) {
-  const max = Math.max(1, ...points.map((point) => point.value));
-  const peak = points.reduce((best, point) => (point.value > best.value ? point : best), points[0] ?? { label: "", short: "", value: 0 });
+  const peak = points.reduce((best, point) => (point.value > best.value ? point : best), points[0] ?? { label: "", value: 0, previous: null });
   return (
     <section aria-labelledby={`${id}-title`} className="relative flex min-w-0 flex-col gap-2">
       <div>
@@ -271,35 +275,19 @@ function ColumnChart({
           {description ? ` ${description}` : ""}
         </p>
       </div>
-      <div className="flex h-[132px] items-end gap-[3px] rounded-lg border border-line-subtle px-3 pb-2 pt-3" aria-hidden="true">
-        {points.map((point) => (
-          <div key={point.label} className="flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-1">
-            <span
-              className={cn("w-full rounded-t-[3px]", point.value > 0 ? "bg-chart-1" : "bg-surface-2")}
-              style={{ height: `${Math.max(point.value > 0 ? 6 : 2, Math.round((point.value / max) * 100))}%` }}
-              title={`${point.label}: ${formatInteger(point.value)}`}
-            />
-            <span className="text-[10px] leading-3 tabular-nums text-ink-muted">{point.short}</span>
-          </div>
-        ))}
-      </div>
-      <table className="sr-only">
-        <caption>{title}</caption>
-        <thead>
-          <tr>
-            <th scope="col">Periodo</th>
-            <th scope="col">{valueLabel}</th>
-          </tr>
-        </thead>
-        <tbody>
-          {points.map((point) => (
-            <tr key={point.label}>
-              <th scope="row">{point.label}</th>
-              <td>{point.value}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+      <ComparisonChart
+        variant="bars"
+        seriesA="Periodo seleccionado"
+        seriesB="Periodo anterior"
+        caption={title}
+        axisHeader={axisHeader}
+        format={(value) => formatInteger(value)}
+        viewWidth={480}
+        height={220}
+        minWidth={320}
+        maxLabels={maxLabels}
+        points={points.map((point) => ({ key: point.label, labelA: point.label, a: point.value, b: point.previous }))}
+      />
     </section>
   );
 }
@@ -552,14 +540,17 @@ export function AcquisitionSection({
 export function ContentSection({
   breakdowns,
   daily,
+  previousDaily = [],
   keyEventNames,
 }: {
   breakdowns: Breakdowns;
   daily: Array<{ date: string; sessions: number; has_data: boolean }>;
+  previousDaily?: Array<{ date: string; sessions: number; has_data: boolean }>;
   keyEventNames: string[];
 }) {
   const hours = hourSeries(breakdowns.hour ?? []);
   const weekdays = weekdaySeries(daily);
+  const previousWeekdays = weekdaySeries(previousDaily);
   const events = breakdowns.event ?? [];
   const keyEventsInPeriod = events.reduce((sum, row) => sum + row.key_events, 0);
   const seen = new Set(events.map((row) => row.dim_1));
@@ -573,17 +564,24 @@ export function ContentSection({
           title="Sesiones por hora del día"
           description="Hora de Europe/Madrid."
           valueLabel="Sesiones"
+          axisHeader="Hora"
+          maxLabels={8}
           points={hours.map((point) => ({
             label: `${String(point.hour).padStart(2, "0")}:00`,
-            short: point.hour % 3 === 0 ? String(point.hour) : "",
             value: point.sessions,
+            previous: point.previousSessions,
           }))}
         />
         <ColumnChart
           id="weekdays"
           title="Sesiones por día de la semana"
           valueLabel="Sesiones"
-          points={weekdays.map((point) => ({ label: point.label, short: point.label.slice(0, 2), value: point.sessions }))}
+          axisHeader="Día de la semana"
+          points={weekdays.map((point, index) => ({
+            label: point.label,
+            value: point.sessions,
+            previous: previousWeekdays[index]?.sessions ?? null,
+          }))}
         />
       </div>
 

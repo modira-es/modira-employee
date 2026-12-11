@@ -26,7 +26,6 @@ import {
   EmptyState,
   ErrorState,
   Field,
-  FilterSelect,
   InlineAlert,
   LoadingState,
   Page,
@@ -34,8 +33,7 @@ import {
   Panel,
   RefreshButton,
   SearchField,
-  StatCard,
-  StatGrid,
+  ViewTabs,
   StatusBadge,
   TableScroll,
   selectClass,
@@ -266,17 +264,11 @@ export default function AuditRequestsPage() {
    * ==========================================================
    */
 
-  const counts = useMemo(
-    () => ({
-      total: requests.length,
-      nuevo: requests.filter((request) => request.estado === "nuevo").length,
-      seguimiento: requests.filter(
-        (request) => request.estado === "en_revision" || request.estado === "en_seguimiento",
-      ).length,
-      completado: requests.filter((request) => request.estado === "completado").length,
-    }),
-    [requests],
-  );
+  const statusCounts = useMemo(() => {
+    const result = Object.fromEntries(STATUS_ORDER.map((status) => [status, 0])) as Record<AuditStatus, number>;
+    for (const request of requests) result[request.estado] = (result[request.estado] ?? 0) + 1;
+    return result;
+  }, [requests]);
 
   /**
    * ==========================================================
@@ -409,24 +401,9 @@ export default function AuditRequestsPage() {
         }
       />
 
-      <StatGrid label="Resumen de solicitudes">
-        <StatCard label="Solicitudes totales" value={counts.total} hint="Todas las recibidas" />
-        <StatCard label="Nuevas" value={counts.nuevo} hint="Pendientes de revisar" />
-        <StatCard
-          label="En curso"
-          value={counts.seguimiento}
-          hint="Revisión y seguimiento"
-          tone={counts.seguimiento > 0 ? "warning" : "neutral"}
-        />
-        <StatCard label="Completadas" value={counts.completado} hint="Revisión finalizada" />
-      </StatGrid>
-
       <Panel
         title="Bandeja de solicitudes"
         count={filtered.length}
-        description={
-          statusFilter !== "todos" ? `Filtrado por estado: ${STATUS_LABELS[statusFilter]}` : undefined
-        }
         flush
         toolbar={
           <>
@@ -436,24 +413,44 @@ export default function AuditRequestsPage() {
               placeholder="Buscar por contacto, empresa o proceso…"
               label="Buscar solicitudes"
             />
-            <FilterSelect
-              label="Filtrar por estado"
-              value={statusFilter}
-              onChange={(value) => setStatusFilter(value as "todos" | AuditStatus)}
-              options={[
-                { value: "todos", label: "Todos los estados" },
-                ...STATUS_ORDER.map((status) => ({ value: status, label: STATUS_LABELS[status] })),
-              ]}
-            />
+            {hasFilters ? (
+              <Button
+                variant="tertiary"
+                size="sm"
+                onClick={() => {
+                  setQuery("");
+                  setStatusFilter("todos");
+                }}
+              >
+                Quitar filtros
+              </Button>
+            ) : null}
           </>
         }
         footer={
           <>
-            <span>Los datos se consultan respetando los permisos de la base de datos.</span>
-            <span className="tabular-nums">{requests.length} registros</span>
+            <span className="tabular-nums">
+              Mostrando {filtered.length} de {requests.length} solicitudes
+            </span>
+            <span className="hidden sm:inline">Los datos se consultan respetando los permisos de la base de datos.</span>
           </>
         }
       >
+        <div className="px-5">
+          <ViewTabs
+            label="Filtrar solicitudes por estado"
+            value={statusFilter}
+            onChange={(value) => setStatusFilter(value)}
+            items={[
+              { value: "todos", label: "Todas", count: loading ? undefined : requests.length },
+              ...STATUS_ORDER.map((status) => ({
+                value: status,
+                label: STATUS_LABELS[status],
+                count: loading ? undefined : statusCounts[status],
+              })),
+            ]}
+          />
+        </div>
         {loadError ? (
           <ErrorState
             compact

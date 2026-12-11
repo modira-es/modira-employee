@@ -1,3 +1,4 @@
+import ComparisonChart from "@/components/charts/ComparisonChart";
 import { csvSafeCell } from "@/lib/csv";
 import { scanUploadedFile } from "@/lib/fileScan";
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -876,13 +877,25 @@ export default function Expenses({ onAction }: Props) {
       const key = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}`;
       months.push({
         key,
-        label: new Intl.DateTimeFormat("es-ES", { month: "short" }).format(date).replace(".", ""),
+        label: new Intl.DateTimeFormat("es-ES", { month: "short", year: "2-digit" }).format(date).replace(".", ""),
         total: 0,
         count: 0,
       });
     }
 
+    // Periodo anterior: los mismos meses justo antes (formato común de gráficas: dos periodos).
+    const previousMonths: { key: string; label: string; total: number }[] = [];
+    for (let i = 0; i < count; i += 1) {
+      const date = new Date(firstMonth.getFullYear(), firstMonth.getMonth() - count + i, 1);
+      previousMonths.push({
+        key: `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}`,
+        label: new Intl.DateTimeFormat("es-ES", { month: "short", year: "2-digit" }).format(date).replace(".", ""),
+        total: 0,
+      });
+    }
+
     const monthMap = new Map(months.map((month) => [month.key, month]));
+    const previousMap = new Map(previousMonths.map((month) => [month.key, month]));
     expenses.forEach((expense) => {
       const date = new Date(expense.expense_date);
       if (Number.isNaN(date.getTime())) return;
@@ -892,6 +905,8 @@ export default function Expenses({ onAction }: Props) {
         month.total += Number(expense.total_amount || 0);
         month.count += 1;
       }
+      const previousMonth = previousMap.get(key);
+      if (previousMonth) previousMonth.total += Number(expense.total_amount || 0);
     });
 
     const max = Math.max(...months.map((month) => month.total), 1);
@@ -914,6 +929,7 @@ export default function Expenses({ onAction }: Props) {
 
     return {
       months,
+      previousMonths,
       points,
       path,
       areaPath,
@@ -2210,45 +2226,27 @@ export default function Expenses({ onAction }: Props) {
               </div>
             </div>
             <div className="mt-5">
-              <div className="h-[200px] w-full">
-                <svg viewBox="0 0 100 100" preserveAspectRatio="none" role="img" aria-label="Gráfico de evolución mensual de gastos" className="h-full w-full overflow-visible">
-                  {[18, 40, 62, 84].map((y) => (
-                    <line key={y} x1="5" x2="95" y1={y} y2={y} stroke="var(--m-chart-grid)" strokeWidth="1" vectorEffect="non-scaling-stroke" />
-                  ))}
-                  <line x1="5" x2="95" y1="92" y2="92" stroke="var(--m-chart-axis)" strokeWidth="1" vectorEffect="non-scaling-stroke" />
-                  {expenseTrend.areaPath && <path d={expenseTrend.areaPath} fill="var(--m-chart-1)" fillOpacity="0.12" />}
-                  {expenseTrend.path && <path d={expenseTrend.path} fill="none" stroke="var(--m-chart-1)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />}
-                  {expenseTrend.points.map((point) => (
-                    <line
-                      key={point.key}
-                      x1={point.x}
-                      x2={point.x}
-                      y1={point.y}
-                      y2={point.y}
-                      stroke="var(--m-chart-1)"
-                      strokeWidth="7"
-                      strokeLinecap="round"
-                      vectorEffect="non-scaling-stroke"
-                    >
-                      <title>{`${point.label}: ${money(point.total)}`}</title>
-                    </line>
-                  ))}
-                </svg>
-              </div>
-              <div className="relative mt-2 h-4" aria-hidden="true">
-                {expenseTrend.points.map((point, index) => (
-                  <span
-                    key={point.key}
-                    style={{ left: `${point.x}%` }}
-                    className={cn(
-                      "absolute top-0 -translate-x-1/2 whitespace-nowrap text-xs capitalize text-ink-muted",
-                      expenseTrend.points.length > 6 && index % 2 === 1 && "hidden sm:block",
-                    )}
-                  >
-                    {point.label}
-                  </span>
-                ))}
-              </div>
+              <ComparisonChart
+                variant={chartPeriod === "6m" ? "bars" : "area"}
+                seriesA="Periodo seleccionado"
+                seriesB="Periodo anterior"
+                caption="Evolución mensual de gastos"
+                axisHeader="Mes"
+                format={(value) => money(value)}
+                formatAxis={(value) =>
+                  value >= 1000
+                    ? `${new Intl.NumberFormat("es-ES", { maximumFractionDigits: 1 }).format(value / 1000)}k`
+                    : String(Math.round(value))
+                }
+                height={240}
+                points={expenseTrend.months.map((month, index) => ({
+                  key: month.key,
+                  labelA: month.label,
+                  labelB: expenseTrend.previousMonths[index]?.label,
+                  a: month.total,
+                  b: expenseTrend.previousMonths[index]?.total ?? null,
+                }))}
+              />
             </div>
           </Panel>
 

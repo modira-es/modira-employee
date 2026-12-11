@@ -133,6 +133,9 @@
   --m-chart-3: #C2410C;
   --m-chart-4: #8A929B;
   --m-chart-emphasis: #0F2B6E;
+  /* Texto con el color de las series 1 y 2 (fechas del eje, leyendas): 4.5:1 sobre la superficie */
+  --m-chart-1-text: #173B8F;
+  --m-chart-2-text: #4268D4;
   --m-chart-grid: #ECEBE6;
   --m-chart-axis: #D9D8D2;
 
@@ -235,6 +238,8 @@
   --m-chart-3: #FF7A45;
   --m-chart-4: #8A929B;
   --m-chart-emphasis: #C9D7FF;
+  --m-chart-1-text: #86A6FF;
+  --m-chart-2-text: #5F88F5;
   --m-chart-grid: #1A1F24;
   --m-chart-axis: #2A3037;
 

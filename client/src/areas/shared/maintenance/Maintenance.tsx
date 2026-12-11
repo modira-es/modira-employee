@@ -57,7 +57,7 @@ export default function Maintenance({basePath="/employee/service/care",onMenuNav
  const filteredContracts=useMemo(()=>{const q=norm(search);return data.contracts.filter(c=>{const co=companyMap.get(c.company_id);const pl=c.plan_id?planMap.get(c.plan_id):null;const hay=[c.id,companyLabel(co),c.nombre_plan,pl?.nombre,pl?.code,c.stripe_subscription_id,c.estado].map(norm).join(" ");return (companyFilter==="all"||c.company_id===companyFilter)&&(planFilter==="all"||c.plan_id===planFilter)&&(statusFilter==="all"||norm(c.estado)===norm(statusFilter))&&(!q||hay.includes(q))})},[companyMap,data.contracts,planMap,search,companyFilter,planFilter,statusFilter]);
  const filteredInvoices=useMemo(()=>{const q=norm(search);return data.invoices.filter(i=>{const hasM=Boolean(i.document_path||i.pdf_storage_path||i.electronic_document_storage_path),hasS=Boolean(i.stripe_pdf_storage_path);const hay=[i.id,`${i.serie}-${i.numero}`,companyLabel(i.company_id?companyMap.get(i.company_id):null),i.customer_legal_name,i.customer_tax_id,i.estado,i.stripe_invoice_id].map(norm).join(" ");const doc=invoiceDocumentFilter==="all"||(invoiceDocumentFilter==="modira"&&hasM)||(invoiceDocumentFilter==="stripe"&&hasS)||(invoiceDocumentFilter==="both"&&hasM&&hasS)||(invoiceDocumentFilter==="none"&&!hasM&&!hasS);return (invoiceStatusFilter==="all"||norm(i.estado)===norm(invoiceStatusFilter))&&doc&&(!q||hay.includes(q))})},[companyMap,data.invoices,search,invoiceStatusFilter,invoiceDocumentFilter]);
  const stripeRows=useMemo(()=>data.invoices.filter(i=>i.stripe_invoice_id||i.stripe_customer_id).map(i=>({invoice:i,payment:data.payments.find(p=>p.maintenance_invoice_id===i.id),contract:data.contracts.find(c=>c.id===i.maintenance_contract_id)})),[data]);const filteredStripe=useMemo(()=>{const q=norm(search);return stripeRows.filter(({invoice,payment,contract})=>{const s=norm(payment?.status||payment?.estado||invoice.estado);return (stripeFilter==="all"||s===norm(stripeFilter))&&(!q||[invoice.stripe_invoice_id,invoice.customer_legal_name,contract?.stripe_subscription_id,contract?.stripe_customer_id,s].map(norm).join(" ").includes(q))})},[search,stripeFilter,stripeRows]);
- const filteredProposals=useMemo(()=>{const q=norm(proposalSearch);return data.proposals.filter(p=>(proposalFilter==="all"||norm(p.status)===norm(proposalFilter))&&(!q||[p.titulo,companyLabel(companyMap.get(p.company_id)),p.status,p.id].map(norm).join(" ").includes(q)))},[companyMap,data.proposals,proposalFilter,proposalSearch]);
+ const filteredProposals=useMemo(()=>{const q=norm(proposalSearch);return data.proposals.filter(p=>(proposalFilter==="all"||norm(p.status)===norm(proposalFilter))&&(!q||[p.titulo,companyLabel(companyMap.get(p.company_id)),p.status,p.id].map(norm).join(" ").includes(q))).sort((a,b)=>String(b.created_at??"").localeCompare(String(a.created_at??"")))},[companyMap,data.proposals,proposalFilter,proposalSearch]);
  const active=data.contracts.filter(c=>["activo","pausado"].includes(norm(c.estado)));const revenue=data.invoices.filter(i=>{const d=new Date(i.fecha_emision),n=new Date();return d.getFullYear()===n.getFullYear()&&d.getMonth()===n.getMonth()}).reduce((s,i)=>s+Number(i.importe_a_pagar??i.monto??0),0);const pendingInvoices=data.invoices.filter(i=>["pendiente","enviada","impagada"].includes(norm(i.estado))).length;const cancellations=data.contracts.filter(c=>c.cancel_at_period_end&&norm(c.estado)!=="cancelado").length;const proposalPending=data.proposals.filter(p=>["submitted","in_review","clarification_requested"].includes(norm(p.status))).length;const incidents=data.contracts.filter(c=>Number(c.billing_failure_count||0)>0||Boolean(c.billing_blocked_at)).length;const fiscalIncomplete=data.companies.filter(c=>data.contracts.some(x=>x.company_id===c.id)&&!((c.legal_name||c.company_name)?.trim()&&c.cif_vat?.trim()&&c.address?.trim()&&c.postal_code?.trim()&&c.city?.trim()&&c.country?.trim())).length;const pendingFiscal=data.companyChangeRequests.filter(r=>norm(r.status)==="pending").length;const pendingProject=data.projectChangeRequests.filter(r=>norm(r.status)==="pending").length;const documentPending=data.invoices.filter(i=>!i.document_path&&!i.pdf_storage_path&&!i.electronic_document_storage_path).length;
  const openContract=(id:string)=>navigate(`${basePath}/contract/${id}`);const openProposal=(id:string)=>navigate(`${basePath}/proposal/${id}`);const back=()=>navigate(basePath);
  const openDoc=async(path:string)=>{try{const {data,error}=await supabase.storage.from(INVOICE_BUCKET).createSignedUrl(path,600);if(error)throw error;if(!data?.signedUrl)throw new Error("No se ha podido generar el enlace seguro.");window.open(data.signedUrl,"_blank","noopener,noreferrer")}catch(e:any){toast.error(e?.message||"No se ha podido abrir el documento.")}};
@@ -93,7 +93,6 @@ export default function Maintenance({basePath="/employee/service/care",onMenuNav
   {key:"proyectos",title:"Proyectos",description:"Solicitudes de cambio de proyecto",value:pendingProject,tone:pendingProject>0?"warning":"neutral",onClick:()=>setTab("maintenance")},
  ];
  const contractCompanies=data.companies.filter(c=>data.contracts.some(x=>x.company_id===c.id));
- const proposalCounts:[string,number][]=[["Pendientes",data.proposals.filter(p=>norm(p.status)==="submitted").length],["En revisión",data.proposals.filter(p=>norm(p.status)==="in_review").length],["Esperando información",data.proposals.filter(p=>norm(p.status)==="clarification_requested").length],["Enviadas",data.proposals.filter(p=>norm(p.status)==="quoted").length],["Aceptadas",data.proposals.filter(p=>norm(p.status)==="accepted").length]];
  const projectName=(id:unknown)=>data.projects.find(p=>p.id===id)?.nombre;
 
  return (
@@ -109,9 +108,7 @@ export default function Maintenance({basePath="/employee/service/care",onMenuNav
 
   <StatGrid label="Indicadores de mantenimiento">
    <StatCard label="Facturado este mes" value={money(revenue)} hint="Facturas de mantenimiento emitidas este mes"/>
-   <StatCard label="Contratos activos" value={active.length} hint="Activos y pausados"/>
    <StatCard label="Solicitudes de cancelación" value={cancellations} hint="Contratos con cancelación programada" tone={cancellations>0?"warning":"neutral"}/>
-   <StatCard label="Propuestas pendientes" value={proposalPending} hint="Requieren gestión" tone={proposalPending>0?"warning":"neutral"}/>
    <StatCard label="Incidencias de cobro" value={incidents+pendingInvoices} hint={`${incidents} contratos con fallos · ${pendingInvoices} facturas pendientes`} tone={incidents>0?"danger":pendingInvoices>0?"warning":"neutral"}/>
   </StatGrid>
 
@@ -328,13 +325,10 @@ export default function Maintenance({basePath="/employee/service/care",onMenuNav
   )}
 
   {tab==="proposals"&&<>
-   <StatGrid label="Estado de las propuestas personalizadas">
-    {proposalCounts.map(([l,v])=><StatCard key={l} label={l} value={v} tone={(l==="Pendientes"||l==="Esperando información")&&v>0?"warning":"neutral"}/>)}
-   </StatGrid>
    <Panel
     title="Propuestas personalizadas"
     count={filteredProposals.length}
-    description="Puedes revisar, solicitar aclaraciones, cotizar o rechazar. La aceptación contractual la realiza el cliente."
+    description="De la más reciente a la más antigua. Puedes revisar, solicitar aclaraciones, cotizar o rechazar. La aceptación contractual la realiza el cliente."
     flush
     toolbar={<>
      <SearchField value={proposalSearch} onChange={setProposalSearch} placeholder="Buscar propuesta o empresa…" label="Buscar propuestas"/>

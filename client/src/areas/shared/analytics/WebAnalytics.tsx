@@ -687,6 +687,7 @@ export default function WebAnalytics() {
             current={trend.current}
             previous={trend.previous}
             metricLabel={TREND_METRICS.find((item) => item.value === trendMetric)?.label ?? "Sesiones"}
+            variant={preset === "7d" || preset === "28d" ? "bars" : "area"}
           />
         ) : (
           <EmptyState
@@ -722,7 +723,7 @@ export default function WebAnalytics() {
               dates={(overview?.daily ?? []).map((row) => row.date)}
             />
           ) : tab === "content" ? (
-            <ContentSection breakdowns={breakdowns ?? {}} daily={overview?.daily ?? []} keyEventNames={keyEventNames} />
+            <ContentSection breakdowns={breakdowns ?? {}} daily={overview?.daily ?? []} previousDaily={previousDaily} keyEventNames={keyEventNames} />
           ) : tab === "audience" ? (
             <AudienceSection breakdowns={breakdowns ?? {}} totalSessions={totalSessions} />
           ) : tab === "technology" ? (
