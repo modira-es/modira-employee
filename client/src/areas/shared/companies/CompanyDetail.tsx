@@ -8,7 +8,8 @@ import { Check, ChevronRight, ExternalLink, Loader2, X } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { Company, Row } from "./companyTypes";
-import { ACTIVITY_PERMISSION, ActivityRestricted, DescriptionList, Field, Panel, RefreshButton, StatGrid, ViewTabs, inputClass, splitClass, splitMainClass, splitSideClass, tableClasses, textareaClass } from "@/components/page";
+import { PendingQuotationDocumentsAlert, fetchSuccessionLegalStatus, type SuccessionLegalStatus } from "./companySuccession";
+import { ACTIVITY_PERMISSION, ActivityRestricted, DescriptionList, InlineAlert, Field, Panel, RefreshButton, StatGrid, ViewTabs, inputClass, splitClass, splitMainClass, splitSideClass, tableClasses, textareaClass } from "@/components/page";
 import { CompanyServiceTrace } from "../service-trace/ServiceTracePanel";
 import CompanyHostingCard from "../hosting/CompanyHostingCard";
 import { EmptyState, ErrorBox, PageHeader, PageLoading, PageShell, Section, StatusBadge, SummaryCard, TableShell, formatDate, formatMoney, normalize, paymentAmount, textValue } from "./CompaniesUI";
@@ -126,6 +127,7 @@ const [resolving,setResolving]=useState<string|null>(null);
   return <PageShell>
     <PageHeader title={company.company_name} subtitle={`${company.company_code} · ${textValue(company.legal_name)}`} back={{label:"Volver a empresas",href:basePath}} meta={<StatusBadge value={company.is_active===false?"inactivo":"activo"}/>} action={<RefreshButton onClick={()=>void load()}/>}/>
     {error&&<ErrorBox message={error}/>}
+    <SupersededNotice company={company} basePath={basePath} canGenerateQuotations={hasPermission("quotations.update")||hasPermission("quotations.create")}/>
     <StatGrid>
       <SummaryCard label="Usuarios" value={companyProfiles.length} detail="Perfiles asociados"/>
       <SummaryCard label="Proyectos" value={projects.length} detail="Proyectos de la empresa"/>
@@ -280,4 +282,38 @@ function DocumentsSection({documents,projects}:{documents:Row[];projects:Row[]})
   const size=(v:unknown)=>{const n=Number(v);if(!Number.isFinite(n)||n<=0)return "—";return n<1024*1024?`${Math.max(1,Math.round(n/1024))} KB`:`${(n/1024/1024).toFixed(1)} MB`;};
   const sorted=[...documents].sort((a,b)=>String(b.created_at).localeCompare(String(a.created_at)));
   return <Section title="Documentos de proyecto" count={documents.length} description="Se abren y descargan desde la ficha de cada proyecto.">{sorted.length===0?<EmptyState text="No hay documentos en los proyectos de esta empresa."/>:<TableShell minWidth={640} label="Documentos de proyecto"><table className={tableClasses.table}><thead className={tableClasses.thead}><tr className={tableClasses.headRow}><th scope="col" className={tableClasses.th}>Documento</th><th scope="col" className={tableClasses.th}>Proyecto</th><th scope="col" className={cn(tableClasses.th,tableClasses.thNum)}>Tamaño</th><th scope="col" className={tableClasses.th}>Subido</th></tr></thead><tbody className={tableClasses.tbody}>{sorted.map(d=><tr key={d.id} className={tableClasses.row}><td className={cn(tableClasses.td,"max-w-[360px] break-words")}>{textValue(d.file_name)}</td><td className={tableClasses.td}><Link href={`/employee/projects/${d.project_id}`} className="text-ink underline-offset-2 hover:text-brand-ink hover:underline">{name(d.project_id)}</Link></td><td className={cn(tableClasses.td,tableClasses.tdNum)}>{size(d.file_size)}</td><td className={cn(tableClasses.td,tableClasses.tdDate)}>{formatDate(d.created_at)}</td></tr>)}</tbody></table></TableShell>}</Section>;
+}
+
+/** 262: empresa sustituida tras un cambio aprobado, o empresa que sustituye a otra. */
+function SupersededNotice({company,basePath,canGenerateQuotations}:{company:Company;basePath:string;canGenerateQuotations:boolean}){
+  const [links,setLinks]=useState<{by?:Row|null;replaces:Row[]}>({replaces:[]});
+  const [legal,setLegal]=useState<SuccessionLegalStatus|null>(null);
+  useEffect(()=>{let alive=true;if(company.superseded_at){setLegal(null);return;}
+    void fetchSuccessionLegalStatus(company.id).then(s=>{if(alive)setLegal(s);});
+    return()=>{alive=false;};},[company.id,company.superseded_at]);
+  useEffect(()=>{let alive=true;(async()=>{
+    const [by,rep]=await Promise.all([
+      company.superseded_by?supabase.from("companies").select("id,company_name").eq("id",company.superseded_by).maybeSingle():Promise.resolve({data:null}),
+      supabase.from("companies").select("id,company_name,superseded_at").eq("superseded_by",company.id),
+    ]);
+    if(alive)setLinks({by:(by as {data:Row|null}).data,replaces:((rep as {data:Row[]|null}).data)||[]});
+  })();return()=>{alive=false;};},[company.id,company.superseded_by]);
+  if(company.superseded_at){
+    return <InlineAlert tone="warning" title="Empresa sustituida">
+      Desde el {formatDate(company.superseded_at)} la sustituye {links.by?<Link href={`${basePath}/${links.by.id}`} className="font-semibold underline">«{textValue(links.by.company_name)}»</Link>:"otra empresa"}, tras un cambio de empresa aprobado. Sus servicios vigentes (proyectos, Care, hosting, garantías, automatizaciones, tickets y presupuestos pendientes) pasaron a esa empresa. Aquí queda el historial: facturas emitidas, pagos, presupuestos aceptados y documentos firmados.
+    </InlineAlert>;
+  }
+  if(links.replaces.length){
+    const pendingDocs=legal?.documents.filter(d=>!d.satisfied)??[];
+    return <div className="flex flex-col gap-3">
+      <InlineAlert tone="brand" title="Sustituye a una empresa anterior">
+        Sustituye a {links.replaces.map((r,i)=><span key={String(r.id)}>{i>0?", ":""}<Link href={`${basePath}/${r.id}`} className="font-semibold underline">«{textValue(r.company_name)}»</Link> (desde el {formatDate(r.superseded_at)})</span>)}. Sus servicios vigentes pasaron a esta empresa al aprobar el cambio; las facturas emitidas y los documentos firmados antes siguen en esa ficha.
+        {legal&&legal.documents.length?<span className="mt-1 block">{pendingDocs.length
+          ?<>Condiciones a nombre de esta empresa: <strong className="font-semibold">pendientes</strong> ({pendingDocs.map(d=>d.title||d.document_type).join(", ")}). El cliente las acepta en su próxima entrada al portal; mientras tanto, sus servicios siguen funcionando.</>
+          :<>Condiciones a nombre de esta empresa: <strong className="font-semibold">aceptadas</strong>{legal.documents[0]?.accepted_at?` el ${formatDate(legal.documents[0].accepted_at)}`:""}.</>}</span>:null}
+      </InlineAlert>
+      <PendingQuotationDocumentsAlert companyId={company.id} canGenerate={canGenerateQuotations}/>
+    </div>;
+  }
+  return null;
 }

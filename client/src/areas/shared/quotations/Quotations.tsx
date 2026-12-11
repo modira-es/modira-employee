@@ -8,6 +8,7 @@ import { AccessDenied, EmptyState, FilterSelect, InlineAlert, LoadingState, Page
 import { cn } from "@/lib/utils";
 import { quotationStatusTone, workflowStatusLabel } from "./QuotationUI";
 import type { Company, Project, Quotation, QuotationStatus } from "./quotationTypes";
+import { PendingQuotationDocumentsAlert } from "../companies/companySuccession";
 import { formatDate, isExpired, money } from "./quotationTypes";
 
 type SortOption = "recent"|"oldest"|"amount_high"|"amount_low"|"validity";
@@ -128,6 +129,7 @@ export default function Quotations({onOpen,onCreate,onOpenDraft}:QuotationsProps
   return <Page>
     <PageHeader title="Presupuestos" description={`Propuestas a clientes: servicios, fiscalidad, validez, versiones oficiales y documentación · ${quotations.length} ${quotations.length===1?"presupuesto":"presupuestos"}`} actions={<><RefreshButton onClick={()=>void loadData(true)} loading={refreshing}/>{createButton}</>}/>
     {loadError?<InlineAlert title="No se han podido cargar los presupuestos">{loadError}</InlineAlert>:null}
+    <PendingQuotationDocumentsAlert canGenerate={permissions.update||permissions.create}/>
     {permissions.create&&!canReadProjects?<InlineAlert tone="warning" title="Tu rol no puede consultar proyectos">Cada presupuesto nuevo se vincula a un proyecto. Sin permiso para ver proyectos, la lista de proyectos aparecerá vacía y no podrás iniciar un presupuesto. Pide a Dirección que revise tus permisos.</InlineAlert>:null}
 
     <StatGrid label="Resumen de presupuestos">

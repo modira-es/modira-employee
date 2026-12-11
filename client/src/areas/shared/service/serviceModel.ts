@@ -3,8 +3,8 @@
 // Solo lectura y composición de lo que el CRM ya leía: tablas de mantenimiento
 // (maintenance.read), get_service_coverage_overview (service_coverage.read),
 // get_hosting_overview (Dirección) y get_company_hosting (Dirección, maintenance.read,
-// companies.read…). Ninguna consulta nueva a la BD: cada bloque se pide solo si el rol
-// ya lo podía ver y, si la RPC o la RLS lo niegan, el bloque no se muestra.
+// companies.read…), estas últimas juntas en get_service_overview (264). Cada bloque se pide
+// solo si el rol ya lo podía ver y, si la RPC o la RLS lo niegan, el bloque no se muestra.
 import { supabase } from "@/lib/supabase";
 import { withEntityNames } from "@/lib/entityNames";
 import { fetchCoverageOverview, type CoverageOverview, type CoverageSummary } from "../service-coverage/coverageTypes";
@@ -145,6 +145,8 @@ export type ServiceData = {
 };
 
 const LIVE = new Set(["activo", "pausado"]);
+/** Empresas por petición al leer sus datos fiscales (una URL por lote). */
+export const FISCAL_BATCH = 100;
 export const isLive = (c: Pick<ContractRow, "estado">) => LIVE.has(String(c.estado ?? "").toLowerCase());
 
 const errorText = (e: unknown) =>
@@ -214,17 +216,39 @@ export async function loadServiceData(access: ServiceAccess, { withCompanyHostin
   let fiscalIncomplete: string[] = [];
   const contractCompanies = Array.from(new Set(contracts.map((c) => c.company_id)));
   if (access.care && access.companies && contractCompanies.length) {
-    const { data: rows } = await supabase
-      .from("companies")
-      .select("id, company_name, legal_name, cif_vat, address, postal_code, city, country")
-      .in("id", contractCompanies.slice(0, 500));
-    fiscalIncomplete = ((rows ?? []) as Array<Record<string, string | null>>)
+    // Por lotes de 100: con cientos de empresas, una sola URL con todos los id supera el
+    // límite de longitud y la petición falla (el navegador lo muestra como error de CORS).
+    const rows: Array<Record<string, string | null>> = [];
+    for (let i = 0; i < contractCompanies.length; i += FISCAL_BATCH) {
+      const { data, error } = await supabase
+        .from("companies")
+        .select("id, company_name, legal_name, cif_vat, address, postal_code, city, country")
+        .in("id", contractCompanies.slice(i, i + FISCAL_BATCH));
+      if (error) {
+        console.warn("[serviceModel] datos fiscales sin cargar", error.message);
+        break;
+      }
+      rows.push(...((data ?? []) as Array<Record<string, string | null>>));
+    }
+    fiscalIncomplete = rows
       .filter((c) => !((c.legal_name || c.company_name)?.trim() && c.cif_vat?.trim() && c.address?.trim() && c.postal_code?.trim() && c.city?.trim() && c.country?.trim()))
       .map((c) => String(c.id));
   }
 
   const companyHosting = new Map<string, HostingSnapshot>();
+  // 264: una sola llamada (get_service_overview) en lugar de get_company_hosting por empresa.
+  // Devuelve la misma instantánea, con los mismos permisos; si falla, se vuelve a la vía antigua.
+  let overviewLoaded = false;
   if (access.companyHosting && withCompanyHosting && ids.size) {
+    const { data: overview, error: overviewError } = await supabase.rpc("get_service_overview");
+    if (!overviewError && overview) {
+      overviewLoaded = true;
+      ((overview as { companies?: Array<{ company_id: string; hosting: HostingSnapshot | null }> }).companies ?? []).forEach((c) => {
+        if (c.hosting && ids.has(c.company_id)) companyHosting.set(c.company_id, c.hosting);
+      });
+    }
+  }
+  if (access.companyHosting && withCompanyHosting && ids.size && !overviewLoaded) {
     const results = await Promise.all(
       Array.from(ids).map(async (id) => {
         const { data, error } = await supabase.rpc("get_company_hosting", { p_company_id: id });

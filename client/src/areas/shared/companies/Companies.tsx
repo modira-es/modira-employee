@@ -54,7 +54,9 @@ export default function Companies({ basePath = "/employee/companies" }: { basePa
   const userCounts = useMemo(() => { const m = new Map<string, number>(); profiles.forEach(p => p.company_id && m.set(p.company_id, (m.get(p.company_id) || 0) + 1)); return m; }, [profiles]);
   // Versión anterior a un cambio: empresa de origen de una solicitud aprobada que ya no tiene usuarios.
   // Si sigue teniendo usuarios (otros miembros), sigue siendo vigente.
-  const previousIds = useMemo(() => new Set(changeRequests.filter(r => ["approved", "aprobado", "accepted", "aceptado"].includes(normalize(r.status))).map(r => r.current_company_id).filter(id => id && !userCounts.get(String(id)))), [changeRequests, userCounts]);
+  const companyNames = useMemo(() => new Map(companies.map(c => [String(c.id), textValue(c.company_name)])), [companies]);
+  // 262: la BD marca la empresa sustituida al aprobar un cambio (superseded_at / superseded_by).
+  const previousIds = useMemo(() => new Set(companies.filter(c => !!c.superseded_at).map(c => c.id)), [companies]);
   const isCurrent = useCallback((c: Company) => c.is_active !== false && !previousIds.has(c.id), [previousIds]);
   const pendingCount = changeRequests.filter(r => ["pending", "pendiente"].includes(normalize(r.status))).length;
   const filtered = useMemo(() => {
@@ -82,7 +84,7 @@ export default function Companies({ basePath = "/employee/companies" }: { basePa
     <PageHeader title="Empresas" subtitle="Consulta y gestión de la relación con las empresas" action={<RefreshButton onClick={() => void load(true)} loading={refreshing}/>}/>
     {error && <ErrorBox message={error}/>}
     <StatGrid>
-      <SummaryCard label="Empresas vigentes" value={currentCount} detail={hiddenCount ? `${hiddenCount} anteriores a un cambio o inactivas, ocultas por defecto` : "Activas y actuales"}/>
+      <SummaryCard label="Empresas vigentes" value={currentCount} detail={hiddenCount ? `${hiddenCount} sustituidas o inactivas, ocultas por defecto` : "Activas y actuales"}/>
       <SummaryCard label="Usuarios" value={profiles.filter(p => p.company_id).length} detail="Perfiles asociados"/>
       <SummaryCard label="Solicitudes pendientes" value={pendingCount} detail="Cambios de empresa por revisar" tone={pendingCount > 0 ? "warning" : "neutral"}/>
     </StatGrid>
@@ -93,7 +95,7 @@ export default function Companies({ basePath = "/employee/companies" }: { basePa
       toolbar={<>
         <SearchField value={search} onChange={setSearch} label="Buscar empresas" placeholder="Buscar por empresa, código, CIF, email, teléfono o ubicación…"/>
         <FilterSelect label="Suscripción" value={subscriptionFilter} onChange={setSubscriptionFilter} options={[{ value: "all", label: "Todas las suscripciones" }, ...subscriptionOptions]}/>
-        <FilterSelect label="Mostrar" value={scopeFilter} onChange={setScopeFilter} options={[{ value: "current", label: "Vigentes" }, { value: "previous", label: "Anteriores a un cambio" }, { value: "inactive", label: "Inactivas" }, { value: "all", label: "Todas" }]}/>
+        <FilterSelect label="Mostrar" value={scopeFilter} onChange={setScopeFilter} options={[{ value: "current", label: "Vigentes" }, { value: "previous", label: "Sustituidas tras un cambio" }, { value: "inactive", label: "Inactivas" }, { value: "all", label: "Todas" }]}/>
       </>}
     >
       {filtered.length === 0 ? (
@@ -130,7 +132,7 @@ export default function Companies({ basePath = "/employee/companies" }: { basePa
                   </td>
                   <td className={cn(tableClasses.td, tableClasses.tdNum)}>{userCounts.get(c.id) || 0}</td>
                   <td className={cn(tableClasses.td, "text-ink-2")}>{[c.city,c.province].filter(Boolean).join(", ") || "—"}</td>
-                  <td className={tableClasses.td}><StatusBadge value={c.is_active === false ? "inactivo" : "activo"}/>{previousIds.has(c.id) && <span className={tableClasses.sub}>Anterior a un cambio</span>}</td>
+                  <td className={tableClasses.td}><StatusBadge value={c.is_active === false ? "inactivo" : "activo"}/>{previousIds.has(c.id) && <span className={tableClasses.sub}>Sustituida{c.superseded_by && companyNames.get(String(c.superseded_by)) ? ` por ${companyNames.get(String(c.superseded_by))}` : ""} el {formatDate(c.superseded_at)}</span>}</td>
                   <td className={cn(tableClasses.td, tableClasses.tdDate)}>{formatDate(c.updated_at)}</td>
                   <td className={cn(tableClasses.td, tableClasses.tdActions)}>
                     <Button asChild variant="secondary" size="sm">

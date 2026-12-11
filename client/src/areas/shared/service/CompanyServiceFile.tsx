@@ -315,7 +315,7 @@ export default function CompanyServiceFile({ companyId }: { companyId: string })
                           </Link>
                           <p className="text-xs text-ink-muted">
                             {c.coverage_type === "warranty" ? "Garantía" : "Mantenimiento"} · {day(c.starts_on)} → {day(c.ends_on)} · {plural(c.automations_count, "automatización cubierta", "automatizaciones cubiertas")}
-                            {usage && usage.kind === "hours" ? ` · ${usage.usedHours.toFixed(1)} de ${(usage.allowanceHours + usage.carriedHours).toFixed(1)} h este periodo` : ""}
+                            {usage && usage.kind === "hours" ? ` · ${h1(usage.usedHours)} de ${h1(usage.allowanceHours + usage.carriedHours)} h este periodo` : ""}
                             {c.tasks ? ` · ${plural(c.tasks.pending, "tarea pendiente", "tareas pendientes")}` : ""}
                             {c.open_incidents ? ` · ${plural(c.open_incidents, "incidencia abierta", "incidencias abiertas")}` : ""}
                           </p>
@@ -471,7 +471,7 @@ function CareBlock({
           { label: care.cancel_at_period_end ? "Termina" : "Renovación", value: day(care.cancel_at_period_end ? care.cancel_effective_at ?? care.current_period_end : care.current_period_end) },
           {
             label: "Horas del periodo",
-            value: usage && usage.kind === "hours" ? `${usage.usedHours.toFixed(1)} usadas · ${Math.max(0, usage.remainingHours).toFixed(1)} disponibles` : "Sin bolsa de horas registrada",
+            value: usage && usage.kind === "hours" ? `${h1(usage.usedHours)} usadas · ${h1(Math.max(0, usage.remainingHours))} disponibles` : "Sin bolsa de horas registrada",
           },
         ]}
       />
@@ -492,7 +492,7 @@ function CareBlock({
                       {day(p.period_start)} → {day(p.period_end)}
                       {p.is_current ? <span className="ml-1.5 text-xs font-semibold text-brand-ink">en curso</span> : null}
                     </span>
-                    <span className="tabular-nums text-ink-2">{u.kind === "hours" ? `${u.usedHours.toFixed(1)} / ${(u.allowanceHours + u.carriedHours).toFixed(1)} h` : `${(u.minutesTotal / 60).toFixed(1)} h`}</span>
+                    <span className="tabular-nums text-ink-2">{u.kind === "hours" ? `${h1(u.usedHours)} / ${h1(u.allowanceHours + u.carriedHours)} h` : `${h1(u.minutesTotal / 60)} h`}</span>
                   </li>
                 );
               })}
@@ -575,4 +575,9 @@ function buildTimeline(c: CompanyService, contracts: ContractRow[], data: Servic
   });
   invoices.slice(0, 12).forEach((inv) => push(inv.fecha_emision, `Factura ${inv.invoice_kind === "hosting" ? "de hosting" : "de Care"} ${inv.serie ?? ""}${inv.numero ?? ""}`, money(inv.importe_a_pagar ?? inv.monto)));
   return events.sort((a, b) => b.date.localeCompare(a.date)).slice(0, 40);
+}
+
+/** Horas con un decimal y coma decimal (6,0). */
+function h1(n: number) {
+  return n.toLocaleString("es-ES", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 }
