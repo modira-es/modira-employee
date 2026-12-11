@@ -145,6 +145,8 @@ export type ServiceData = {
 };
 
 const LIVE = new Set(["activo", "pausado"]);
+/** Empresas por petición al leer sus datos fiscales (una URL por lote). */
+export const FISCAL_BATCH = 100;
 export const isLive = (c: Pick<ContractRow, "estado">) => LIVE.has(String(c.estado ?? "").toLowerCase());
 
 const errorText = (e: unknown) =>
@@ -214,11 +216,21 @@ export async function loadServiceData(access: ServiceAccess, { withCompanyHostin
   let fiscalIncomplete: string[] = [];
   const contractCompanies = Array.from(new Set(contracts.map((c) => c.company_id)));
   if (access.care && access.companies && contractCompanies.length) {
-    const { data: rows } = await supabase
-      .from("companies")
-      .select("id, company_name, legal_name, cif_vat, address, postal_code, city, country")
-      .in("id", contractCompanies.slice(0, 500));
-    fiscalIncomplete = ((rows ?? []) as Array<Record<string, string | null>>)
+    // Por lotes de 100: con cientos de empresas, una sola URL con todos los id supera el
+    // límite de longitud y la petición falla (el navegador lo muestra como error de CORS).
+    const rows: Array<Record<string, string | null>> = [];
+    for (let i = 0; i < contractCompanies.length; i += FISCAL_BATCH) {
+      const { data, error } = await supabase
+        .from("companies")
+        .select("id, company_name, legal_name, cif_vat, address, postal_code, city, country")
+        .in("id", contractCompanies.slice(i, i + FISCAL_BATCH));
+      if (error) {
+        console.warn("[serviceModel] datos fiscales sin cargar", error.message);
+        break;
+      }
+      rows.push(...((data ?? []) as Array<Record<string, string | null>>));
+    }
+    fiscalIncomplete = rows
       .filter((c) => !((c.legal_name || c.company_name)?.trim() && c.cif_vat?.trim() && c.address?.trim() && c.postal_code?.trim() && c.city?.trim() && c.country?.trim()))
       .map((c) => String(c.id));
   }
