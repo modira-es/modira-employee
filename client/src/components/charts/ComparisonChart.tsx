@@ -62,7 +62,8 @@ export default function ComparisonChart({
 }: {
   points: ComparisonPoint[];
   seriesA: string;
-  seriesB: string;
+  /** Sin seriesB el gráfico muestra solo la serie A (p. ej., sin permiso para ver la otra). */
+  seriesB?: string;
   variant: ComparisonVariant;
   format?: (value: number) => string;
   /** Formato de las marcas del eje Y (por defecto, el mismo que format). */
@@ -79,7 +80,9 @@ export default function ComparisonChart({
 }) {
   const tableId = useId();
   const [active, setActive] = useState<number | null>(null);
-  const twoRows = points.some((point) => point.labelB);
+  const hasB = seriesB !== undefined;
+  const nameB = seriesB ?? "";
+  const twoRows = hasB && points.some((point) => point.labelB);
 
   const width = viewWidth;
   const left = 52;
@@ -91,8 +94,8 @@ export default function ComparisonChart({
   const count = points.length;
 
   const max = useMemo(
-    () => niceMax(Math.max(0, ...points.flatMap((point) => [point.a, point.b ?? 0]))),
-    [points],
+    () => niceMax(Math.max(0, ...points.flatMap((point) => [point.a, hasB ? point.b ?? 0 : 0]))),
+    [points, hasB],
   );
   const axisFormat = formatAxis ?? format;
 
@@ -131,7 +134,7 @@ export default function ComparisonChart({
   };
 
   const valuesA = points.map((point) => point.a);
-  const valuesB = points.map((point) => point.b);
+  const valuesB = points.map((point) => (hasB ? point.b : null));
 
   // Etiquetas del eje: todas si caben, si no una de cada N y siempre la última.
   const maxLabels = maxLabelsProp ?? (variant === "bars" ? 14 : 7);
@@ -143,7 +146,7 @@ export default function ComparisonChart({
     variant === "bars" ? "middle" : index === 0 ? "start" : index === count - 1 ? "end" : "middle";
 
   const barGap = Math.min(4, slot * 0.08);
-  const barWidth = Math.max(2, Math.min(28, (slot - barGap * 3) / 2));
+  const barWidth = Math.max(2, Math.min(28, (slot - barGap * 3) / (hasB ? 2 : 1)));
 
   const totalA = valuesA.reduce((sum, value) => sum + value, 0);
   const totalB = valuesB.reduce<number>((sum, value) => sum + (value ?? 0), 0);
@@ -159,14 +162,14 @@ export default function ComparisonChart({
           )}
           <span style={{ color: TEXT_A }} className="font-medium">{seriesA}</span>
         </span>
-        <span className="inline-flex items-center gap-1.5">
+        {hasB ? <span className="inline-flex items-center gap-1.5">
           {variant === "bars" ? (
             <span className="h-2.5 w-2.5 rounded-[3px]" style={{ background: COLOR_B }} />
           ) : (
             <svg width="18" height="6" viewBox="0 0 18 6"><line x1="0" y1="3" x2="18" y2="3" stroke={COLOR_B} strokeWidth="2.4" strokeDasharray="5 3" /></svg>
           )}
-          <span style={{ color: TEXT_B }} className="font-medium">{seriesB}</span>
-        </span>
+          <span style={{ color: TEXT_B }} className="font-medium">{nameB}</span>
+        </span> : null}
       </div>
 
       <TableScroll minWidth={minWidth} stickyFirst={false} label={`Gráfico: ${caption}`}>
@@ -175,7 +178,9 @@ export default function ComparisonChart({
             viewBox={`0 0 ${width} ${height}`}
             className="h-auto w-full"
             role="img"
-            aria-label={`${caption}: ${format(totalA)} en ${seriesA.toLowerCase()} frente a ${format(totalB)} en ${seriesB.toLowerCase()}. Valores en la tabla siguiente.`}
+            aria-label={hasB
+              ? `${caption}: ${format(totalA)} en ${seriesA.toLowerCase()} frente a ${format(totalB)} en ${nameB.toLowerCase()}. Valores en la tabla siguiente.`
+              : `${caption}: ${format(totalA)} en ${seriesA.toLowerCase()}. Valores en la tabla siguiente.`}
             aria-describedby={tableId}
             onMouseLeave={() => setActive(null)}
           >
@@ -204,7 +209,7 @@ export default function ComparisonChart({
                 <path d={linePath(valuesA)} fill="none" stroke={COLOR_A} strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" />
                 {active !== null && points[active] ? (
                   <g>
-                    {points[active].b !== null ? (
+                    {valuesB[active] !== null ? (
                       <circle cx={x(active)} cy={y(points[active].b ?? 0)} r="4" fill="var(--m-surface)" stroke={COLOR_B} strokeWidth="2" />
                     ) : null}
                     <circle cx={x(active)} cy={y(points[active].a)} r="4" fill="var(--m-surface)" stroke={COLOR_A} strokeWidth="2" />
@@ -214,14 +219,15 @@ export default function ComparisonChart({
             ) : (
               points.map((point, index) => {
                 const center = x(index);
-                const ax = center - barGap / 2 - barWidth;
+                const ax = hasB ? center - barGap / 2 - barWidth : center - barWidth / 2;
                 const bx = center + barGap / 2;
                 const heightA = baseline - y(point.a);
-                const heightB = point.b === null ? 0 : baseline - y(point.b);
+                const valueB = valuesB[index];
+                const heightB = valueB === null ? 0 : baseline - y(valueB);
                 return (
                   <g key={`bars-${point.key}`}>
                     <rect x={ax} y={baseline - heightA} width={barWidth} height={heightA} rx="2" fill={COLOR_A} />
-                    {point.b !== null ? (
+                    {valueB !== null ? (
                       <rect x={bx} y={baseline - heightB} width={barWidth} height={heightB} rx="2" fill={COLOR_B} />
                     ) : null}
                   </g>
@@ -280,13 +286,13 @@ export default function ComparisonChart({
                 </span>
                 <span className="font-semibold text-ink">{format(points[active].a)}</span>
               </p>
-              <p className="mt-1 flex items-center justify-between gap-3 tabular-nums">
+              {hasB ? <p className="mt-1 flex items-center justify-between gap-3 tabular-nums">
                 <span className="inline-flex items-center gap-1.5" style={{ color: TEXT_B }}>
                   <span className="h-2 w-2 rounded-full" style={{ background: COLOR_B }} />
-                  {twoRows ? points[active].labelB ?? seriesB : seriesB}
+                  {twoRows ? points[active].labelB ?? nameB : nameB}
                 </span>
                 <span className="text-ink-2">{points[active].b === null ? "—" : format(points[active].b ?? 0)}</span>
-              </p>
+              </p> : null}
               {!twoRows ? <p className="mt-1 text-ink-muted">{points[active].labelA}</p> : null}
             </div>
           ) : null}
@@ -300,8 +306,8 @@ export default function ComparisonChart({
             <tr>
               <th scope="col">{axisHeader}</th>
               <th scope="col">{seriesA}</th>
-              {twoRows ? <th scope="col">{`${axisHeader} (${seriesB.toLowerCase()})`}</th> : null}
-              <th scope="col">{seriesB}</th>
+              {twoRows ? <th scope="col">{`${axisHeader} (${nameB.toLowerCase()})`}</th> : null}
+              {hasB ? <th scope="col">{nameB}</th> : null}
             </tr>
           </thead>
           <tbody>
@@ -310,7 +316,7 @@ export default function ComparisonChart({
                 <th scope="row">{point.labelA}</th>
                 <td>{format(point.a)}</td>
                 {twoRows ? <td>{point.labelB ?? "—"}</td> : null}
-                <td>{point.b === null ? "—" : format(point.b)}</td>
+                {hasB ? <td>{point.b === null ? "—" : format(point.b)}</td> : null}
               </tr>
             ))}
           </tbody>

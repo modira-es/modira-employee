@@ -269,8 +269,13 @@ const SCROLL_STEP = 160;
 /**
  * Contenedor con scroll del menú, sin barra de desplazamiento. En su lugar,
  * una flecha arriba o abajo aparece solo cuando queda menú en ese sentido;
- * pulsarla desplaza el menú. Con teclado, el foco ya desplaza el menú.
+ * pulsarla desplaza el menú. Con teclado, cada entrada que recibe el foco se
+ * desplaza a la vista, con margen para que las franjas de las flechas no la
+ * tapen (WCAG 2.4.11). Las flechas tienen nombre accesible pero no paran el
+ * tabulador: con teclado el foco ya desplaza el menú.
  */
+const FOCUS_MARGIN = 40;
+
 function ScrollableNav({
   storageKey,
   isCollapsed,
@@ -281,6 +286,7 @@ function ScrollableNav({
   children: React.ReactNode;
 }) {
   const ref = useRef<HTMLElement>(null);
+  const navId = `employee-nav-${storageKey}`;
   const [edges, setEdges] = useState({ up: false, down: false });
 
   const measure = useCallback(() => {
@@ -314,11 +320,25 @@ function ScrollableNav({
     measure();
   };
 
+  const prefersReducedMotion = () => window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
+
   const scrollBy = (delta: number) => {
     const el = ref.current;
     if (!el) return;
-    const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-    el.scrollBy({ top: delta, behavior: reduce ? "auto" : "smooth" });
+    el.scrollBy({ top: delta, behavior: prefersReducedMotion() ? "instant" : "smooth" });
+  };
+
+  // La entrada con foco se ve entera y fuera de las franjas de las flechas.
+  const onFocus = (event: React.FocusEvent<HTMLElement>) => {
+    const el = ref.current;
+    const target = event.target as HTMLElement;
+    if (!el || target === el) return;
+    const box = el.getBoundingClientRect();
+    const item = target.getBoundingClientRect();
+    let delta = 0;
+    if (item.top < box.top + FOCUS_MARGIN) delta = item.top - (box.top + FOCUS_MARGIN);
+    else if (item.bottom > box.bottom - FOCUS_MARGIN) delta = item.bottom - (box.bottom - FOCUS_MARGIN);
+    if (delta !== 0) el.scrollBy({ top: delta, behavior: "instant" });
   };
 
   const arrowClass =
@@ -328,10 +348,12 @@ function ScrollableNav({
     <div className="relative min-h-0 flex-1">
       <nav
         ref={ref}
+        id={navId}
         onScroll={onScroll}
+        onFocus={onFocus}
         aria-label="Navegación principal"
         className={cn(
-          "h-full overflow-y-auto pb-4 pt-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden",
+          "h-full scroll-py-10 overflow-y-auto pb-4 pt-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden",
           isCollapsed ? "px-3.5" : "px-3",
         )}
       >
@@ -339,29 +361,43 @@ function ScrollableNav({
       </nav>
 
       <div
-        aria-hidden="true"
         className={cn(
           "pointer-events-none absolute inset-x-0 top-0 flex h-9 items-start justify-center bg-gradient-to-b from-band to-transparent pt-1 transition-opacity duration-150 ease-out motion-reduce:transition-none",
           edges.up ? "opacity-100" : "opacity-0",
         )}
       >
         {edges.up ? (
-          <button type="button" tabIndex={-1} onClick={() => scrollBy(-SCROLL_STEP)} className={arrowClass}>
-            <ChevronUp className="h-4 w-4" strokeWidth={2} />
+          <button
+            type="button"
+            tabIndex={-1}
+            aria-label="Desplazar el menú hacia arriba"
+            aria-controls={navId}
+            title="Desplazar el menú hacia arriba"
+            onClick={() => scrollBy(-SCROLL_STEP)}
+            className={arrowClass}
+          >
+            <ChevronUp className="h-4 w-4" strokeWidth={2} aria-hidden="true" />
           </button>
         ) : null}
       </div>
 
       <div
-        aria-hidden="true"
         className={cn(
           "pointer-events-none absolute inset-x-0 bottom-0 flex h-9 items-end justify-center bg-gradient-to-t from-band to-transparent pb-1 transition-opacity duration-150 ease-out motion-reduce:transition-none",
           edges.down ? "opacity-100" : "opacity-0",
         )}
       >
         {edges.down ? (
-          <button type="button" tabIndex={-1} onClick={() => scrollBy(SCROLL_STEP)} className={arrowClass}>
-            <ChevronDown className="h-4 w-4" strokeWidth={2} />
+          <button
+            type="button"
+            tabIndex={-1}
+            aria-label="Desplazar el menú hacia abajo"
+            aria-controls={navId}
+            title="Desplazar el menú hacia abajo"
+            onClick={() => scrollBy(SCROLL_STEP)}
+            className={arrowClass}
+          >
+            <ChevronDown className="h-4 w-4" strokeWidth={2} aria-hidden="true" />
           </button>
         ) : null}
       </div>
