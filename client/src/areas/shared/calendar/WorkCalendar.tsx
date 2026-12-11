@@ -28,8 +28,6 @@ import {
   PageHeader,
   Panel,
   RefreshButton,
-  StatCard,
-  StatGrid,
   StatusBadge,
   ViewTabs,
   splitClass,
@@ -431,24 +429,6 @@ export default function WorkCalendar() {
         description="Plazos de tareas y proyectos, vencimientos, renovaciones, festivos y ausencias aprobadas. Solo aparece lo que tu rol te permite ver."
         actions={<RefreshButton onClick={() => void load()} loading={loading} />}
       />
-
-      <StatGrid label="Resumen del calendario">
-        <StatCard
-          label="Vencidos sin cerrar"
-          value={loading ? "—" : stats.overdue}
-          hint="Tareas, hitos y facturas con la fecha pasada en este periodo"
-          tone={stats.overdue > 0 ? "danger" : "neutral"}
-          emphasis={stats.overdue > 0}
-          loading={loading}
-        />
-        <StatCard label="Hoy" value={loading ? "—" : stats.today} hint="Eventos y ausencias de hoy" loading={loading} />
-        <StatCard
-          label="Próximos 7 días"
-          value={loading ? "—" : stats.week}
-          hint="Sin contar hoy"
-          loading={loading}
-        />
-      </StatGrid>
 
       <ViewTabs<View>
         label="Vista del calendario"

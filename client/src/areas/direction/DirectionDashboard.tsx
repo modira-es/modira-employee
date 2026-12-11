@@ -1,3 +1,4 @@
+import ComparisonChart from "@/components/charts/ComparisonChart";
 import { BilledVsCollected, InsightsGrid, QuotationFunnel, ReceivablesAging, SupportHealth, TopClients } from "@/areas/shared/insights/DashboardInsights";
 import {
   ACTIVITY_PERMISSION,
@@ -383,206 +384,33 @@ function RevenueChart({
   buckets: Array<{ label: string; start: Date; end: Date; income: number; expenses: number }>;
   period: DashboardPeriod;
 }) {
-  const max = Math.max(
-    1,
-    ...buckets.flatMap((item) => [item.income, item.expenses]),
-  );
-  const width = 860;
-  const height = 300;
-  const left = 42;
-  const right = 12;
-  const top = 12;
-  const bottom = 38;
-  const chartWidth = width - left - right;
-  const chartHeight = height - top - bottom;
-
-  const makePoints = (key: "income" | "expenses") =>
-    buckets.map((item, index) => ({
-      ...item,
-      value: item[key],
-      x:
-        buckets.length === 1
-          ? left + chartWidth / 2
-          : left + (index / (buckets.length - 1)) * chartWidth,
-      y:
-        top +
-        chartHeight -
-        (item[key] / max) * chartHeight,
-    }));
-
-  const incomePoints = makePoints("income");
-  const expensePoints = makePoints("expenses");
-
-  const pathFor = (points: Array<{ x: number; y: number }>) =>
-    points
-      .map((point, index) => `${index === 0 ? "M" : "L"} ${point.x} ${point.y}`)
-      .join(" ");
-
-  const incomePath = pathFor(incomePoints);
-  const expensePath = pathFor(expensePoints);
-
-  const incomeArea =
-    incomePoints.length > 0
-      ? `${incomePath} L ${incomePoints[incomePoints.length - 1].x} ${
-          top + chartHeight
-        } L ${incomePoints[0].x} ${top + chartHeight} Z`
-      : "";
-
-  const expenseArea =
-    expensePoints.length > 0
-      ? `${expensePath} L ${expensePoints[expensePoints.length - 1].x} ${
-          top + chartHeight
-        } L ${expensePoints[0].x} ${top + chartHeight} Z`
-      : "";
-
+  // Formato común de gráficas: columnas emparejadas en periodos cortos, series solapadas en los largos.
+  const variant = period === "today" || period === "7d" || period === "30d" ? "bars" : "area";
+  const compact = (value: number) =>
+    value >= 1000 ? `${new Intl.NumberFormat("es-ES", { maximumFractionDigits: 1 }).format(value / 1000)}k` : String(Math.round(value));
   return (
-    <div className="flex min-w-0 flex-col gap-2">
-      <div className="flex items-center justify-end gap-4 text-xs text-ink-2" aria-hidden="true">
-        <span className="inline-flex items-center gap-1.5">
-          <span className="h-2.5 w-2.5 rounded-sm bg-chart-1" />
-          Ingresos
-        </span>
-        <span className="inline-flex items-center gap-1.5">
-          <span className="h-2.5 w-2.5 rounded-sm bg-chart-4" />
-          Gastos
-        </span>
-      </div>
-
-      <svg
-        viewBox={`0 0 ${width} ${height}`}
-        className="h-auto w-full"
-        role="img"
-        aria-label={`Evolución de ingresos y gastos: ${buckets
-          .map((item) => `${item.label} ingresos ${euro.format(item.income)}, gastos ${euro.format(item.expenses)}`)
-          .join("; ")}`}
-      >
-        {[0, 0.25, 0.5, 0.75, 1].map((ratio) => {
-          const y = top + chartHeight - ratio * chartHeight;
-          return (
-            <g key={ratio}>
-              <line
-                x1={left}
-                x2={width - right}
-                y1={y}
-                y2={y}
-                stroke="var(--m-chart-grid)"
-                strokeWidth="1"
-              />
-              <text
-                x={left - 8}
-                y={y + 4}
-                textAnchor="end"
-                fill="var(--m-ink-muted)"
-                fontSize="12"
-                className="tabular-nums"
-              >
-                {max <= 1
-                  ? (ratio === 0 ? "0" : "")
-                  : max * ratio >= 1000
-                    ? `${Math.round((max * ratio) / 1000)}k`
-                    : Math.round(max * ratio)}
-              </text>
-            </g>
-          );
-        })}
-
-        <line
-          x1={left}
-          x2={width - right}
-          y1={top + chartHeight}
-          y2={top + chartHeight}
-          stroke="var(--m-chart-axis)"
-          strokeWidth="1"
-        />
-
-        {incomeArea ? (
-          <path d={incomeArea} fill="var(--m-chart-1)" fillOpacity="0.08" />
-        ) : null}
-
-        {expenseArea ? (
-          <path d={expenseArea} fill="var(--m-chart-4)" fillOpacity="0.07" />
-        ) : null}
-
-        {incomePath ? (
-          <path
-            d={incomePath}
-            fill="none"
-            stroke="var(--m-chart-1)"
-            strokeWidth="2.4"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          />
-        ) : null}
-
-        {expensePath ? (
-          <path
-            d={expensePath}
-            fill="none"
-            stroke="var(--m-chart-4)"
-            strokeWidth="2.2"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          />
-        ) : null}
-
-        {incomePoints.map((point, index) => (
-          <circle
-            key={`income-${point.label}-${index}`}
-            cx={point.x}
-            cy={point.y}
-            r="2.5"
-            fill="var(--m-surface)"
-            stroke="var(--m-chart-1)"
-            strokeWidth="2"
-          />
-        ))}
-
-        {expensePoints.map((point, index) => (
-          <circle
-            key={`expense-${point.label}-${index}`}
-            cx={point.x}
-            cy={point.y}
-            r="2.5"
-            fill="var(--m-surface)"
-            stroke="var(--m-chart-4)"
-            strokeWidth="2"
-          />
-        ))}
-
-        {buckets
-          .filter((_, index) => {
-            if (buckets.length <= 8) return true;
-            if (period === "year") return index % 2 === 0 || index === buckets.length - 1;
-            return index === 0 || index === buckets.length - 1 || index % Math.ceil(buckets.length / 6) === 0;
-          })
-          .map((point) => {
-            const index = buckets.indexOf(point);
-            const x =
-              buckets.length === 1
-                ? left + chartWidth / 2
-                : left + (index / (buckets.length - 1)) * chartWidth;
-            const label =
-              period === "year"
-                ? format(point.start, "MMM", { locale: es })
-                : period === "quarter"
-                  ? format(point.start, "d MMM", { locale: es })
-                  : point.label;
-
-            return (
-              <text
-                key={`${point.label}-label`}
-                x={x}
-                y={height - 10}
-                textAnchor="middle"
-                fill="var(--m-ink-muted)"
-                fontSize="12"
-              >
-                {label}
-              </text>
-            );
-          })}
-      </svg>
-    </div>
+    <ComparisonChart
+      variant={variant}
+      seriesA="Ingresos"
+      seriesB="Gastos"
+      caption="Evolución de ingresos y gastos"
+      axisHeader="Periodo"
+      format={(value) => euro.format(value)}
+      formatAxis={compact}
+      height={300}
+      viewWidth={860}
+      points={buckets.map((item, index) => ({
+        key: `${item.label}-${index}`,
+        labelA:
+          period === "year"
+            ? format(item.start, "MMM", { locale: es })
+            : period === "quarter"
+              ? format(item.start, "d MMM", { locale: es })
+              : item.label,
+        a: item.income,
+        b: item.expenses,
+      }))}
+    />
   );
 }
 

@@ -17,8 +17,6 @@ import {
   LoadingState,
   Panel,
   SearchField,
-  StatCard,
-  StatGrid,
   TableScroll,
   ViewTabs,
   tableClasses as t,
@@ -90,13 +88,6 @@ export default function SupportTicketList({
 
   return (
     <>
-      <StatGrid>
-        <StatCard label="Abiertos" value={metrics.open} hint="Pendientes de gestión" emphasis loading={loading} onClick={() => setStatusFilter("abierto")} />
-        <StatCard label="En progreso" value={metrics.progress} hint="En seguimiento" tone={metrics.progress ? "warning" : "neutral"} loading={loading} onClick={() => setStatusFilter("en_progreso")} />
-        <StatCard label="Urgentes sin cerrar" value={metrics.urgent} hint="Prioridad urgente" tone={metrics.urgent ? "danger" : "neutral"} loading={loading} onClick={() => setPriorityFilter("urgente")} />
-        <StatCard label="Cerrados" value={metrics.closed} hint={`${tickets.length} tickets en total`} loading={loading} onClick={() => setStatusFilter("cerrado")} />
-      </StatGrid>
-
       <Panel
         title="Tickets"
         count={loading ? undefined : filtered.length}

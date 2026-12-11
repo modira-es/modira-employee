@@ -1,3 +1,4 @@
+import ComparisonChart from "@/components/charts/ComparisonChart";
 import {
   ACTIVITY_PERMISSION,
   ActivityRestricted,
@@ -230,6 +231,9 @@ const periodLabels: Record<DashboardPeriod, string> = {
   quarter: "Este trimestre",
   year: "Este año",
 };
+
+const compactEuro = (value: number) =>
+  value >= 1000 ? `${new Intl.NumberFormat("es-ES", { maximumFractionDigits: 1 }).format(value / 1000)}k` : String(Math.round(value));
 
 function normalize(value: unknown) {
   return String(value ?? "").trim().toLowerCase();
@@ -712,10 +716,9 @@ export default function AccountingDashboard() {
       const expenses = data.expenses
         .filter((expense) => inPeriod(expense["fecha"] ?? expense["expense_date"] ?? expense.created_at, start, end))
         .reduce((sum, expense) => sum + numericField(expense, ["total_amount", "amount", "importe", "monto", "total", "cost", "precio"]), 0);
-      return { label: format(monthDate, "MMM", { locale: es }), income, expenses };
+      return { key: format(monthDate, "yyyy-MM"), label: format(monthDate, "MMM yy", { locale: es }), income, expenses };
     });
-    const max = Math.max(1, ...months.flatMap((month) => [month.income, month.expenses]));
-    return months.map((month) => ({ ...month, incomePct: (month.income / max) * 100, expensePct: (month.expenses / max) * 100 }));
+    return months;
   }, [data.expenses, data.payments, now]);
 
   // Mismos códigos que exigen la ruta y la BD: /employee/billing/new e
@@ -794,10 +797,6 @@ export default function AccountingDashboard() {
     ["Rechazados", data.quotations.filter((quotation) => ["rechazado", "rechazada"].includes(normalize(quotation.estado))).length],
     ["Total", data.quotations.length],
   ];
-
-  const chartLabel = `Cobros y gastos de los últimos seis meses: ${monthlySeries
-    .map((month) => `${month.label}, cobros ${money(month.income)}, gastos ${money(month.expenses)}`)
-    .join("; ")}.`;
 
   return (
     <Page>
@@ -883,46 +882,19 @@ export default function AccountingDashboard() {
               </Button>
             }
           >
-            <div className="mb-4 flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-ink-muted">
-              <span className="inline-flex items-center gap-2">
-                <span className="h-2.5 w-2.5 rounded-sm" style={{ background: "var(--m-chart-1)" }} aria-hidden="true" />
-                Cobros
-              </span>
-              <span className="inline-flex items-center gap-2">
-                <span className="h-2.5 w-2.5 rounded-sm" style={{ background: "var(--m-chart-2)" }} aria-hidden="true" />
-                Gastos
-              </span>
-            </div>
-            <div role="img" aria-label={chartLabel}>
-              <div
-                className="flex h-[220px] items-end gap-3 border-b sm:gap-5"
-                style={{ borderColor: "var(--m-chart-axis)" }}
-              >
-                {monthlySeries.map((month) => (
-                  <div key={month.label} className="flex h-full min-w-0 flex-1 items-end gap-1">
-                    <div className="flex h-full flex-1 items-end">
-                      <div
-                        className="w-full rounded-t-sm"
-                        style={{ height: `${Math.max(3, month.incomePct)}%`, background: "var(--m-chart-1)" }}
-                      />
-                    </div>
-                    <div className="flex h-full flex-1 items-end">
-                      <div
-                        className="w-full rounded-t-sm"
-                        style={{ height: `${Math.max(3, month.expensePct)}%`, background: "var(--m-chart-2)" }}
-                      />
-                    </div>
-                  </div>
-                ))}
-              </div>
-              <div className="mt-2 flex gap-3 text-center text-xs capitalize sm:gap-5" style={{ color: "var(--m-ink-muted)" }}>
-                {monthlySeries.map((month) => (
-                  <span key={month.label} className="min-w-0 flex-1 truncate">
-                    {month.label}
-                  </span>
-                ))}
-              </div>
-            </div>
+            <ComparisonChart
+              variant="bars"
+              seriesA="Cobros"
+              seriesB="Gastos"
+              caption="Cobros confirmados y gastos registrados por mes"
+              axisHeader="Mes"
+              format={(value) => money(value)}
+              formatAxis={compactEuro}
+              viewWidth={620}
+              height={240}
+              minWidth={360}
+              points={monthlySeries.map((month) => ({ key: month.key, labelA: month.label, a: month.income, b: month.expenses }))}
+            />
             <div className="mt-5 grid gap-4 [grid-template-columns:repeat(auto-fit,minmax(min(160px,100%),1fr))]">
               <SummaryFigure label="Cobros" value={money(periodCollected)} />
               <SummaryFigure label="Gastos" value={money(periodExpenseTotal)} />

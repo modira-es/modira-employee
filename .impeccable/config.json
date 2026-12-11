@@ -1,0 +1,14 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "overused-font",
+        "value": "inter",
+        "createdAt": "2026-12-11T19:54:00.927Z",
+        "reason": "Tipografía de marca fijada por las pizarras de identidad visual (Inter Tight), igual que en el portal"
+      }
+    ]
+  }
+}

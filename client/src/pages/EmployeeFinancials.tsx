@@ -1,3 +1,4 @@
+import ComparisonChart from "@/components/charts/ComparisonChart";
 import { csvSafeCell } from "@/lib/csv";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -867,11 +868,6 @@ export default function EmployeeFinancials() {
       }));
   }, [filteredInvoices, filteredExpenses, canReadExpenses]);
 
-  const chartMax = useMemo(
-    () => Math.max(0, ...monthlySeries.map((month) => Math.max(month.income, month.expense))),
-    [monthlySeries]
-  );
-
   // Clientes por base facturada (facturas no canceladas del filtro actual).
   const clientRanking = useMemo(() => {
     const map = new Map<string, { id: string; name: string; count: number; base: number; pending: number }>();
@@ -1233,20 +1229,6 @@ export default function EmployeeFinancials() {
                 : "Base imponible de facturas no canceladas."
             }
             toolbar={filterToolbar}
-            actions={
-              <ul className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-ink-muted" aria-label="Leyenda">
-                <li className="flex items-center gap-1.5">
-                  <span className="h-2.5 w-2.5 rounded-sm" style={{ background: "var(--m-chart-1)" }} aria-hidden="true" />
-                  Ingresos (base)
-                </li>
-                {canReadExpenses ? (
-                  <li className="flex items-center gap-1.5">
-                    <span className="h-2.5 w-2.5 rounded-sm" style={{ background: "var(--m-chart-2)" }} aria-hidden="true" />
-                    Gastos (base)
-                  </li>
-                ) : null}
-              </ul>
-            }
           >
             {monthlySeries.length === 0 ? (
               <EmptyState
@@ -1255,77 +1237,21 @@ export default function EmployeeFinancials() {
                 description="Prueba otro periodo o revisa los filtros de empresa, proyecto o búsqueda."
               />
             ) : (
-              <figure className="relative m-0">
-                <div
-                  role="img"
-                  aria-label={`Gráfico de barras mensual con ${monthlySeries.length} meses. Máximo ${money(chartMax)}.`}
-                  className="flex gap-3"
-                >
-                  <div className="flex h-[220px] w-[72px] shrink-0 flex-col justify-between pb-6 text-right text-xs tabular-nums text-ink-muted" aria-hidden="true">
-                    <span>{money(chartMax)}</span>
-                    <span>{money(chartMax / 2)}</span>
-                    <span>{money(0)}</span>
-                  </div>
-                  <div className="min-w-0 flex-1 overflow-x-auto">
-                    <div
-                      className="relative flex h-[220px] items-stretch gap-2"
-                      style={{ minWidth: monthlySeries.length * 44 }}
-                    >
-                      <div className="pointer-events-none absolute inset-x-0 top-0 bottom-6 flex flex-col justify-between" aria-hidden="true">
-                        <span className="border-t" style={{ borderColor: "var(--m-chart-grid)" }} />
-                        <span className="border-t" style={{ borderColor: "var(--m-chart-grid)" }} />
-                        <span className="border-t" style={{ borderColor: "var(--m-chart-axis)" }} />
-                      </div>
-                      {monthlySeries.map((month) => (
-                        <div key={month.key} className="relative flex min-w-[36px] flex-1 flex-col">
-                          <div className="flex flex-1 items-end justify-center gap-1">
-                            <span
-                              className="w-full max-w-[18px] rounded-t-sm"
-                              style={{
-                                height: chartMax > 0 ? `${(month.income / chartMax) * 100}%` : 0,
-                                background: "var(--m-chart-1)",
-                              }}
-                              title={`${month.label} · Ingresos ${money(month.income)}`}
-                            />
-                            {canReadExpenses ? (
-                              <span
-                                className="w-full max-w-[18px] rounded-t-sm"
-                                style={{
-                                  height: chartMax > 0 ? `${(month.expense / chartMax) * 100}%` : 0,
-                                  background: "var(--m-chart-2)",
-                                }}
-                                title={`${month.label} · Gastos ${money(month.expense)}`}
-                              />
-                            ) : null}
-                          </div>
-                          <span className="h-6 pt-1.5 text-center text-xs leading-4 text-ink-muted" aria-hidden="true">
-                            {month.label}
-                          </span>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                </div>
-                <table className="sr-only">
-                  <caption>Ingresos y gastos por mes</caption>
-                  <thead>
-                    <tr>
-                      <th scope="col">Mes</th>
-                      <th scope="col">Ingresos</th>
-                      {canReadExpenses ? <th scope="col">Gastos</th> : null}
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {monthlySeries.map((month) => (
-                      <tr key={month.key}>
-                        <th scope="row">{month.label}</th>
-                        <td>{money(month.income)}</td>
-                        {canReadExpenses ? <td>{money(month.expense)}</td> : null}
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </figure>
+              <ComparisonChart
+                variant={monthlySeries.length <= 6 ? "bars" : "area"}
+                seriesA="Ingresos (base)"
+                seriesB={canReadExpenses ? "Gastos (base)" : undefined}
+                caption="Ingresos y gastos por mes"
+                axisHeader="Mes"
+                format={(value) => money(value)}
+                formatAxis={(value) =>
+                  value >= 1000 ? `${new Intl.NumberFormat("es-ES", { maximumFractionDigits: 1 }).format(value / 1000)}k` : String(Math.round(value))
+                }
+                height={280}
+                viewWidth={860}
+                minWidth={480}
+                points={monthlySeries.map((month) => ({ key: month.key, labelA: month.label, a: month.income, b: canReadExpenses ? month.expense : null }))}
+              />
             )}
           </Panel>
 

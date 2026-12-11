@@ -18,6 +18,7 @@ import {
   StatGrid,
   StatusBadge,
   TableScroll,
+  ViewTabs,
   statusLabel,
   tableClasses,
   type Tone,
@@ -60,6 +61,11 @@ interface Config {
   needsCompanies?: boolean;
   empty: string;
   summary?: (rows: Row[]) => Array<{ label: string; value: string; tone?: Tone }>;
+  /**
+   * Pestañas de filtro con su número, como en Soporte. «Todos» va siempre
+   * primero. Si existen, sustituyen al selector de estado y a las tarjetas.
+   */
+  tabs?: Array<{ value: string; label: string; match: (row: Row) => boolean }>;
   minWidth?: number;
 }
 
@@ -113,6 +119,7 @@ function DataView({ config }: { config: Config }) {
   const [error, setError] = useState<string | null>(null);
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState("all");
+  const [tab, setTab] = useState("all");
   const [page, setPage] = useState(0);
 
   const load = useCallback(async (isRefresh = false) => {
@@ -148,18 +155,28 @@ function DataView({ config }: { config: Config }) {
     const q = query.trim().toLowerCase();
     return rows.filter((r) => {
       if (config.statusKey && status !== "all" && String(r[config.statusKey] ?? "") !== status) return false;
+      if (config.tabs && tab !== "all" && !config.tabs.find((t) => t.value === tab)?.match(r)) return false;
       if (!q) return true;
       const extra = config.needsCompanies && r.company_id ? companies[String(r.company_id)] : "";
       return [...config.searchKeys.map((k) => r[k]), extra].some((v) => v != null && String(v).toLowerCase().includes(q));
     });
-  }, [rows, query, status, config, companies]);
+  }, [rows, query, status, tab, config, companies]);
 
-  useEffect(() => setPage(0), [query, status]);
+  useEffect(() => setPage(0), [query, status, tab]);
   const pages = Math.max(1, Math.ceil(filtered.length / PAGE));
   const visible = filtered.slice(page * PAGE, page * PAGE + PAGE);
-  const summary = config.summary?.(rows) ?? [];
+  const summary = config.tabs ? [] : config.summary?.(rows) ?? [];
   const ctx: Ctx = { companies };
-  const filtersActive = query.trim() !== "" || status !== "all";
+  const filtersActive = query.trim() !== "" || status !== "all" || tab !== "all";
+  const clearFilters = () => {
+    setQuery("");
+    setStatus("all");
+    setTab("all");
+  };
+  const tabCounts = useMemo(
+    () => Object.fromEntries((config.tabs ?? []).map((t) => [t.value, rows.filter(t.match).length])),
+    [config.tabs, rows],
+  );
 
 
   return (
@@ -186,7 +203,7 @@ function DataView({ config }: { config: Config }) {
         toolbar={
           <>
             <SearchField value={query} onChange={setQuery} placeholder={config.searchPlaceholder} />
-            {config.statusMap && config.statusKey ? (
+            {config.statusMap && config.statusKey && !config.tabs ? (
               <FilterSelect
                 label="Filtrar por estado"
                 value={status}
@@ -198,7 +215,7 @@ function DataView({ config }: { config: Config }) {
               />
             ) : null}
             {filtersActive ? (
-              <Button variant="tertiary" size="sm" onClick={() => { setQuery(""); setStatus("all"); }}>Quitar filtros</Button>
+              <Button variant="tertiary" size="sm" onClick={clearFilters}>Quitar filtros</Button>
             ) : null}
           </>
         }
@@ -206,7 +223,7 @@ function DataView({ config }: { config: Config }) {
           !loading && !error && visible.length > 0 ? (
             <>
               <span className="tabular-nums">
-                {page * PAGE + 1}–{Math.min(filtered.length, page * PAGE + PAGE)} de {filtered.length}
+                Mostrando {page * PAGE + 1}–{Math.min(filtered.length, page * PAGE + PAGE)} de {filtered.length}
                 {rows.length >= 500 ? " · se muestran los 500 más recientes" : ""}
               </span>
               <nav aria-label="Paginación" className="flex items-center gap-2">
@@ -222,6 +239,23 @@ function DataView({ config }: { config: Config }) {
           ) : undefined
         }
       >
+        {config.tabs ? (
+          <div className="px-5">
+            <ViewTabs
+              label={`Filtrar ${config.title.toLowerCase()}`}
+              value={tab}
+              onChange={setTab}
+              items={[
+                { value: "all", label: "Todos", count: loading || error ? undefined : rows.length },
+                ...config.tabs.map((t) => ({
+                  value: t.value,
+                  label: t.label,
+                  count: loading || error ? undefined : tabCounts[t.value],
+                })),
+              ]}
+            />
+          </div>
+        ) : null}
         {loading ? (
           <LoadingState variant="panel" label="Cargando…" />
         ) : error ? (
@@ -232,8 +266,8 @@ function DataView({ config }: { config: Config }) {
               compact
               icon={Search}
               title="Ningún resultado con estos filtros"
-              description="Prueba con otro término o cambia el estado."
-              action={<Button variant="tertiary" onClick={() => { setQuery(""); setStatus("all"); }}>Quitar filtros</Button>}
+              description="Prueba con otro término o quita los filtros para ver todos los registros."
+              action={<Button variant="secondary" onClick={clearFilters}>Quitar filtros</Button>}
             />
           ) : (
             <EmptyState compact title={config.empty} />
@@ -288,15 +322,13 @@ export function ClientsView() {
     orderBy: "created_at",
     searchKeys: ["nombre", "empresa", "email", "telefono", "cif_vat", "ciudad", "sector", "contacto_principal"],
     searchPlaceholder: "Buscar cliente, email, CIF o ciudad…",
-    statusKey: "is_active",
-    statusMap: ACTIVE_MAP,
     needsCompanies: true,
     empty: "Todavía no hay clientes registrados.",
     minWidth: 1000,
-    summary: (rows) => [
-      { label: "Clientes", value: String(rows.length) },
-      { label: "Activos", value: String(rows.filter((r) => r.is_active !== false).length) },
-      { label: "Con empresa vinculada", value: String(rows.filter((r) => r.company_id).length) },
+    tabs: [
+      { value: "active", label: "Activos", match: (r) => r.is_active !== false },
+      { value: "inactive", label: "Inactivos", match: (r) => r.is_active === false },
+      { value: "with-company", label: "Con empresa vinculada", match: (r) => Boolean(r.company_id) },
     ],
     columns: [
       {
@@ -383,7 +415,7 @@ export function ActivityLogView() {
   const config = useMemo<Config>(() => ({
     eyebrow: "Sistema",
     title: "Registro de actividad y errores",
-    description: "Eventos registrados por la plataforma: acciones de usuarios, cambios de recursos y errores. Busca «error» para ver solo incidencias.",
+    description: "Eventos registrados por la plataforma: acciones de usuarios, cambios de recursos y errores.",
     table: "activity_log",
     select: "id, user_id, company_id, action, resource_type, resource_id, description, created_at",
     orderBy: "created_at",
@@ -392,15 +424,14 @@ export function ActivityLogView() {
     needsCompanies: true,
     empty: "No hay eventos registrados.",
     minWidth: 900,
-    summary: (rows) => {
-      const errors = rows.filter((r) => /error|fail|fall/i.test(`${r.action ?? ""} ${r.description ?? ""}`)).length;
-      const day = rows.filter((r) => r.created_at && Date.now() - new Date(String(r.created_at)).getTime() < 86_400_000).length;
-      return [
-        { label: "Eventos cargados", value: String(rows.length) },
-        { label: "Últimas 24 h", value: String(day) },
-        { label: "Con error", value: String(errors), tone: errors ? "danger" : "neutral" },
-      ];
-    },
+    tabs: [
+      { value: "error", label: "Con error", match: (r) => /error|fail|fall/i.test(`${r.action ?? ""} ${r.description ?? ""}`) },
+      {
+        value: "24h",
+        label: "Últimas 24 horas",
+        match: (r) => Boolean(r.created_at) && Date.now() - new Date(String(r.created_at)).getTime() < 86_400_000,
+      },
+    ],
     columns: [
       { key: "created_at", label: "Fecha", render: (r) => <span className={tableClasses.tdDate}>{fmtDateTime(r.created_at)}</span> },
       { key: "action", label: "Acción", render: (r) => { const isErr = /error|fail|fall/i.test(String(r.action ?? "")); return <span className={cn("m-ref whitespace-nowrap", isErr ? "text-danger" : "text-ink")}>{text(r.action)}</span>; } },
@@ -439,15 +470,11 @@ export function WebhooksView() {
     },
     empty: "No se han recibido eventos de Stripe.",
     minWidth: 960,
-    summary: (rows) => {
-      const failed = rows.filter((r) => r.status === "failed").length;
-      const retried = rows.filter((r) => Number(r.attempt_count ?? 0) > 1).length;
-      return [
-        { label: "Eventos cargados", value: String(rows.length) },
-        { label: "Con reintentos", value: String(retried) },
-        { label: "Fallidos", value: String(failed), tone: failed ? "danger" : "neutral" },
-      ];
-    },
+    tabs: [
+      { value: "processed", label: "Procesado", match: (r) => r.status === "processed" },
+      { value: "processing", label: "Procesando", match: (r) => r.status === "processing" },
+      { value: "failed", label: "Fallido", match: (r) => r.status === "failed" },
+    ],
     columns: [
       { key: "created_at", label: "Recibido", render: (r) => <span className={tableClasses.tdDate}>{fmtDateTime(r.created_at)}</span> },
       {

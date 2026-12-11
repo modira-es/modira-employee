@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation } from "wouter";
 import {
   Activity,
@@ -9,6 +9,8 @@ import {
   BriefcaseBusiness,
   Building2,
   CalendarDays,
+  ChevronDown,
+  ChevronUp,
   CircleUserRound,
   FileBarChart2,
   FileText,
@@ -256,6 +258,154 @@ export const initialsFrom = (value: string | null | undefined) => {
 };
 
 /**
+ * Posición del scroll del menú por variante (escritorio y móvil). Vive en el
+ * módulo y no en el componente, porque cada página monta de nuevo el armazón:
+ * así el menú sigue donde estaba al cambiar de página.
+ */
+const savedNavScroll: Record<string, number> = {};
+
+const SCROLL_STEP = 160;
+
+/**
+ * Contenedor con scroll del menú, sin barra de desplazamiento. En su lugar,
+ * una flecha arriba o abajo aparece solo cuando queda menú en ese sentido;
+ * pulsarla desplaza el menú. Con teclado, cada entrada que recibe el foco se
+ * desplaza a la vista, con margen para que las franjas de las flechas no la
+ * tapen (WCAG 2.4.11). Las flechas tienen nombre accesible pero no paran el
+ * tabulador: con teclado el foco ya desplaza el menú.
+ */
+const FOCUS_MARGIN = 40;
+
+function ScrollableNav({
+  storageKey,
+  isCollapsed,
+  children,
+}: {
+  storageKey: string;
+  isCollapsed: boolean;
+  children: React.ReactNode;
+}) {
+  const ref = useRef<HTMLElement>(null);
+  const navId = `employee-nav-${storageKey}`;
+  const [edges, setEdges] = useState({ up: false, down: false });
+
+  const measure = useCallback(() => {
+    const el = ref.current;
+    if (!el) return;
+    const up = el.scrollTop > 1;
+    const down = el.scrollTop + el.clientHeight < el.scrollHeight - 1;
+    setEdges((prev) => (prev.up === up && prev.down === down ? prev : { up, down }));
+  }, []);
+
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    el.scrollTop = savedNavScroll[storageKey] ?? 0;
+    measure();
+  }, [storageKey, measure]);
+
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    if (el.firstElementChild) observer.observe(el.firstElementChild);
+    return () => observer.disconnect();
+  }, [measure]);
+
+  const onScroll = () => {
+    const el = ref.current;
+    if (!el) return;
+    savedNavScroll[storageKey] = el.scrollTop;
+    measure();
+  };
+
+  const prefersReducedMotion = () => window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
+
+  const scrollBy = (delta: number) => {
+    const el = ref.current;
+    if (!el) return;
+    el.scrollBy({ top: delta, behavior: prefersReducedMotion() ? "instant" : "smooth" });
+  };
+
+  // La entrada con foco se ve entera y fuera de las franjas de las flechas.
+  const onFocus = (event: React.FocusEvent<HTMLElement>) => {
+    const el = ref.current;
+    const target = event.target as HTMLElement;
+    if (!el || target === el) return;
+    const box = el.getBoundingClientRect();
+    const item = target.getBoundingClientRect();
+    let delta = 0;
+    if (item.top < box.top + FOCUS_MARGIN) delta = item.top - (box.top + FOCUS_MARGIN);
+    else if (item.bottom > box.bottom - FOCUS_MARGIN) delta = item.bottom - (box.bottom - FOCUS_MARGIN);
+    if (delta !== 0) el.scrollBy({ top: delta, behavior: "instant" });
+  };
+
+  const arrowClass =
+    "pointer-events-auto inline-flex h-6 w-6 items-center justify-center rounded-full border border-line bg-surface text-ink-muted shadow-sm transition-opacity duration-150 ease-out hover:text-ink motion-reduce:transition-none";
+
+  return (
+    <div className="relative min-h-0 flex-1">
+      <nav
+        ref={ref}
+        id={navId}
+        onScroll={onScroll}
+        onFocus={onFocus}
+        aria-label="Navegación principal"
+        className={cn(
+          "h-full scroll-py-10 overflow-y-auto pb-4 pt-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden",
+          isCollapsed ? "px-3.5" : "px-3",
+        )}
+      >
+        {children}
+      </nav>
+
+      <div
+        className={cn(
+          "pointer-events-none absolute inset-x-0 top-0 flex h-9 items-start justify-center bg-gradient-to-b from-band to-transparent pt-1 transition-opacity duration-150 ease-out motion-reduce:transition-none",
+          edges.up ? "opacity-100" : "opacity-0",
+        )}
+      >
+        {edges.up ? (
+          <button
+            type="button"
+            tabIndex={-1}
+            aria-label="Desplazar el menú hacia arriba"
+            aria-controls={navId}
+            title="Desplazar el menú hacia arriba"
+            onClick={() => scrollBy(-SCROLL_STEP)}
+            className={arrowClass}
+          >
+            <ChevronUp className="h-4 w-4" strokeWidth={2} aria-hidden="true" />
+          </button>
+        ) : null}
+      </div>
+
+      <div
+        className={cn(
+          "pointer-events-none absolute inset-x-0 bottom-0 flex h-9 items-end justify-center bg-gradient-to-t from-band to-transparent pb-1 transition-opacity duration-150 ease-out motion-reduce:transition-none",
+          edges.down ? "opacity-100" : "opacity-0",
+        )}
+      >
+        {edges.down ? (
+          <button
+            type="button"
+            tabIndex={-1}
+            aria-label="Desplazar el menú hacia abajo"
+            aria-controls={navId}
+            title="Desplazar el menú hacia abajo"
+            onClick={() => scrollBy(SCROLL_STEP)}
+            className={arrowClass}
+          >
+            <ChevronDown className="h-4 w-4" strokeWidth={2} aria-hidden="true" />
+          </button>
+        ) : null}
+      </div>
+    </div>
+  );
+}
+
+/**
  * ============================================================
  * BARRA LATERAL MARINO (Modira Employee)
  * ============================================================
@@ -318,13 +468,7 @@ export default function EmployeeSidebar({
         ) : null}
       </div>
 
-      <nav
-        aria-label="Navegación principal"
-        className={cn(
-          "min-h-0 flex-1 overflow-y-auto pb-4 pt-2 [scrollbar-color:var(--m-line)_transparent]",
-          isCollapsed ? "px-3.5" : "px-3",
-        )}
-      >
+      <ScrollableNav storageKey={isMobile ? "mobile" : "desktop"} isCollapsed={isCollapsed}>
         <div className="flex flex-col gap-[22px]">
           {menuGroups.map((group) => (
             <section key={group.title} aria-label={group.title}>
@@ -373,7 +517,7 @@ export default function EmployeeSidebar({
             </section>
           ))}
         </div>
-      </nav>
+      </ScrollableNav>
 
       <div
         className={cn(

@@ -20,17 +20,16 @@ import {
   EmptyState,
   ErrorState,
   Field,
-  FilterSelect,
   InlineAlert,
   LoadingState,
   Page,
   PageHeader,
   Panel,
   RefreshButton,
-  StatCard,
-  StatGrid,
+  SearchField,
   StatusBadge,
   TableScroll,
+  ViewTabs,
   statusLabel,
   tableClasses,
   type Tone,
@@ -90,10 +89,13 @@ const STATUS: Record<string, { label: string; tone: Tone }> = {
 };
 
 const FILTERS = [
-  { value: "open", label: "Por resolver" },
   { value: "all", label: "Todas" },
+  { value: "pending", label: "Pendientes de revisión" },
+  { value: "approved", label: "Aprobadas sin ejecutar" },
   { value: "closed", label: "Cerradas" },
 ] as const;
+
+const OPEN_STATUSES = ["pending", "approved"];
 
 const dateTime = new Intl.DateTimeFormat("es-ES", {
   day: "2-digit",
@@ -123,7 +125,8 @@ export default function AccountDeletionRequests() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [filter, setFilter] = useState<(typeof FILTERS)[number]["value"]>("open");
+  const [filter, setFilter] = useState<(typeof FILTERS)[number]["value"]>("all");
+  const [search, setSearch] = useState("");
 
   const [rejecting, setRejecting] = useState<DeletionRequest | null>(null);
   const [rejectReason, setRejectReason] = useState("");
@@ -169,17 +172,12 @@ export default function AccountDeletionRequests() {
     void load();
   }, [load]);
 
-  const visible = useMemo(() => {
-    if (filter === "all") return requests;
-    const open = (status: string) => status === "pending" || status === "approved";
-    return requests.filter((row) => (filter === "open" ? open(row.status) : !open(row.status)));
-  }, [requests, filter]);
-
   const counts = useMemo(
     () => ({
+      all: requests.length,
       pending: requests.filter((row) => row.status === "pending").length,
       approved: requests.filter((row) => row.status === "approved").length,
-      closed: requests.filter((row) => !["pending", "approved"].includes(row.status)).length,
+      closed: requests.filter((row) => !OPEN_STATUSES.includes(row.status)).length,
     }),
     [requests],
   );
@@ -236,6 +234,22 @@ export default function AccountDeletionRequests() {
     };
   };
 
+  const query = search.trim().toLocaleLowerCase("es");
+  const visible = requests.filter((row) => {
+    const matchesStatus =
+      filter === "all" ||
+      (filter === "closed" ? !OPEN_STATUSES.includes(row.status) : row.status === filter);
+    if (!matchesStatus) return false;
+    if (!query) return true;
+    const person = who(row.user_id);
+    return [person.title, person.detail ?? "", row.rejection_reason ?? ""].join(" ").toLocaleLowerCase("es").includes(query);
+  });
+  const filtersActive = filter !== "all" || query !== "";
+  const clearFilters = () => {
+    setFilter("all");
+    setSearch("");
+  };
+
 
   if (!canRead) {
     return (
@@ -260,29 +274,48 @@ export default function AccountDeletionRequests() {
         </InlineAlert>
       ) : null}
 
-      <StatGrid>
-        <StatCard
-          label="Pendientes de revisión"
-          value={counts.pending}
-          tone={counts.pending ? "warning" : "neutral"}
-        />
-        <StatCard label="Aprobadas sin ejecutar" value={counts.approved} />
-        <StatCard label="Cerradas" value={counts.closed} />
-      </StatGrid>
-
       <Panel
         title="Solicitudes"
         count={loading || error ? undefined : visible.length}
         flush
         toolbar={
-          <FilterSelect
-            label="Filtrar solicitudes"
-            value={filter}
-            onChange={(value) => setFilter(value as (typeof FILTERS)[number]["value"])}
-            options={FILTERS.map((option) => ({ value: option.value, label: option.label }))}
-          />
+          <>
+            <SearchField
+              value={search}
+              onChange={setSearch}
+              placeholder="Buscar por cliente, empresa o correo…"
+              label="Buscar solicitudes de baja"
+            />
+            {filtersActive ? (
+              <Button variant="tertiary" size="sm" onClick={clearFilters}>
+                Quitar filtros
+              </Button>
+            ) : null}
+          </>
+        }
+        footer={
+          loading || error ? undefined : (
+            <>
+              <span className="tabular-nums">
+                Mostrando {visible.length} de {requests.length} solicitudes
+              </span>
+              <span className="hidden sm:inline">El acceso y las operaciones los controla la base de datos.</span>
+            </>
+          )
         }
       >
+        <div className="px-5">
+          <ViewTabs
+            label="Filtrar solicitudes por estado"
+            value={filter}
+            onChange={(value) => setFilter(value)}
+            items={FILTERS.map((option) => ({
+              value: option.value,
+              label: option.label,
+              count: loading || error ? undefined : counts[option.value],
+            }))}
+          />
+        </div>
         {loading ? (
           <LoadingState variant="panel" label="Cargando solicitudes…" />
         ) : error ? (
@@ -296,12 +329,13 @@ export default function AccountDeletionRequests() {
           <EmptyState
             compact
             icon={UserX}
-            title={filter === "open" ? "No hay bajas pendientes" : "No hay solicitudes en esta vista"}
+            title={filtersActive ? "Ninguna solicitud con estos filtros" : "No hay solicitudes de baja"}
             description={
-              filter === "open"
-                ? "Cuando un cliente solicite eliminar su cuenta aparecerá aquí para revisarla."
-                : "Cambia el filtro para ver el resto de solicitudes."
+              filtersActive
+                ? "Prueba con otra búsqueda o quita los filtros para ver todas las solicitudes."
+                : "Cuando un cliente solicite eliminar su cuenta aparecerá aquí para revisarla."
             }
+            action={filtersActive ? <Button variant="secondary" onClick={clearFilters}>Quitar filtros</Button> : null}
           />
         ) : (
           <TableScroll label="Solicitudes de baja" minWidth={900}>

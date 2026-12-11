@@ -17,8 +17,6 @@ import {
   Panel,
   RefreshButton,
   SearchField,
-  StatCard,
-  StatGrid,
   StatusBadge,
   TableScroll,
   ViewTabs,
@@ -659,17 +657,6 @@ function CompanyChangesPage({
           </>
         }
       />
-
-      <StatGrid>
-        <StatCard label="Solicitudes" value={stats.total} />
-        <StatCard
-          label="Pendientes"
-          value={stats.pending}
-          tone={stats.pending > 0 ? "warning" : "neutral"}
-        />
-        <StatCard label="Aprobadas" value={stats.approved} />
-        <StatCard label="Rechazadas" value={stats.rejected} />
-      </StatGrid>
 
       <div className="flex flex-col gap-4">
         <ViewTabs
